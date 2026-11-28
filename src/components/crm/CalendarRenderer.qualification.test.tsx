@@ -65,7 +65,6 @@ function fillFields(container: HTMLElement) {
   fireEvent.change(container.querySelector('input[type="tel"]') as HTMLInputElement, { target: { value: "3055551234" } });
   fireEvent.change(texts[1], { target: { value: "Ramírez Tree Service" } });
 }
-const acceptTerms = (container: HTMLElement) => fireEvent.click(container.querySelector("label div") as HTMLElement);
 
 describe("CalendarRenderer — formulario propio con confirmaciones Sí / No", () => {
   it("pide Nombre y Apellido, Correo, WhatsApp y Nombre del negocio, más 3 confirmaciones; no muestra los campos del formulario del calendario", async () => {
@@ -91,7 +90,7 @@ describe("CalendarRenderer — formulario propio con confirmaciones Sí / No", (
   it("con cualquier «No» bloquea el botón y dice «Aún no cumples los requisitos para la consultoría»; al cambiar a «Sí» se desbloquea", async () => {
     const { container } = renderForm();
     await goToForm();
-    fillFields(container); acceptTerms(container);
+    fillFields(container);
     for (let i = 0; i < 3; i++) {
       answer(0, "Sí"); answer(1, "Sí"); answer(2, "Sí");
       expect(bookBtn().disabled).toBe(false);
@@ -109,7 +108,6 @@ describe("CalendarRenderer — formulario propio con confirmaciones Sí / No", (
   it("el botón sigue bloqueado mientras falte CUALQUIER dato o confirmación, y solo se habilita cuando está todo", async () => {
     const { container } = renderForm();
     await goToForm();
-    acceptTerms(container);
     expect(bookBtn().disabled).toBe(true); // todo vacío
     fireEvent.click(bookBtn());
     expect(fetchMock).not.toHaveBeenCalled();
@@ -144,7 +142,7 @@ describe("CalendarRenderer — formulario propio con confirmaciones Sí / No", (
   it("con las confirmaciones sin responder y todos los datos llenos también queda bloqueado", async () => {
     const { container } = renderForm();
     await goToForm();
-    fillFields(container); acceptTerms(container);
+    fillFields(container);
     answer(0, "Sí"); answer(1, "Sí"); // falta la tercera
     expect(bookBtn().disabled).toBe(true);
     fireEvent.click(bookBtn());
@@ -157,7 +155,7 @@ describe("CalendarRenderer — formulario propio con confirmaciones Sí / No", (
     const onBookingSuccess = vi.fn();
     const { container } = renderForm({ onBookingSuccess });
     await goToForm();
-    fillFields(container); acceptTerms(container);
+    fillFields(container);
     answer(0, "Sí"); answer(1, "Sí"); answer(2, "Sí");
     fireEvent.click(bookBtn());
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
@@ -189,7 +187,7 @@ describe("CalendarRenderer — evento Lead de Meta al reservar", () => {
     const onBookingSuccess = vi.fn();
     const { container } = renderForm({ onBookingSuccess, ...extra });
     await goToForm();
-    fillFields(container); acceptTerms(container);
+    fillFields(container);
     answer(0, "Sí"); answer(1, "Sí"); answer(2, "Sí");
     fireEvent.click(bookBtn());
     await waitFor(() => expect(onBookingSuccess).toHaveBeenCalledTimes(1));

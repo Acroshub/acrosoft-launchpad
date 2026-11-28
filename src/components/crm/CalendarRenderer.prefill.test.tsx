@@ -83,8 +83,7 @@ describe("CalendarRenderer — modo «solo WhatsApp» (prefill + requireWhatsapp
     );
     await goToForm();
 
-    // Sin escribir el WhatsApp: no se envía nada (aunque se acepten los términos).
-    fireEvent.click(container.querySelector("label div") as HTMLElement);
+    // Sin escribir el WhatsApp: no se envía nada.
     fireEvent.click(screen.getByRole("button", { name: /confirmar cita/i }));
     expect(fetchMock).not.toHaveBeenCalled();
     expect(await screen.findByText(/completa|requerid|obligatorio|whatsapp/i, { selector: "p" })).toBeTruthy();
@@ -112,7 +111,6 @@ describe("CalendarRenderer — modo «solo WhatsApp» (prefill + requireWhatsapp
       <CalendarRenderer calendarId={CALENDAR_ID} lang="es" prefill={{ name: "Carlos Ramírez", email: "carlos@ejemplo.com" }} requireWhatsapp phoneDefaultDial="+1" previewOnly onBookingSuccess={onBookingSuccess} />
     );
     await goToForm();
-    fireEvent.click(container.querySelector("label div") as HTMLElement);
     fireEvent.change(container.querySelector('input[type="tel"]') as HTMLInputElement, { target: { value: "3055551234" } });
     fireEvent.click(screen.getByRole("button", { name: /confirmar cita/i }));
     await waitFor(() => expect(onBookingSuccess).toHaveBeenCalledTimes(1), { timeout: 4000 });

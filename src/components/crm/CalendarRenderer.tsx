@@ -246,8 +246,6 @@ const BookingForm = ({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
-  const [termsAccepted, setTermsAccepted] = useState(false);
-  const [termsError, setTermsError] = useState(false);
   const [smsAccepted, setSmsAccepted] = useState(false);
   // Confirmaciones Sí / No del formulario propio de la página: sin responder = undefined.
   const [answers, setAnswers] = useState<Record<string, "yes" | "no">>({});
@@ -309,7 +307,7 @@ const BookingForm = ({
   const smsShown = !!smsConsent && !qualification && (shownFields as BookingField[]).some((f) => f.type === "phone");
   const smsLabel = T.smsConsent(LEGAL.brand, smsConsent?.businessName?.trim() || (lang === "en" ? "this business" : "este negocio"));
   // Páginas legales: en inglés van las dos páginas en inglés; en español, la página combinada de siempre.
-  const legalLinkProps = { target: "_blank", rel: "noopener noreferrer", onClick: (e: React.MouseEvent) => e.stopPropagation() } as const;
+  const legalLinkProps = { target: "_blank", rel: "noopener noreferrer", className: "underline underline-offset-2 hover:opacity-80 transition-opacity" } as const;
 
   const validateField = (field: any, value: string): string | null => {
     const trimmed = value?.trim() ?? "";
@@ -363,13 +361,8 @@ const BookingForm = ({
       setAnswersError(true);
       return;
     }
-    if (!termsAccepted) {
-      setTermsError(true);
-      return;
-    }
     setFieldErrors({});
     setSubmitError("");
-    setTermsError(false);
     setIsSubmitting(true);
     const termsAt = new Date().toISOString();
     const confirmationData: Record<string, string> = Object.fromEntries(
@@ -514,78 +507,19 @@ const BookingForm = ({
         </div>
       )}
 
-      {/* Terms checkbox */}
-      <div className="space-y-1">
-        <label
-          className="flex items-start gap-3 cursor-pointer group"
-          onClick={() => { setTermsAccepted(v => !v); setTermsError(false); }}
-        >
-          <div className={`mt-0.5 w-5 h-5 rounded border-2 flex-none flex items-center justify-center transition-all ${
-            termsAccepted ? "border-transparent" : termsError ? "border-red-400" : "border-gray-300 group-hover:border-gray-400"
-          }`} style={termsAccepted ? { backgroundColor: primaryColor, borderColor: primaryColor } : undefined}>
-            {termsAccepted && (
-              <svg width="10" height="8" viewBox="0 0 10 8" fill="none">
-                <path d="M1 4L3.5 6.5L9 1" stroke="white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
-              </svg>
-            )}
-          </div>
-          <span className="text-sm text-gray-500 leading-snug select-none">
-            {T.termsAccept}{" "}
-            <a
-              href={lang === "en" ? LEGAL.termsPath : "/terminos_y_politicas_de_privacidad"}
-              {...legalLinkProps}
-              className="underline underline-offset-2 hover:opacity-80 transition-opacity"
-              style={{ color: primaryColor }}
-            >
-              {T.termsLink}
-            </a>
-            {lang === "en" && (
-              <>
-                {" "}{T.termsAnd}{" "}
-                <a
-                  href={LEGAL.privacyPath}
-                  {...legalLinkProps}
-                  className="underline underline-offset-2 hover:opacity-80 transition-opacity"
-                  style={{ color: primaryColor }}
-                >
-                  {T.privacyLink}
-                </a>
-              </>
-            )}
-          </span>
-        </label>
-        {termsError && (
-          <p className="text-xs text-red-500 ml-8">{T.termsError}</p>
-        )}
-      </div>
-
-      {/* Consentimiento de SMS: checkbox propio (no va mezclado con los términos), opcional y sin marcar de fábrica */}
+      {/* Consentimiento de SMS: el ÚNICO checkbox del formulario. Opcional, sin marcar de fábrica y SEPARADO de los términos. */}
       {smsShown && (
-        <div className="space-y-1.5" data-testid="sms-consent-block">
-          <label className="flex items-start gap-3 cursor-pointer">
-            <input
-              type="checkbox"
-              data-testid="sms-consent-checkbox"
-              checked={smsAccepted}
-              onChange={(e) => setSmsAccepted(e.target.checked)}
-              className="mt-0.5 w-5 h-5 flex-none cursor-pointer"
-              style={{ accentColor: primaryColor }}
-            />
-            <span className="text-sm text-gray-500 leading-snug">{smsLabel}</span>
-          </label>
-          <p className="text-xs text-gray-400 leading-snug ml-8">
-            {T.smsDisclosure}{" "}
-            <a href={lang === "en" ? LEGAL.privacyPath : "/terminos_y_politicas_de_privacidad"} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2" style={{ color: primaryColor }}>
-              {lang === "en" ? T.privacyLink : T.termsLink}
-            </a>
-            {lang === "en" && (
-              <>
-                {" · "}
-                <a href={LEGAL.termsPath} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2" style={{ color: primaryColor }}>{T.termsLink}</a>
-              </>
-            )}
-          </p>
-        </div>
+        <label className="flex items-start gap-2.5 cursor-pointer" data-testid="sms-consent-block">
+          <input
+            type="checkbox"
+            data-testid="sms-consent-checkbox"
+            checked={smsAccepted}
+            onChange={(e) => setSmsAccepted(e.target.checked)}
+            className="mt-px w-4 h-4 flex-none cursor-pointer"
+            style={{ accentColor: primaryColor }}
+          />
+          <span className="text-xs text-gray-500 leading-snug">{smsLabel} {T.smsDisclosure}</span>
+        </label>
       )}
 
       {failedRequirement ? (
@@ -598,21 +532,36 @@ const BookingForm = ({
         </p>
       ) : null}
 
-      <div className="flex gap-2.5">
-        <button
-          onClick={onBack}
-          className="flex-none border border-gray-200 rounded-lg px-4 py-3 text-sm text-gray-500 hover:bg-gray-50 transition-colors"
-        >
-          {T.back}
-        </button>
-        <button
-          onClick={handleSubmit}
-          disabled={isSubmitting || failedRequirement || qualificationIncomplete}
-          style={{ backgroundColor: primaryColor }}
-          className="flex-1 text-white rounded-lg px-4 py-3 text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed transition-all hover:opacity-90"
-        >
-          {isSubmitting ? T.confirming : T.confirm}
-        </button>
+      <div className="space-y-3">
+        <div className="flex gap-2.5">
+          <button
+            onClick={onBack}
+            className="flex-none border border-gray-200 rounded-lg px-4 py-3 text-sm text-gray-500 hover:bg-gray-50 transition-colors"
+          >
+            {T.back}
+          </button>
+          <button
+            onClick={handleSubmit}
+            disabled={isSubmitting || failedRequirement || qualificationIncomplete}
+            style={{ backgroundColor: primaryColor }}
+            className="flex-1 text-white rounded-lg px-4 py-3 text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed transition-all hover:opacity-90"
+          >
+            {isSubmitting ? T.confirming : T.confirm}
+          </button>
+        </div>
+        <p className="text-xs text-gray-400 leading-snug text-center" data-testid="booking-terms">
+          {T.termsByConfirming}{" "}
+          <a href={lang === "en" ? LEGAL.termsPath : "/terminos_y_politicas_de_privacidad"} {...legalLinkProps} style={{ color: primaryColor }}>
+            {T.termsLink}
+          </a>
+          {lang === "en" && (
+            <>
+              {" "}{T.termsAnd}{" "}
+              <a href={LEGAL.privacyPath} {...legalLinkProps} style={{ color: primaryColor }}>{T.privacyLink}</a>
+            </>
+          )}
+          .
+        </p>
       </div>
     </div>
   );

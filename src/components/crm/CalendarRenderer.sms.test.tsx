@@ -63,7 +63,6 @@ function fillForm(container: HTMLElement) {
   const text = Array.from(container.querySelectorAll('input[type="text"]')) as HTMLInputElement[]; // Name, Street, City, State, ZIP
   ["Ana Smith", "12 Oak St", "Boxford", "MA", "01921"].forEach((v, i) => fireEvent.change(text[i], { target: { value: v } }));
   fireEvent.change(container.querySelector('input[type="tel"]') as HTMLInputElement, { target: { value: "7815551234" } });
-  fireEvent.click(container.querySelector("label div") as HTMLElement); // términos
 }
 
 const bookingBody = () => JSON.parse(fetchMock.mock.calls.find((c) => String(c[0]).includes("crm-calendar-book"))?.[1].body);
@@ -80,8 +79,9 @@ describe("CalendarRenderer — consentimiento de SMS", () => {
     expect(block).toContain("GH tree services and landscaping");
     expect(block).toMatch(/Reply STOP/);
     expect(block).toMatch(/HELP/);
-    expect(block).toMatch(/Message and data rates may apply/);
-    expect(block).toMatch(/optional and is not required to book/);
+    expect(block).toMatch(/msg & data rates may apply/i);
+    expect(block).toMatch(/frequency varies/i);
+    expect(block).toContain("Optional.");
 
     const hrefs = screen.getAllByRole("link").map((a) => a.getAttribute("href"));
     expect(hrefs).toContain("/privacy-policy");
@@ -103,13 +103,22 @@ describe("CalendarRenderer — consentimiento de SMS", () => {
     await goToForm();
     fillForm(container);
     fireEvent.click(screen.getByTestId("sms-consent-checkbox"));
+    const seen = screen.getByTestId("sms-consent-block").textContent;
     fireEvent.click(screen.getByRole("button", { name: /confirm appointment/i }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
 
     const { sms_consent } = bookingBody();
     expect(sms_consent.accepted).toBe(true);
-    expect(sms_consent.text).toContain("I agree to receive appointment reminder text messages (SMS) from Acros Software on behalf of GH tree services and landscaping.");
+    expect(sms_consent.text).toContain("Text me appointment reminders from Acros Software for GH tree services and landscaping.");
     expect(sms_consent.text).toContain("Reply STOP to opt out");
+    expect(sms_consent.text).toBe(seen);
+  });
+
+  it("el de SMS es el único checkbox: los términos se aceptan al confirmar, con enlaces a Terms y Privacy", async () => {
+    const { container } = render(<CalendarRenderer calendarId={CALENDAR_ID} />);
+    await goToForm();
+    expect(container.querySelectorAll('input[type="checkbox"]')).toHaveLength(1);
+    expect(screen.getByTestId("booking-terms").textContent).toBe("By confirming, you agree to our Terms and Privacy Policy.");
   });
 
   it("un calendario sin SMS activado no muestra el checkbox", async () => {
