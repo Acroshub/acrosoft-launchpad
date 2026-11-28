@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import CalendarRenderer from "@/components/crm/CalendarRenderer";
 import type { WidgetLang } from "@/hooks/useLangWidget";
+import { PHONE_COUNTRIES } from "@/i18n/phone-countries";
 
 /**
  * Avisos al sitio que embebe este calendario en un iframe (la landing de un cliente).
@@ -24,6 +25,9 @@ const BookingPage = () => {
   const [searchParams] = useSearchParams();
   const rawLang = searchParams.get("lang");
   const urlLang: WidgetLang | undefined = rawLang === "es" || rawLang === "en" ? rawLang : undefined;
+  // ?country=us → el selector de prefijo del teléfono arranca en ese país. Sin parámetro (o con un código desconocido) no cambia nada.
+  const rawCountry = searchParams.get("country")?.toUpperCase();
+  const phoneDefaultDial = PHONE_COUNTRIES.find((c) => c.code === rawCountry)?.dial;
 
   const outerRef = useRef<HTMLDivElement>(null);
   const innerRef = useRef<HTMLDivElement>(null);
@@ -70,6 +74,7 @@ const BookingPage = () => {
         <CalendarRenderer
           calendarId={calendarId}
           lang={urlLang}
+          phoneDefaultDial={phoneDefaultDial}
           onBookingSuccess={() => notifyParent({ type: "acrosoft-booking-success", calendarId })}
         />
       </div>

@@ -5,16 +5,18 @@ import BookingPage from "./BookingPage";
 
 // El calendario real habla con Supabase: aquí solo importa que BookingPage le pase onBookingSuccess y avise al padre.
 let successCb: (() => void) | undefined;
+let dialProp: string | undefined;
 vi.mock("@/components/crm/CalendarRenderer", () => ({
-  default: (props: { onBookingSuccess?: () => void }) => {
+  default: (props: { onBookingSuccess?: () => void; phoneDefaultDial?: string }) => {
     successCb = props.onBookingSuccess;
+    dialProp = props.phoneDefaultDial;
     return <div data-testid="cal">calendar</div>;
   },
 }));
 
-const renderPage = () =>
+const renderPage = (query = "?lang=en") =>
   render(
-    <MemoryRouter initialEntries={["/book/abc?lang=en"]}>
+    <MemoryRouter initialEntries={[`/book/abc${query}`]}>
       <Routes><Route path="/book/:calendarId" element={<BookingPage />} /></Routes>
     </MemoryRouter>,
   );
@@ -82,5 +84,17 @@ describe("BookingPage abierto directamente (fuera de un iframe)", () => {
     renderPage();
     successCb?.();
     expect(post).not.toHaveBeenCalled();
+  });
+});
+
+describe("BookingPage: prefijo inicial del teléfono (?country=)", () => {
+  it("?country=us arranca en +1", () => {
+    renderPage("?lang=en&country=us");
+    expect(dialProp).toBe("+1");
+  });
+
+  it.each(["?lang=en", "?lang=en&country=zz"])("sin país válido (%s) no fuerza ningún prefijo", (query) => {
+    renderPage(query);
+    expect(dialProp).toBeUndefined();
   });
 });

@@ -456,7 +456,8 @@ const BookingForm = ({
             ) : field.type === "phone" ? (
               <div onBlur={() => handleBlur(field.id)}>
                 <PhoneInput
-                  value={values[field.id] ?? (phoneDefaultDial ? `${phoneDefaultDial} ` : "")}
+                  value={values[field.id] ?? ""}
+                  defaultDial={phoneDefaultDial}
                   onChange={(v) => { setValues((sv) => ({ ...sv, [field.id]: v })); if (fieldErrors[field.id]) setFieldErrors(fe => ({ ...fe, [field.id]: "" })); }}
                   placeholder={field.placeholder}
                 />

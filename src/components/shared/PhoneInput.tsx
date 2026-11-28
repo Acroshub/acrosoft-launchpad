@@ -71,7 +71,7 @@ export default function PhoneInput({
         type="tel"
         value={number}
         onChange={(e) => handleNumber(e.target.value)}
-        placeholder={placeholder ?? "71234567"}
+        placeholder={placeholder ?? (dial === "+1" ? "(781) 555-0123" : "71234567")}
         disabled={disabled}
         autoFocus={autoFocus}
         className={`${h} ${text} flex-1 min-w-0`}
