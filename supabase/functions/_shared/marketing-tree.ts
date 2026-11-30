@@ -6,7 +6,7 @@ import { isValidEmail, isValidPhone, sanitizeText } from "./validate.ts";
 
 export const MARKETING_TREE_SLUG = "marketing-tree";
 export const MARKETING_TREE_TAG = "marketing-tree";
-/** Un mismo correo no duplica su pedido dentro de esta ventana. */
+/** Un mismo WhatsApp no duplica su pedido dentro de esta ventana. */
 export const MARKETING_TREE_DEDUPE_DAYS = 30;
 
 /** Split test: «normal» (una pantalla) y «pasos» (3 pantallas). Cada contacto queda etiquetado con la versión que vio. */
@@ -31,28 +31,42 @@ export function parseVisitorId(body: unknown): string | null {
   return typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v) ? v.toLowerCase() : null;
 }
 
-/** Ids de los campos del formulario del CRM «Marketing Tree Service» (ver migración 20261130_marketing_tree_form.sql). */
+/** Ids de los campos del formulario del CRM «Marketing Tree Service» (ver migraciones 20261130_marketing_tree_form.sql y 20261130c_marketing_tree_location.sql). */
 export const MT_FIELD = {
   name: "field_name",
   business: "field_business",
+  location: "field_location",
   whatsapp: "field_whatsapp",
   email: "field_email",
 } as const;
 
-export interface MarketingTreeRequest { name: string; business: string; whatsapp: string; email: string }
+export interface MarketingTreeRequest {
+  name: string;
+  business: string;
+  whatsapp: string;
+  /** Ciudad, estado y ZIP (texto libre). "" solo en envíos del formulario anterior. */
+  location: string;
+  /** El formulario ya no pide correo: solo llega desde páginas abiertas con la versión anterior; "" si no vino. */
+  email: string;
+}
 
-/** Valida el cuerpo que manda la landing: los 4 datos son obligatorios. */
+/**
+ * Valida el cuerpo que manda la landing: nombre, negocio, WhatsApp y ubicación. Se sigue aceptando el formulario anterior (correo en lugar de ubicación)
+ * para no perder envíos de quien tenga abierta la página vieja.
+ */
 export function parseMarketingTreeRequest(body: unknown): { ok: true; value: MarketingTreeRequest } | { ok: false; error: string } {
   const b = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
   const name = sanitizeText(b.name, 120);
   const business = sanitizeText(b.business, 120);
   const whatsapp = sanitizeText(b.whatsapp, 30);
-  const email = sanitizeText(b.email, 254).toLowerCase();
+  const location = sanitizeText(b.location, 120);
+  const rawEmail = sanitizeText(b.email, 254).toLowerCase();
+  const email = rawEmail && isValidEmail(rawEmail) ? rawEmail : "";
   if (name.length < 3) return { ok: false, error: "Falta tu nombre y apellido" };
   if (!business) return { ok: false, error: "Falta el nombre del negocio" };
+  if (location.length < 3 && !email) return { ok: false, error: "Falta tu ciudad, estado y ZIP code" };
   if (!isValidPhone(whatsapp) || whatsapp.replace(/\D/g, "").length < 8) return { ok: false, error: "WhatsApp inválido" };
-  if (!isValidEmail(email)) return { ok: false, error: "Correo inválido" };
-  return { ok: true, value: { name, business, whatsapp, email } };
+  return { ok: true, value: { name, business, whatsapp, location, email } };
 }
 
 /** Lo que se guarda en `crm_form_submissions.data` (y en la ficha del contacto): llaves = ids del formulario del CRM. */
@@ -60,15 +74,16 @@ export function buildSubmissionData(v: MarketingTreeRequest): Record<string, str
   return {
     [MT_FIELD.name]: v.name,
     [MT_FIELD.business]: v.business,
+    [MT_FIELD.location]: v.location,
     [MT_FIELD.whatsapp]: v.whatsapp,
-    [MT_FIELD.email]: v.email,
+    ...(v.email ? { [MT_FIELD.email]: v.email } : {}),
   };
 }
 
 export function buildMarketingTreePush(v: MarketingTreeRequest): { title: string; body: string; url: string } {
   return {
     title: "🌳 Nuevo lead · Marketing Tree Service",
-    body: `${v.name} · ${v.business}\n${v.whatsapp}`,
+    body: `${v.name} · ${v.business}\n${[v.location, v.whatsapp].filter(Boolean).join(" · ")}`,
     url: "/crm",
   };
 }

@@ -27,30 +27,30 @@ export const MARKETING_TREE_COMPARISON: { others: string; us: string }[] = [
 export interface MarketingTreeForm {
   name: string;
   business: string;
+  /** Ciudad, estado y ZIP en un solo campo de texto libre. */
+  location: string;
   whatsapp: string;
-  email: string;
 }
 
-export const emptyMarketingTreeForm = (): MarketingTreeForm => ({ name: "", business: "", whatsapp: "", email: "" });
+export const emptyMarketingTreeForm = (): MarketingTreeForm => ({ name: "", business: "", location: "", whatsapp: "" });
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const PHONE_RE = /^[+\d\s\-().]{5,30}$/;
 
-/** Devuelve el primer problema (para mostrarlo) o null si los 4 datos están bien. */
+/** Devuelve el primer problema (para mostrarlo) o null si los 4 datos están bien. La ubicación no exige formato (basta con escribir algo): así no se pierden contactos. */
 export function validateMarketingTreeForm(f: MarketingTreeForm): string | null {
   if (f.name.trim().length < 3) return "Escribe tu nombre y apellido";
   if (!f.business.trim()) return "Escribe el nombre de tu negocio";
+  if (f.location.trim().length < 3) return "Escribe tu ciudad, estado y ZIP code";
   // El valor llega como «+1 713 555 0101»: se exigen al menos 7 dígitos SIN contar el prefijo del país.
   const phone = f.whatsapp.trim();
   const national = phone.replace(/^\+\d+\s*/, "").replace(/\D/g, "");
   if (!PHONE_RE.test(phone) || national.length < 7) return "Escribe tu número de WhatsApp completo";
-  if (!EMAIL_RE.test(f.email.trim())) return "Escribe un correo válido";
   return null;
 }
 
 /** Cuerpo que recibe la Edge Function (ver parseMarketingTreeRequest en supabase/functions/_shared/marketing-tree.ts). */
 export function buildMarketingTreeBody(f: MarketingTreeForm) {
-  return { name: f.name.trim(), business: f.business.trim(), whatsapp: f.whatsapp.trim(), email: f.email.trim() };
+  return { name: f.name.trim(), business: f.business.trim(), location: f.location.trim(), whatsapp: f.whatsapp.trim() };
 }
 
 /** Mensaje que la persona envía por WhatsApp con los datos que llenó. */
@@ -61,8 +61,8 @@ export function marketingTreeWhatsappMessage(f: MarketingTreeForm): string {
     "",
     `Nombre: ${b.name}`,
     `Negocio: ${b.business}`,
+    `Ciudad, Estado y ZIP: ${b.location}`,
     `WhatsApp: ${b.whatsapp}`,
-    `Correo: ${b.email}`,
   ].join("\n");
 }
 

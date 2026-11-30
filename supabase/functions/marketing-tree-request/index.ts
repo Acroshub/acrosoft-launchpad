@@ -29,9 +29,10 @@ async function loadForm(): Promise<{ id: string; user_id: string } | null> {
   return form ?? null;
 }
 
-/** Contacto ya existente de esa cuenta: primero por correo y, si no, por WhatsApp. */
+/** Contacto ya existente de esa cuenta: primero por WhatsApp y, si no (formulario anterior), por correo. */
 async function findContact(userId: string, email: string, phone: string) {
-  for (const [col, value] of [["email", email], ["phone", phone]] as const) {
+  for (const [col, value] of [["phone", phone], ["email", email]] as const) {
+    if (!value) continue;
     const { data, error } = await supabase
       .from("crm_contacts").select("id, tags, custom_fields").eq("user_id", userId).eq(col, value).limit(1).maybeSingle();
     if (error) throw error;
@@ -77,12 +78,12 @@ Deno.serve(async (req) => {
     const form = await loadForm();
     if (!form) return respond({ error: "Formulario no disponible" }, 503);
 
-    // Un mismo correo no duplica su pedido: si ya lo envió hace poco, se responde como éxito sin duplicar nada.
+    // Un mismo WhatsApp no duplica su pedido: si ya lo envió hace poco, se responde como éxito sin duplicar nada.
     const since = new Date(Date.now() - MARKETING_TREE_DEDUPE_DAYS * 86_400_000).toISOString();
     const { count: dup } = await supabase
       .from("crm_form_submissions").select("id", { count: "exact", head: true })
       .eq("form_id", form.id).gte("created_at", since)
-      .filter(`data->>${MT_FIELD.email}`, "eq", v.email);
+      .filter(`data->>${MT_FIELD.whatsapp}`, "eq", v.whatsapp);
     if ((dup ?? 0) > 0) return respond({ ok: true, already: true });
 
     const data = buildSubmissionData(v);
@@ -94,12 +95,13 @@ Deno.serve(async (req) => {
       const existing = await findContact(form.user_id, v.email, v.whatsapp);
       const { error } = existing
         ? await supabase.from("crm_contacts").update({
-          name: v.name, email: v.email, phone: v.whatsapp, company: v.business,
+          name: v.name, phone: v.whatsapp, company: v.business,
+          ...(v.email ? { email: v.email } : {}), // nunca borra el correo que el contacto ya tuviera
           tags: withVariantTag(Array.from(new Set([...((existing.tags ?? []) as string[]), MARKETING_TREE_TAG])), variant),
           custom_fields: { ...((existing.custom_fields as object) ?? {}), [form.id]: data },
         }).eq("id", existing.id)
         : await supabase.from("crm_contacts").insert({
-          user_id: form.user_id, name: v.name, email: v.email, phone: v.whatsapp, company: v.business,
+          user_id: form.user_id, name: v.name, email: v.email || null, phone: v.whatsapp, company: v.business,
           tags: withVariantTag([MARKETING_TREE_TAG], variant), notes: null, custom_fields: { [form.id]: data },
         });
       if (error) throw error;

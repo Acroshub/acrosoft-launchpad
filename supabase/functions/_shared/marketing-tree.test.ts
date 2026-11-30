@@ -3,23 +3,30 @@ import {
   buildMarketingTreePush, buildSubmissionData, parseMarketingTreeRequest, parseVariant, parseVisitorId, withVariantTag,
 } from "./marketing-tree.ts";
 
-const body = { name: "Carlos Ramírez", business: "Ramírez Tree Service", whatsapp: "+1 713 555 0101", email: "Carlos@Ejemplo.com" };
+const body = { name: "Carlos Ramírez", business: "Ramírez Tree Service", location: "Houston, TX 77002", whatsapp: "+1 713 555 0101" };
 
-Deno.test("acepta el pedido completo y normaliza el correo", () => {
+Deno.test("acepta el pedido completo y guarda la ubicación", () => {
   const r = parseMarketingTreeRequest(body);
   assert(r.ok);
-  assertEquals(r.value.email, "carlos@ejemplo.com");
   assertEquals(buildSubmissionData(r.value), {
-    field_name: "Carlos Ramírez", field_business: "Ramírez Tree Service", field_whatsapp: "+1 713 555 0101", field_email: "carlos@ejemplo.com",
+    field_name: "Carlos Ramírez", field_business: "Ramírez Tree Service", field_location: "Houston, TX 77002", field_whatsapp: "+1 713 555 0101",
   });
-  assert(buildMarketingTreePush(r.value).body.includes("+1 713 555 0101"));
+  assert(buildMarketingTreePush(r.value).body.includes("Houston, TX 77002 · +1 713 555 0101"));
 });
 
 Deno.test("los 4 datos son obligatorios", () => {
-  for (const bad of [{ name: "Ca" }, { business: " " }, { whatsapp: "+1" }, { whatsapp: "hola" }, { email: "" }, { email: "mal" }]) {
+  for (const bad of [{ name: "Ca" }, { business: " " }, { location: "" }, { location: "TX" }, { whatsapp: "+1" }, { whatsapp: "hola" }]) {
     assertEquals(parseMarketingTreeRequest({ ...body, ...bad }).ok, false, JSON.stringify(bad));
   }
   assertEquals(parseMarketingTreeRequest(null).ok, false);
+});
+
+Deno.test("sigue aceptando el formulario anterior (correo en lugar de ubicación)", () => {
+  const r = parseMarketingTreeRequest({ ...body, location: undefined, email: "Carlos@Ejemplo.com" });
+  assert(r.ok);
+  assertEquals(r.value.email, "carlos@ejemplo.com");
+  assertEquals(buildSubmissionData(r.value).field_email, "carlos@ejemplo.com");
+  assertEquals(parseMarketingTreeRequest({ ...body, location: undefined, email: "mal" }).ok, false);
 });
 
 Deno.test("quita HTML de los textos", () => {

@@ -48,7 +48,7 @@ const MarketingTreeLeadDialog = ({ open, onOpenChange, variant }: Props) => {
   const [error, setError] = useState("");
   const [done, setDone] = useState(false);
   const [confirmedWa, setConfirmedWa] = useState(false);
-  /** Lead una sola vez, y solo si el pedido es nuevo (un correo repetido no cuenta como lead nuevo). */
+  /** Lead una sola vez, y solo si el pedido es nuevo (un WhatsApp repetido no cuenta como lead nuevo). */
   const leadSent = useRef(false);
   const newLead = useRef(false);
 
@@ -127,12 +127,12 @@ const MarketingTreeLeadDialog = ({ open, onOpenChange, variant }: Props) => {
                 <input className="mt-in" value={form.name} onChange={(e) => set("name", e.target.value)} autoComplete="name" placeholder="Ej: Carlos Ramírez" maxLength={120} /></label>
               <label className="mt-field"><span>Nombre del Negocio</span>
                 <input className="mt-in" value={form.business} onChange={(e) => set("business", e.target.value)} autoComplete="organization" placeholder="Ej: Ramírez Tree Service" maxLength={120} /></label>
+              <label className="mt-field"><span>Ciudad, Estado y ZIP Code</span>
+                <input className="mt-in" value={form.location} onChange={(e) => set("location", e.target.value)} autoComplete="address-level2" placeholder="Ej: Houston, TX 77002" maxLength={120} /></label>
               <div className="mt-field" role="group" aria-label="Número de WhatsApp">
                 <span><WhatsAppIcon />Número de WhatsApp</span>
                 <div className="mt-tel"><PhoneInput value={form.whatsapp} onChange={(v) => set("whatsapp", v)} defaultDial={MARKETING_TREE_DIAL} placeholder="713 555 0101" /></div>
               </div>
-              <label className="mt-field"><span>Correo Electrónico</span>
-                <input className="mt-in" type="email" inputMode="email" value={form.email} onChange={(e) => set("email", e.target.value)} autoComplete="email" placeholder="tucorreo@ejemplo.com" maxLength={254} /></label>
               {error && <div className="mt-err" role="alert">{error}</div>}
               <button type="submit" className="mt-send" disabled={busy}>
                 {busy ? "Enviando…" : <><b>Pedir mi mes de marketing gratis</b><small>Para conseguir más clientes</small></>}

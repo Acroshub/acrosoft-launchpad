@@ -30,8 +30,8 @@ const enviar = () => screen.getByRole("button", { name: /Pedir mi mes de marketi
 const llenar = () => {
   type("Ej: Carlos Ramírez", "Carlos Ramírez");
   type("Ej: Ramírez Tree Service", "Ramírez Tree Service");
+  type("Ej: Houston, TX 77002", "Houston, TX 77002");
   type("713 555 0101", "713 555 0101");
-  type("tucorreo@ejemplo.com", "carlos@ejemplo.com");
 };
 
 describe("/marketing-tree", () => {
@@ -44,6 +44,13 @@ describe("/marketing-tree", () => {
     expect(screen.getByPlaceholderText("Ej: Carlos Ramírez")).toBeTruthy();
   });
 
+  it("pide 4 datos en orden, sin correo", () => {
+    render(<MarketingTree />);
+    abrir();
+    const campos = Array.from(screen.getByRole("dialog").querySelectorAll(".mt-field > span")).map((s) => s.textContent);
+    expect(campos).toEqual(["Nombre y Apellido", "Nombre del Negocio", "Ciudad, Estado y ZIP Code", "Número de WhatsApp"]);
+  });
+
   it("el prefijo del teléfono es +1 (Estados Unidos) y con datos incompletos avisa qué falta sin enviar nada", () => {
     render(<MarketingTree />);
     abrir();
@@ -52,9 +59,9 @@ describe("/marketing-tree", () => {
     fireEvent.click(enviar());
     expect(screen.getByRole("alert").textContent).toMatch(/nombre/i);
     llenar();
-    type("tucorreo@ejemplo.com", "carlos@mal");
+    type("Ej: Houston, TX 77002", "");
     fireEvent.click(enviar());
-    expect(screen.getByRole("alert").textContent).toMatch(/correo válido/i);
+    expect(screen.getByRole("alert").textContent).toMatch(/ciudad, estado y ZIP/i);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -67,12 +74,12 @@ describe("/marketing-tree", () => {
 
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toContain("/functions/v1/marketing-tree-request");
-    expect(JSON.parse(init.body)).toEqual({ name: "Carlos Ramírez", business: "Ramírez Tree Service", whatsapp: "+1 713 555 0101", email: "carlos@ejemplo.com" });
+    expect(JSON.parse(init.body)).toEqual({ name: "Carlos Ramírez", business: "Ramírez Tree Service", location: "Houston, TX 77002", whatsapp: "+1 713 555 0101" });
 
     const wa = new URL((screen.getByTestId("confirmar-whatsapp") as HTMLAnchorElement).href);
     expect(wa.host + wa.pathname).toBe("wa.me/59157697071");
     const msg = wa.searchParams.get("text")!;
-    for (const dato of ["Carlos Ramírez", "Ramírez Tree Service", "+1 713 555 0101", "carlos@ejemplo.com"]) expect(msg).toContain(dato);
+    for (const dato of ["Carlos Ramírez", "Ramírez Tree Service", "Houston, TX 77002", "+1 713 555 0101"]) expect(msg).toContain(dato);
 
     await waitFor(() => expect(px.track.mock.calls.filter((c) => c[0] === "Lead")).toHaveLength(1));
   });

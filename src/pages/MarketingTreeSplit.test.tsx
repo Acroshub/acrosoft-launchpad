@@ -73,11 +73,11 @@ describe("/marketing-tree como split test", () => {
     next(/Sí quiero más clientes/);
     type("Ej: Carlos Ramírez", "Carlos Ramírez");
     type("Ej: Ramírez Tree Service", "Ramírez Tree Service");
+    type("Ej: Houston, TX 77002", "Houston, TX 77002");
     type("713 555 0101", "713 555 0101");
-    type("tucorreo@ejemplo.com", "carlos@ejemplo.com");
     next(/Pedir mi mes de marketing gratis/);
     await screen.findByTestId("marketing-pedido-recibido");
-    expect(calls().find((c) => c.email)).toMatchObject({ variant: "pasos" });
+    expect(calls().find((c) => c.location)).toMatchObject({ variant: "pasos" });
     await waitFor(() => expect(px.track.mock.calls.find((c) => c[0] === "Lead")?.[1]).toMatchObject({ ab_variant: "pasos" }));
   });
 
