@@ -1,0 +1,110 @@
+// Recibe el formulario de la landing /marketing-tree (anuncios en Facebook y Google para tree service, 1 mes gratis).
+// Guarda el envío en el formulario del CRM «Marketing Tree Service» (slug marketing-tree, de la cuenta del superadmin), crea/actualiza el contacto con la
+// etiqueta marketing-tree y avisa por push al superadmin. El mensaje de WhatsApp lo envía la propia persona desde la landing (wa.me con sus datos).
+// verify_jwt = false (visitante anónimo): se protege con límite por IP (check_rate_limit) y validando todo en marketing-tree.ts.
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { PUBLIC_CORS_HEADERS } from "../_shared/cors.ts";
+import { sendPushToUsers } from "../_shared/push.ts";
+import {
+  MARKETING_TREE_DEDUPE_DAYS, MARKETING_TREE_SLUG, MARKETING_TREE_TAG, MT_FIELD, buildMarketingTreePush, buildSubmissionData, parseMarketingTreeRequest,
+} from "../_shared/marketing-tree.ts";
+
+const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+
+const PUSH_TIMEOUT_MS = 4000;
+
+function respond(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: { ...PUBLIC_CORS_HEADERS, "Content-Type": "application/json" } });
+}
+
+/** Formulario del CRM donde caen los pedidos (de la cuenta del superadmin). */
+async function loadForm(): Promise<{ id: string; user_id: string } | null> {
+  const { data: adminId } = await supabase.rpc("get_admin_user_id");
+  if (!adminId) return null;
+  const { data: form } = await supabase
+    .from("crm_forms").select("id, user_id").eq("user_id", adminId as string).eq("slug", MARKETING_TREE_SLUG).maybeSingle();
+  return form ?? null;
+}
+
+/** Contacto ya existente de esa cuenta: primero por correo y, si no, por WhatsApp. */
+async function findContact(userId: string, email: string, phone: string) {
+  for (const [col, value] of [["email", email], ["phone", phone]] as const) {
+    const { data, error } = await supabase
+      .from("crm_contacts").select("id, tags, custom_fields").eq("user_id", userId).eq(col, value).limit(1).maybeSingle();
+    if (error) throw error;
+    if (data) return data;
+  }
+  return null;
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { headers: PUBLIC_CORS_HEADERS });
+  if (req.method !== "POST") return respond({ error: "Método no permitido" }, 405);
+
+  let body: unknown;
+  try { body = await req.json(); } catch { return respond({ error: "JSON inválido" }, 400); }
+
+  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? req.headers.get("x-real-ip") ?? "unknown";
+  const { data: allowed, error: rlErr } = await supabase.rpc("check_rate_limit", {
+    p_key: `marketing-tree:${ip}`,
+    p_window_seconds: 3600,
+    p_max_count: 10,
+  });
+  if (rlErr) console.error("rate_limit check error (non-blocking):", rlErr);
+  if (allowed === false) return respond({ error: "Demasiadas solicitudes. Intenta más tarde." }, 429);
+
+  try {
+    const parsed = parseMarketingTreeRequest(body);
+    if (!parsed.ok) return respond({ error: parsed.error }, 400);
+    const v = parsed.value;
+
+    const form = await loadForm();
+    if (!form) return respond({ error: "Formulario no disponible" }, 503);
+
+    // Un mismo correo no duplica su pedido: si ya lo envió hace poco, se responde como éxito sin duplicar nada.
+    const since = new Date(Date.now() - MARKETING_TREE_DEDUPE_DAYS * 86_400_000).toISOString();
+    const { count: dup } = await supabase
+      .from("crm_form_submissions").select("id", { count: "exact", head: true })
+      .eq("form_id", form.id).gte("created_at", since)
+      .filter(`data->>${MT_FIELD.email}`, "eq", v.email);
+    if ((dup ?? 0) > 0) return respond({ ok: true, already: true });
+
+    const data = buildSubmissionData(v);
+    const { error: subErr } = await supabase.from("crm_form_submissions").insert({ form_id: form.id, data, terms_accepted: true, terms_accepted_at: new Date().toISOString() });
+    if (subErr) { console.error("insert submission:", subErr); return respond({ error: "No pudimos guardar tus datos" }, 500); }
+
+    // Contacto del CRM (sin duplicar) con la etiqueta de la landing y las respuestas en su ficha.
+    try {
+      const existing = await findContact(form.user_id, v.email, v.whatsapp);
+      const { error } = existing
+        ? await supabase.from("crm_contacts").update({
+          name: v.name, email: v.email, phone: v.whatsapp, company: v.business,
+          tags: Array.from(new Set([...((existing.tags ?? []) as string[]), MARKETING_TREE_TAG])),
+          custom_fields: { ...((existing.custom_fields as object) ?? {}), [form.id]: data },
+        }).eq("id", existing.id)
+        : await supabase.from("crm_contacts").insert({
+          user_id: form.user_id, name: v.name, email: v.email, phone: v.whatsapp, company: v.business,
+          tags: [MARKETING_TREE_TAG], notes: null, custom_fields: { [form.id]: data },
+        });
+      if (error) throw error;
+    } catch (e) {
+      console.error("contacto (no crítico, el pedido ya está guardado):", e);
+    }
+
+    // Aviso push al superadmin: nunca hace fallar el pedido y no espera más de PUSH_TIMEOUT_MS.
+    try {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([
+        sendPushToUsers(supabase, [form.user_id], buildMarketingTreePush(v)),
+        new Promise((resolve) => { timer = setTimeout(resolve, PUSH_TIMEOUT_MS); }),
+      ]).finally(() => { if (timer) clearTimeout(timer); });
+    } catch (e) {
+      console.error("push (no crítico):", e);
+    }
+
+    return respond({ ok: true });
+  } catch (e) {
+    console.error("marketing-tree-request:", e);
+    return respond({ error: "Error inesperado" }, 500);
+  }
+});

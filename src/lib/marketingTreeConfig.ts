@@ -1,0 +1,79 @@
+import { CONSULTORIA_TREE_PIXEL_ID } from "./consultoriaTreeConfig";
+
+// Configuración de la landing /marketing-tree: anuncios en Facebook y Google para negocios de tree service en EE.UU., con 1 mes gratis. Una sola pantalla
+// (titular, tabla comparativa y botón); el botón abre un formulario de 1 paso que va a la Edge Function `marketing-tree-request` (contacto en el CRM del
+// superadmin + aviso push) y después la persona confirma por WhatsApp con sus datos ya escritos, igual que /website-tree.
+
+export const MARKETING_TREE_PATH = "/marketing-tree";
+export const MARKETING_TREE_SLUG = "marketing-tree";
+export const MARKETING_TREE_FN = "marketing-tree-request";
+
+/** Pixel de Meta: el mismo de las demás landings de tree service. Eventos: PageView y ViewContent al cargar, y Lead al guardar el formulario. */
+export const MARKETING_TREE_PIXEL_ID: string = CONSULTORIA_TREE_PIXEL_ID;
+
+/** WhatsApp al que llegan los datos (solo dígitos, con código de país: +591 57697071, el mismo de la website gratis). */
+export const MARKETING_TREE_WHATSAPP = "59157697071";
+
+/** Prefijo inicial del teléfono: Estados Unidos. */
+export const MARKETING_TREE_DIAL = "+1";
+
+/** Filas de la tabla comparativa (cada fila enfrenta a las otras agencias con la nuestra). Versión corta pedida por Daniel: una idea por celda. */
+export const MARKETING_TREE_COMPARISON: { others: string; us: string }[] = [
+  { others: "“Prueban” estrategias con tu dinero", us: "1 estrategia ya comprobada" },
+  { others: "Casi nunca cambian tus anuncios", us: "Anuncios nuevos cada semana" },
+  { others: "Cobran aunque no te lleguen clientes", us: "Luego pagas solo si traemos clientes" },
+];
+
+export interface MarketingTreeForm {
+  name: string;
+  business: string;
+  whatsapp: string;
+  email: string;
+}
+
+export const emptyMarketingTreeForm = (): MarketingTreeForm => ({ name: "", business: "", whatsapp: "", email: "" });
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const PHONE_RE = /^[+\d\s\-().]{5,30}$/;
+
+/** Devuelve el primer problema (para mostrarlo) o null si los 4 datos están bien. */
+export function validateMarketingTreeForm(f: MarketingTreeForm): string | null {
+  if (f.name.trim().length < 3) return "Escribe tu nombre y apellido";
+  if (!f.business.trim()) return "Escribe el nombre de tu negocio";
+  // El valor llega como «+1 713 555 0101»: se exigen al menos 7 dígitos SIN contar el prefijo del país.
+  const phone = f.whatsapp.trim();
+  const national = phone.replace(/^\+\d+\s*/, "").replace(/\D/g, "");
+  if (!PHONE_RE.test(phone) || national.length < 7) return "Escribe tu número de WhatsApp completo";
+  if (!EMAIL_RE.test(f.email.trim())) return "Escribe un correo válido";
+  return null;
+}
+
+/** Cuerpo que recibe la Edge Function (ver parseMarketingTreeRequest en supabase/functions/_shared/marketing-tree.ts). */
+export function buildMarketingTreeBody(f: MarketingTreeForm) {
+  return { name: f.name.trim(), business: f.business.trim(), whatsapp: f.whatsapp.trim(), email: f.email.trim() };
+}
+
+/** Mensaje que la persona envía por WhatsApp con los datos que llenó. */
+export function marketingTreeWhatsappMessage(f: MarketingTreeForm): string {
+  const b = buildMarketingTreeBody(f);
+  return [
+    "Hola, sí quiero más clientes para mi negocio de tree service (1 mes gratis de marketing)",
+    "",
+    `Nombre: ${b.name}`,
+    `Negocio: ${b.business}`,
+    `WhatsApp: ${b.whatsapp}`,
+    `Correo: ${b.email}`,
+  ].join("\n");
+}
+
+export function marketingTreeWhatsappUrl(f: MarketingTreeForm): string {
+  return `https://wa.me/${MARKETING_TREE_WHATSAPP}?text=${encodeURIComponent(marketingTreeWhatsappMessage(f))}`;
+}
+
+export function marketingTreeEventParams() {
+  return {
+    content_name: "Marketing para negocios de tree service · 1 mes gratis",
+    content_ids: [MARKETING_TREE_SLUG],
+    content_category: "marketing",
+  };
+}
