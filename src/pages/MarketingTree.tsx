@@ -156,7 +156,7 @@ const MarketingTree = () => {
         </div>
       </main>
 
-      {/* Popup. Antes de enviar: el formulario. Después: la MISMA ventana de «Recibimos tu pedido» de /website-tree (con sus estilos, que solo se cargan ahí); no se
+      {/* Popup. Antes de enviar: el formulario. Después: el diseño de la ventana de confirmación de /website-tree (con sus estilos, que solo se cargan ahí), con poco texto; no se
           cierra hasta que la persona toque el botón de WhatsApp. */}
       <Dialog open={open} onOpenChange={(o) => { if (!o && done && !confirmedWa) return; setOpen(o); }}>
         <DialogContent
@@ -178,18 +178,13 @@ const MarketingTree = () => {
                         <path className="ct-ring-clock" d="M27 16v11.5l7 4" />
                       </svg>
                     </span>
-                    <h2>Recibimos tu pedido. Solo falta confirmar.</h2>
+                    <h2>¡Recibido! Solo falta confirmar</h2>
                     <div className="ct-prog" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={90} aria-label="Avance de tu pedido: 90 %"><div className="ct-prog-track"><i /></div></div>
-                    <p><b>Toca el botón y envíanos el mensaje por WhatsApp</b> para confirmar tu pedido. Así sabemos que eres tú y coordinamos los detalles.</p>
+                    <p><b>Envíanos el mensaje por WhatsApp</b> para verificar tu número y coordinar tu mes gratis. Sin este paso, tu pedido queda pendiente.</p>
                     <a className="ct-wa" data-testid="confirmar-whatsapp" href={marketingTreeWhatsappUrl(form)} target="_blank" rel="noopener noreferrer" onClick={() => setConfirmedWa(true)}>
                       <WhatsAppIcon className="ct-wa-ic" />Confirmar mi mes gratis
                     </a>
-                    <ul>
-                      <li>Te escribimos por WhatsApp para coordinar tu mes gratis.</li>
-                      <li>Solo pagas la publicidad, directo a las redes.</li>
-                      <li>Ve preparando tu logo, fotos y videos de tus trabajos.</li>
-                    </ul>
-                    {confirmedWa && <p className="wt-hint" style={{ marginTop: 12 }}>Si el mensaje no se abrió, escríbenos por WhatsApp y dinos tu nombre y el de tu negocio.</p>}
+                    {confirmedWa && <p className="wt-hint" style={{ marginTop: 12 }}>¿No se abrió? Vuelve a tocar el botón.</p>}
                     {confirmedWa && <button type="button" className="ct-done-close" onClick={() => setOpen(false)}>Cerrar</button>}
                   </div>
                 </div>
