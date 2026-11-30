@@ -150,7 +150,7 @@ const MarketingTree = () => {
 
           <button type="button" className="mt-cta" onClick={() => setOpen(true)} aria-haspopup="dialog">
             <WhatsAppIcon />
-            <span><b>Sí quiero más clientes</b><small>Gratis, sin contrato ni compromiso</small></span>
+            <span><b>Sí quiero más clientes</b><small>Mes gratis, sin contrato ni compromiso</small></span>
           </button>
         </div>
       </main>
@@ -162,7 +162,7 @@ const MarketingTree = () => {
           hideClose={done && !confirmedWa}
           className={`block gap-0 border-0 p-0 w-[calc(100%-24px)] max-h-[94dvh] overflow-y-auto rounded-2xl ${done ? "max-w-[480px] bg-[#F5F8F1]" : "max-w-[430px] bg-white"}`}
         >
-          <DialogTitle className="sr-only">{done ? "Pedido recibido, falta confirmar" : "Sí quiero más clientes"}</DialogTitle>
+          <DialogTitle className="sr-only">{done ? "Pedido recibido, falta confirmar" : "Déjanos tus datos"}</DialogTitle>
           <DialogDescription className="sr-only">Formulario para empezar tu mes gratis de marketing. Al terminar, confirmas por WhatsApp.</DialogDescription>
           {done ? (
             <>
@@ -191,9 +191,8 @@ const MarketingTree = () => {
             </>
           ) : (
             <div className="mt-form">
-              <h2>Sí quiero más clientes</h2>
-              <p className="mt-lead">Déjanos tus datos para empezar tu mes gratis.</p>
-              <form onSubmit={submit} noValidate>
+              <h2>Déjanos tus datos</h2>
+            <form onSubmit={submit} noValidate>
                 <label className="mt-field"><span>Nombre y Apellido</span>
                   <input className="mt-in" value={form.name} onChange={(e) => set("name", e.target.value)} autoComplete="name" placeholder="Ej: Carlos Ramírez" maxLength={120} /></label>
                 <label className="mt-field"><span>Nombre del Negocio</span>
@@ -205,7 +204,9 @@ const MarketingTree = () => {
                 <label className="mt-field"><span>Correo Electrónico</span>
                   <input className="mt-in" type="email" inputMode="email" value={form.email} onChange={(e) => set("email", e.target.value)} autoComplete="email" placeholder="tucorreo@ejemplo.com" maxLength={254} /></label>
                 {error && <div className="mt-err" role="alert">{error}</div>}
-                <button type="submit" className="mt-send" disabled={busy}>{busy ? "Enviando…" : "Enviar mis datos"}</button>
+                <button type="submit" className="mt-send" disabled={busy}>
+                {busy ? "Enviando…" : <>Sí quiero más clientes<small>Mes gratis, sin contrato ni compromiso</small></>}
+              </button>
                 <p className="mt-legal">Al enviar, aceptas que te contactemos por WhatsApp.</p>
               </form>
             </div>

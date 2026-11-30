@@ -89,8 +89,7 @@ export const MT_CSS = `
 
 /* ── Popup del formulario (va en un portal, fuera de .mt-root). Los campos miden 16px: con menos, el iPhone hace zoom al tocarlos. ── */
 .mt-form{padding:22px 18px 18px;font-family:Inter,system-ui,sans-serif;color:#12151C;text-align:center}
-.mt-form h2{margin:0 24px 4px;font:800 30px/1 'Barlow Condensed','Arial Narrow',Arial,sans-serif;text-transform:uppercase}
-.mt-form .mt-lead{margin:0 0 16px;font-size:14.5px;line-height:1.4;color:#3C4350}
+.mt-form h2{margin:0 24px 16px;font:800 30px/1 'Barlow Condensed','Arial Narrow',Arial,sans-serif;text-transform:uppercase}
 .mt-form form{text-align:left}
 .mt-field{display:block;margin:0 0 12px}
 .mt-field>span{display:flex;align-items:center;gap:6px;margin:0 0 5px;font:700 13.5px/1.25 Inter,system-ui,sans-serif}
@@ -102,8 +101,9 @@ export const MT_CSS = `
 .mt-in::placeholder,.mt-form .mt-tel input::placeholder{color:#9AA1AC}
 .mt-in:focus,.mt-form .mt-tel select:focus,.mt-form .mt-tel input:focus{outline:3px solid rgba(15,118,110,.28);outline-offset:0;border-color:#0F766E;box-shadow:none}
 .mt-err{margin:4px 0 0;padding:10px 12px;border-radius:10px;background:#FBE3DF;color:#8E2A1F;font:600 14px/1.35 Inter,system-ui,sans-serif}
-.mt-send{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:54px;margin-top:14px;padding:12px 16px;border:0;border-radius:13px;background:#1DA851;color:#fff;
-  font:800 21px/1 'Barlow Condensed','Arial Narrow',Arial,sans-serif;letter-spacing:.02em;text-transform:uppercase;cursor:pointer;box-shadow:0 4px 0 #11713A}
+.mt-send{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:100%;min-height:54px;margin-top:14px;padding:12px 16px;border:0;border-radius:13px;background:#1DA851;color:#fff;
+  font:800 24px/1 'Barlow Condensed','Arial Narrow',Arial,sans-serif;letter-spacing:.02em;text-transform:uppercase;cursor:pointer;box-shadow:0 4px 0 #11713A}
+.mt-send small{font:600 12.5px/1.25 Inter,system-ui,sans-serif;letter-spacing:0;text-transform:none}
 .mt-send:disabled{opacity:.55;cursor:default;filter:grayscale(.3)}
 .mt-legal{margin:10px 0 0;text-align:center;font-size:12px;line-height:1.4;color:#747B86}
 `;
