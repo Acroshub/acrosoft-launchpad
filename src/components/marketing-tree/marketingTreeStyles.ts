@@ -10,9 +10,6 @@ export const MT_CSS = `
 @supports (height:100dvh){.mt-root{--u:max(.74px,min(.2564vw,.1431dvh,1.35px));height:100dvh}}
 .mt-root *,.mt-root *::before,.mt-root *::after{box-sizing:border-box}
 
-/* Fondo: blanco con una foto de tree service transparente */
-.mt-bg{position:fixed;inset:0;z-index:-1;pointer-events:none;background:url(/marketing-tree/fondo-movil.webp) center/cover no-repeat;opacity:.11}
-
 .mt-wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(var(--u)*19);min-height:100%;max-width:calc(var(--u)*540);margin:0 auto;
   padding:calc(var(--u)*12) calc(var(--u)*18) calc(var(--u)*16 + env(safe-area-inset-bottom))}
 
@@ -54,8 +51,8 @@ export const MT_CSS = `
 
 /* ── Botón de WhatsApp ── */
 .mt-cta{display:flex;align-items:center;justify-content:center;gap:calc(var(--u)*12);width:100%;max-width:calc(var(--u)*430);margin:0 0 calc(var(--u)*4);padding:calc(var(--u)*12) calc(var(--u)*14);
-  border:0;border-radius:calc(var(--u)*16);background:#15883F;color:#fff;cursor:pointer;box-shadow:0 calc(var(--u)*4) 0 #0D5F2B,0 calc(var(--u)*10) calc(var(--u)*24) rgba(21,136,63,.32);animation:mt-pulse 2.4s ease-in-out infinite;transition:background .15s}
-.mt-cta:hover{background:#127636}
+  border:0;border-radius:calc(var(--u)*16);background:#1DA851;color:#fff;cursor:pointer;box-shadow:0 calc(var(--u)*4) 0 #11713A,0 calc(var(--u)*10) calc(var(--u)*24) rgba(29,168,81,.32);animation:mt-pulse 2.4s ease-in-out infinite;transition:background .15s}
+.mt-cta:hover{background:#189447}
 .mt-cta:focus-visible{outline:3px solid #12151C;outline-offset:3px}
 .mt-cta>svg{flex:none;width:calc(var(--u)*36);height:calc(var(--u)*36)}
 .mt-cta span{display:block;min-width:0}
@@ -67,7 +64,6 @@ export const MT_CSS = `
 /* ── Pantallas horizontales (computadora, tablet acostada) ── */
 @media (min-width:760px) and (orientation:landscape){
   .mt-root{--u:max(.74px,min(.0962vw,.1307vh,1.5px))}
-  .mt-bg{background-image:url(/marketing-tree/fondo-desktop.webp);background-position:center 62%}
   .mt-wrap{max-width:calc(var(--u)*860);gap:calc(var(--u)*22);padding-left:calc(var(--u)*20);padding-right:calc(var(--u)*20)}
   .mt-icons svg{height:calc(var(--u)*40)}
   .mt-icons svg:last-child{height:calc(var(--u)*31)}
@@ -106,8 +102,8 @@ export const MT_CSS = `
 .mt-in::placeholder,.mt-form .mt-tel input::placeholder{color:#9AA1AC}
 .mt-in:focus,.mt-form .mt-tel select:focus,.mt-form .mt-tel input:focus{outline:3px solid rgba(15,118,110,.28);outline-offset:0;border-color:#0F766E;box-shadow:none}
 .mt-err{margin:4px 0 0;padding:10px 12px;border-radius:10px;background:#FBE3DF;color:#8E2A1F;font:600 14px/1.35 Inter,system-ui,sans-serif}
-.mt-send{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:54px;margin-top:14px;padding:12px 16px;border:0;border-radius:13px;background:#15883F;color:#fff;
-  font:800 21px/1 'Barlow Condensed','Arial Narrow',Arial,sans-serif;letter-spacing:.02em;text-transform:uppercase;cursor:pointer;box-shadow:0 4px 0 #0D5F2B}
+.mt-send{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:54px;margin-top:14px;padding:12px 16px;border:0;border-radius:13px;background:#1DA851;color:#fff;
+  font:800 21px/1 'Barlow Condensed','Arial Narrow',Arial,sans-serif;letter-spacing:.02em;text-transform:uppercase;cursor:pointer;box-shadow:0 4px 0 #11713A}
 .mt-send:disabled{opacity:.55;cursor:default;filter:grayscale(.3)}
 .mt-legal{margin:10px 0 0;text-align:center;font-size:12px;line-height:1.4;color:#747B86}
 `;

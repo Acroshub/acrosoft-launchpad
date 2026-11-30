@@ -113,7 +113,6 @@ const MarketingTree = () => {
       <style>{MT_CSS}</style>
 
       <main className="mt-root">
-        <div className="mt-bg" aria-hidden="true" />
         <div className="mt-wrap">
           <div className="mt-icons">
             <TreeIcon />
