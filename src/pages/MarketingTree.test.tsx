@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ComponentType } from "react";
 
@@ -26,8 +26,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const type = (placeholder: string, value: string) => fireEvent.change(screen.getByPlaceholderText(placeholder), { target: { value } });
 const abrir = () => fireEvent.click(screen.getByRole("button", { name: /Sí quiero más clientes/ }));
-/** El botón de envío dice lo mismo que el de la página: se busca dentro del popup. */
-const enviar = () => within(screen.getByRole("dialog")).getByRole("button", { name: /Sí quiero más clientes/ }) as HTMLButtonElement;
+const enviar = () => screen.getByRole("button", { name: /Pedir mi mes de marketing gratis/ }) as HTMLButtonElement;
 const llenar = () => {
   type("Ej: Carlos Ramírez", "Carlos Ramírez");
   type("Ej: Ramírez Tree Service", "Ramírez Tree Service");

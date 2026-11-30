@@ -205,7 +205,7 @@ const MarketingTree = () => {
                   <input className="mt-in" type="email" inputMode="email" value={form.email} onChange={(e) => set("email", e.target.value)} autoComplete="email" placeholder="tucorreo@ejemplo.com" maxLength={254} /></label>
                 {error && <div className="mt-err" role="alert">{error}</div>}
                 <button type="submit" className="mt-send" disabled={busy}>
-                {busy ? "Enviando…" : <>Sí quiero más clientes<small>Mes gratis, sin contrato ni compromiso</small></>}
+                {busy ? "Enviando…" : <><b>Pedir mi mes de marketing gratis</b><small>Para conseguir más clientes</small></>}
               </button>
                 <p className="mt-legal">Al enviar, aceptas que te contactemos por WhatsApp.</p>
               </form>
