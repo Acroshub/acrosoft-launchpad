@@ -46,7 +46,7 @@ const ConsultoriaMktTree = lazy(() => import("./pages/ConsultoriaMktTree.tsx"));
 const WebsiteHvac = lazy(() => import("./pages/WebsiteHvac.tsx"));
 const WebsiteTreeSplit = lazy(() => import("./pages/WebsiteTreeSplit.tsx"));
 const WebsiteTreeGame = lazy(() => import("./pages/WebsiteTreeGame.tsx"));
-const MarketingTree = lazy(() => import("./pages/MarketingTree.tsx"));
+const MarketingTreeSplit = lazy(() => import("./pages/MarketingTreeSplit.tsx"));
 const OnboardingAcros = lazy(() => import("./pages/OnboardingAcros.tsx"));
 const OnboardingDoc = lazy(() => import("./pages/OnboardingDoc.tsx"));
 
@@ -107,8 +107,8 @@ const App = () => (
             <Route path="/website-hvac" element={<WebsiteHvac />} />
             <Route path="/website-tree" element={<WebsiteTreeSplit />} />
             <Route path="/website-tree-game" element={<WebsiteTreeGame />} />
-            {/* Landing de una sola pantalla «Anuncios en Facebook y Google para Tree Service · 1 mes gratis»: tabla comparativa + formulario de 1 paso (nace con noindex) */}
-            <Route path="/marketing-tree" element={<MarketingTree />} />
+            {/* Landing «Anuncios en Facebook y Google para Tree Service · 1 mes gratis»: split test 50/50 una pantalla vs. 3 pantallas, mismo formulario (nace con noindex) */}
+            <Route path="/marketing-tree" element={<MarketingTreeSplit />} />
             {/* Onboarding de clientes nuevos: formulario del CRM (slug onboarding-acros) en pestañas; crea el contacto con la etiqueta onboarding-acros (nace con noindex) */}
             <Route path="/onboarding-acros" element={<OnboardingAcros />} />
             {/* Copia editable del onboarding de un cliente («Onboarding para Google Ads»): link público desde la cita del calendario (nace con noindex) */}

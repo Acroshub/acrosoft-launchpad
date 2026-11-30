@@ -1,12 +1,15 @@
 // Recibe el formulario de la landing /marketing-tree (anuncios en Facebook y Google para tree service, 1 mes gratis).
 // Guarda el envío en el formulario del CRM «Marketing Tree Service» (slug marketing-tree, de la cuenta del superadmin), crea/actualiza el contacto con la
 // etiqueta marketing-tree y avisa por push al superadmin. El mensaje de WhatsApp lo envía la propia persona desde la landing (wa.me con sus datos).
+// Split test: { action: "visit", variant, visitor_id } cuenta una visita única (tabla marketing_tree_split_visits); el formulario acepta además `variant`
+// y el contacto queda etiquetado marketing-tree-v-<variante> (la primera que vio).
 // verify_jwt = false (visitante anónimo): se protege con límite por IP (check_rate_limit) y validando todo en marketing-tree.ts.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { PUBLIC_CORS_HEADERS } from "../_shared/cors.ts";
 import { sendPushToUsers } from "../_shared/push.ts";
 import {
   MARKETING_TREE_DEDUPE_DAYS, MARKETING_TREE_SLUG, MARKETING_TREE_TAG, MT_FIELD, buildMarketingTreePush, buildSubmissionData, parseMarketingTreeRequest,
+  parseVariant, parseVisitorId, withVariantTag,
 } from "../_shared/marketing-tree.ts";
 
 const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
@@ -41,22 +44,35 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: PUBLIC_CORS_HEADERS });
   if (req.method !== "POST") return respond({ error: "Método no permitido" }, 405);
 
-  let body: unknown;
+  let body: any;
   try { body = await req.json(); } catch { return respond({ error: "JSON inválido" }, 400); }
+  const isVisit = body?.action === "visit";
 
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? req.headers.get("x-real-ip") ?? "unknown";
   const { data: allowed, error: rlErr } = await supabase.rpc("check_rate_limit", {
-    p_key: `marketing-tree:${ip}`,
+    // Las visitas llevan su propio límite: nunca le quitan intentos al formulario.
+    p_key: isVisit ? `marketing-tree-visit:${ip}` : `marketing-tree:${ip}`,
     p_window_seconds: 3600,
-    p_max_count: 10,
+    p_max_count: isVisit ? 120 : 10,
   });
   if (rlErr) console.error("rate_limit check error (non-blocking):", rlErr);
   if (allowed === false) return respond({ error: "Demasiadas solicitudes. Intenta más tarde." }, 429);
+
+  if (isVisit) {
+    const variant = parseVariant(body);
+    const visitorId = parseVisitorId(body);
+    if (!variant || !visitorId) return respond({ error: "Visita inválida" }, 400);
+    // Un visitante cuenta una sola vez (la primera versión que vio): si ya estaba, no se toca nada.
+    const { error } = await supabase.from("marketing_tree_split_visits").upsert({ visitor_id: visitorId, variant }, { onConflict: "visitor_id", ignoreDuplicates: true });
+    if (error) { console.error("visit:", error); return respond({ error: "No se pudo contar la visita" }, 500); }
+    return respond({ ok: true });
+  }
 
   try {
     const parsed = parseMarketingTreeRequest(body);
     if (!parsed.ok) return respond({ error: parsed.error }, 400);
     const v = parsed.value;
+    const variant = parseVariant(body);
 
     const form = await loadForm();
     if (!form) return respond({ error: "Formulario no disponible" }, 503);
@@ -79,12 +95,12 @@ Deno.serve(async (req) => {
       const { error } = existing
         ? await supabase.from("crm_contacts").update({
           name: v.name, email: v.email, phone: v.whatsapp, company: v.business,
-          tags: Array.from(new Set([...((existing.tags ?? []) as string[]), MARKETING_TREE_TAG])),
+          tags: withVariantTag(Array.from(new Set([...((existing.tags ?? []) as string[]), MARKETING_TREE_TAG])), variant),
           custom_fields: { ...((existing.custom_fields as object) ?? {}), [form.id]: data },
         }).eq("id", existing.id)
         : await supabase.from("crm_contacts").insert({
           user_id: form.user_id, name: v.name, email: v.email, phone: v.whatsapp, company: v.business,
-          tags: [MARKETING_TREE_TAG], notes: null, custom_fields: { [form.id]: data },
+          tags: withVariantTag([MARKETING_TREE_TAG], variant), notes: null, custom_fields: { [form.id]: data },
         });
       if (error) throw error;
     } catch (e) {

@@ -9,6 +9,28 @@ export const MARKETING_TREE_TAG = "marketing-tree";
 /** Un mismo correo no duplica su pedido dentro de esta ventana. */
 export const MARKETING_TREE_DEDUPE_DAYS = 30;
 
+/** Split test: «normal» (una pantalla) y «pasos» (3 pantallas). Cada contacto queda etiquetado con la versión que vio. */
+export const MARKETING_TREE_VARIANTS = ["normal", "pasos"] as const;
+export type MarketingTreeVariant = typeof MARKETING_TREE_VARIANTS[number];
+const VARIANT_TAG_PREFIX = "marketing-tree-v-";
+/** Etiqueta de la versión: marketing-tree-v-normal / marketing-tree-v-pasos. */
+export const variantTag = (v: MarketingTreeVariant): string => `${VARIANT_TAG_PREFIX}${v}`;
+/** Versión que manda la landing; cualquier otra cosa (falta, valor raro) es null y no se etiqueta. */
+export function parseVariant(body: unknown): MarketingTreeVariant | null {
+  const v = (body && typeof body === "object" ? (body as Record<string, unknown>).variant : undefined);
+  return MARKETING_TREE_VARIANTS.find((x) => x === v) ?? null;
+}
+/** Agrega la etiqueta de versión SOLO si el contacto aún no tiene ninguna: gana la primera que vio, nunca queda con las dos. */
+export function withVariantTag(tags: string[], variant: MarketingTreeVariant | null): string[] {
+  if (!variant || tags.some((t) => t.startsWith(VARIANT_TAG_PREFIX))) return tags;
+  return [...tags, variantTag(variant)];
+}
+/** `visitor_id` que manda la landing: un uuid. Cualquier otra cosa es null y la visita no se cuenta. */
+export function parseVisitorId(body: unknown): string | null {
+  const v = (body && typeof body === "object" ? (body as Record<string, unknown>).visitor_id : undefined);
+  return typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v) ? v.toLowerCase() : null;
+}
+
 /** Ids de los campos del formulario del CRM «Marketing Tree Service» (ver migración 20261130_marketing_tree_form.sql). */
 export const MT_FIELD = {
   name: "field_name",

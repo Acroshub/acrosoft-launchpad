@@ -70,10 +70,15 @@ export function marketingTreeWhatsappUrl(f: MarketingTreeForm): string {
   return `https://wa.me/${MARKETING_TREE_WHATSAPP}?text=${encodeURIComponent(marketingTreeWhatsappMessage(f))}`;
 }
 
-export function marketingTreeEventParams() {
+/** Versiones del split test: «normal» (una sola pantalla) y «pasos» (3 pantallas). */
+export type MarketingTreeVariant = "normal" | "pasos";
+
+export function marketingTreeEventParams(variant?: MarketingTreeVariant) {
   return {
     content_name: "Marketing para negocios de tree service · 1 mes gratis",
     content_ids: [MARKETING_TREE_SLUG],
     content_category: "marketing",
+    // Split test: Meta puede separar visitas y leads por versión. En la vista previa con ?v= no se manda.
+    ...(variant ? { ab_variant: variant } : {}),
   };
 }
