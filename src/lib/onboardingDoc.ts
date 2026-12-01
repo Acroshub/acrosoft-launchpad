@@ -44,6 +44,12 @@ export const findOnboardingSource = <T extends OnboardingContact>(contact: T, co
   return contacts.find((c) => c.user_id === contact.user_id && phoneKey(c.phone) === key && !!onboardingValues(c)) ?? null;
 };
 
+/** ¿Hay un horario de «Onboarding Acros» para armar su calendario? (en su ficha o en otra con el mismo teléfono). */
+export const hasOnboardingSchedule = <T extends OnboardingContact>(contact: T, contacts: T[]): boolean => {
+  const source = findOnboardingSource(contact, contacts);
+  return !!source && !!onboardingValues(source)?.["ob-schedule"];
+};
+
 /** Acceso SaaS vigente: activo y sin vencer (el mismo «Activo» que muestra la ficha). `today` en formato AAAA-MM-DD. */
 export const hasActiveSaasAccess = (
   access: { status: string; expires_at?: string | null } | null | undefined,

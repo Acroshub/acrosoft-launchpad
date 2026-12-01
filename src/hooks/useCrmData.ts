@@ -2806,13 +2806,24 @@ export const useActivateSaasClient = () => {
       starts_at?: string;
       expires_at?: string | null;
       notes?: string | null;
+      /** Solo al crear la cuenta: "phone" = con su número y sin invitación. Default: invitación por email. */
+      login_method?: "email" | "phone";
+      /** Solo al crear la cuenta: deja listo el calendario de reservas con el horario de «Onboarding Acros». */
+      calendar?: { timezone: string };
     }) => {
       const { data, error } = await supabase.functions.invoke("activate-saas-client", {
         body: payload,
       });
       if (data?.error) throw new Error(data.error);
-      if (error) throw error;
-      return data as { success: boolean; client_user_id: string; is_new_user: boolean };
+      if (error) {
+        // En respuestas no-2xx el mensaje del servidor viene en el Response que trae el error.
+        const body = await (error as { context?: Response }).context?.json?.().catch(() => null);
+        throw body?.error ? new Error(body.error) : error;
+      }
+      return data as {
+        success: boolean; client_user_id: string; is_new_user: boolean;
+        phone_login_ready?: boolean; calendar_ready?: boolean; calendar_slug?: string | null;
+      };
     },
     onSuccess: (_data, variables) => {
       qc.invalidateQueries({ queryKey: ["crm_saas_access", variables.contact_id] });

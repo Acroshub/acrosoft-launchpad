@@ -1,5 +1,8 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders } from "../_shared/cors.ts";
+import {
+  createBookingCalendar, createPhoneAccount, SaasAccountError, safeTimezone, seedBusiness, type SeededBusiness,
+} from "../_shared/saas-account.ts";
 
 const SUPER_ADMIN_EMAIL = "e.daniel.acero.r@gmail.com";
 
@@ -17,18 +20,24 @@ const supabase = createClient(
  *   starts_at   string?  — Fecha inicio YYYY-MM-DD (default: hoy)
  *   expires_at  string?  — Fecha vencimiento YYYY-MM-DD (null = sin vencimiento)
  *   notes       string?  — Notas internas
+ *   login_method "email" | "phone"?  — Solo al crear la cuenta (default "email").
+ *                  "email": invitación por correo para crear la contraseña.
+ *                  "phone": cuenta con su número, sin invitación (ver _shared/saas-account.ts).
+ *   calendar    { timezone: string }?  — Solo al crear la cuenta: deja el calendario de reservas listo.
  *
  * Solo el superadmin puede llamar esta función.
  *
  * Flujo:
  *   1. Verificar que caller es superadmin
- *   2. Cargar contacto (requiere email)
+ *   2. Cargar contacto
  *   3. Buscar/crear usuario auth:
- *      a. Si ya hay crm_client_accounts → reutilizar client_user_id
- *      b. Si no → intentar invite. Si el email ya existe en auth → buscar por RPC
+ *      a. Si ya hay crm_client_accounts → reutilizar client_user_id (no pide email ni número)
+ *      b. Si no, con "phone" → crear la cuenta con email interno y el número en el perfil
+ *      c. Si no, con "email" → intentar invite. Si el email ya existe en auth → buscar por RPC
  *   4. Upsert crm_saas_access con plan, fechas y notas
  *   5. Crear o reactivar crm_client_accounts
- *   6. Seed business profile si es usuario completamente nuevo
+ *   6. Perfil y servicios desde «Onboarding Acros» si es usuario completamente nuevo (con "phone" ya se hizo en 3b)
+ *   7. Calendario de reservas con ese horario, si se pidió (un fallo aquí no deshace la cuenta)
  */
 Deno.serve(async (req) => {
   const corsHeaders = getCorsHeaders(req);
@@ -51,22 +60,25 @@ Deno.serve(async (req) => {
       return respond({ error: "Solo el superadmin puede activar acceso SaaS" }, 403);
     }
 
-    const { contact_id, plan_id, starts_at, expires_at, notes } = await req.json();
+    const { contact_id, plan_id, starts_at, expires_at, notes, login_method, calendar } = await req.json();
     if (!contact_id) return respond({ error: "contact_id es requerido" }, 400);
 
     // ── 2. Cargar contacto ───────────────────────────────────────────────────
     const { data: contact, error: contactErr } = await supabase
       .from("crm_contacts")
-      .select("id, name, email")
+      .select("id, user_id, name, email, phone, custom_fields")
       .eq("id", contact_id)
       .single();
 
     if (contactErr || !contact) return respond({ error: "Contacto no encontrado" }, 404);
-    if (!contact.email) return respond({ error: "El contacto no tiene email" }, 400);
 
     // ── 3. Obtener o crear usuario auth ──────────────────────────────────────
     let clientUserId: string;
     let isNewUser = false;
+    let accountEmail: string = contact.email;
+    let phoneAccount: Awaited<ReturnType<typeof createPhoneAccount>> | undefined;
+    let seeded: SeededBusiness | undefined; // negocio y horario de la cuenta recién creada
+    const calendarTimezone = calendar ? safeTimezone(calendar.timezone) : undefined;
 
     // 3a. Buscar cuenta existente via crm_client_accounts
     const { data: existingAccount } = await supabase
@@ -78,8 +90,16 @@ Deno.serve(async (req) => {
     if (existingAccount?.client_user_id) {
       // Cuenta ya existe — reutilizar
       clientUserId = existingAccount.client_user_id;
+    } else if (login_method === "phone") {
+      // 3b. Solo con número: sin correo al cliente
+      phoneAccount = await createPhoneAccount(supabase, { contact, adminUserId: caller.id, timezone: calendarTimezone });
+      clientUserId = phoneAccount.userId;
+      accountEmail = phoneAccount.email;
+      isNewUser = true;
+      seeded = phoneAccount;
     } else {
-      // 3b. Intentar crear usuario via invite
+      // 3c. Intentar crear usuario via invite
+      if (!contact.email) return respond({ error: "El contacto no tiene email" }, 400);
       const { data: inviteData, error: inviteErr } = await supabase.auth.admin.inviteUserByEmail(
         contact.email,
         {
@@ -93,7 +113,7 @@ Deno.serve(async (req) => {
       );
 
       if (inviteErr) {
-        // 3c. El email ya existe en auth.users — buscar su ID via RPC
+        // El email ya existe en auth.users — buscar su ID via RPC
         const isAlreadyRegistered =
           inviteErr.message?.toLowerCase().includes("already registered") ||
           inviteErr.message?.toLowerCase().includes("already been registered") ||
@@ -144,7 +164,7 @@ Deno.serve(async (req) => {
         admin_user_id: caller.id,
         contact_id,
         client_user_id: clientUserId,
-        client_email: contact.email,
+        client_email: accountEmail,
         status: "active",
       });
       // Ignorar conflictos si la cuenta ya existe por alguna race condition
@@ -156,32 +176,51 @@ Deno.serve(async (req) => {
         .eq("id", existingAccount.id);
     }
 
-    // ── 6. Seed business profile para usuario completamente nuevo ────────────
-    if (isNewUser) {
+    // ── 6. Perfil y servicios para usuario completamente nuevo ───────────────
+    if (isNewUser && !phoneAccount) {
       try {
-        const { data: existingProfile } = await supabase
-          .from("crm_business_profile")
-          .select("id")
-          .eq("user_id", clientUserId)
-          .maybeSingle();
-
-        if (!existingProfile) {
-          await supabase.from("crm_business_profile").insert({
-            user_id: clientUserId,
-            business_name: contact.name,
-            contact_email: contact.email,
-            color_primary: "#2563EB",
-            color_secondary: "#1E40AF",
-            color_accent: "#DBEAFE",
-          });
-        }
+        seeded = await seedBusiness(supabase, {
+          userId: clientUserId,
+          contact,
+          fields: { contact_email: contact.email, timezone: calendarTimezone },
+        });
       } catch (e) {
         console.error("Business profile seed (non-fatal):", e);
       }
     }
 
-    return respond({ success: true, client_user_id: clientUserId, is_new_user: isNewUser });
+    // ── 7. Calendario de reservas ────────────────────────────────────────────
+    // Solo en cuentas recién creadas: a un usuario que ya existía no se le agrega nada.
+    let calendarReady: boolean | undefined;
+    let calendarSlug: string | null | undefined;
+    if (calendarTimezone && !existingAccount) {
+      calendarReady = false;
+      if (seeded) {
+        try {
+          const created = await createBookingCalendar(supabase, {
+            userId: clientUserId,
+            businessName: seeded.businessName,
+            schedule: seeded.schedule,
+            timezone: calendarTimezone,
+          });
+          calendarReady = true;
+          calendarSlug = created.slug ?? created.id;
+        } catch (e) {
+          console.error("Booking calendar (non-fatal):", e);
+        }
+      }
+    }
+
+    return respond({
+      success: true,
+      client_user_id: clientUserId,
+      is_new_user: isNewUser,
+      phone_login_ready: phoneAccount?.phoneLoginReady,
+      calendar_ready: calendarReady,
+      calendar_slug: calendarSlug,
+    });
   } catch (err) {
+    if (err instanceof SaasAccountError) return respond({ error: err.message }, err.status);
     console.error("activate-saas-client error:", err);
     return respond({ error: "Error interno del servidor" }, 500);
   }

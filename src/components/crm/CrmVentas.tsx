@@ -488,11 +488,11 @@ const CrmVentas = ({ section, onNavigate }: { section: VentasSection; onNavigate
           ...renewal,
         });
         if (service.is_saas && user) {
-          if (!contact.email) {
+          const existingAccount = accountByContact[contact.id];
+          if (!existingAccount && !contact.email) {
             toast.success("Venta registrada");
-            toast.error("El contacto no tiene correo — no se pudo activar su acceso SaaS. Agrégale uno desde Contactos.");
+            toast.error("El contacto no tiene correo — no se pudo activar su acceso SaaS. Habilítalo desde Contactos (se puede solo con su número).");
           } else {
-            const existingAccount = accountByContact[contact.id];
             try {
               if (!existingAccount) {
                 const result = await activateSaas.mutateAsync({
@@ -997,12 +997,12 @@ const CrmVentas = ({ section, onNavigate }: { section: VentasSection; onNavigate
             {saleItemType === "service" && (() => {
               const s = services.find(x => x.id === selectedService);
               const contact = contacts.find(c => c.id === selectedContact);
-              if (!s?.is_saas || !selectedContact || contact?.email) return null;
+              if (!s?.is_saas || !selectedContact || contact?.email || accountByContact[selectedContact]) return null;
               return (
                 <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl flex items-start gap-2">
                   <AlertTriangle size={14} className="text-amber-600 shrink-0 mt-0.5" />
                   <p className="text-xs text-amber-800">
-                    Este servicio activa acceso SaaS, pero el contacto no tiene correo. Agrégale uno desde Contactos antes de registrar la venta, o el acceso no podrá activarse.
+                    Este servicio activa acceso SaaS, pero el contacto no tiene correo. Antes de registrar la venta, habilita su SaaS desde Contactos (se puede solo con su número) o agrégale un correo.
                   </p>
                 </div>
               );
@@ -1012,8 +1012,9 @@ const CrmVentas = ({ section, onNavigate }: { section: VentasSection; onNavigate
             {saleItemType === "service" && (() => {
               const s = services.find(x => x.id === selectedService);
               const contact = contacts.find(c => c.id === selectedContact);
-              if (!s?.is_saas || !selectedContact || !contact?.email) return null;
+              if (!s?.is_saas || !contact) return null;
               const hasAccount = !!accountByContact[contact.id];
+              if (!hasAccount && !contact.email) return null;
               return (
                 <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl flex items-start gap-2">
                   <CheckCircle2 size={14} className="text-emerald-600 shrink-0 mt-0.5" />
