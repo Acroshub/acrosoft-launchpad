@@ -32,6 +32,9 @@ const BookingPage = () => {
   // ?title=0 → sin el nombre del calendario (la landing ya tiene su título). ?sms=0 → sin el checkbox de consentimiento de SMS.
   const hideTitle = searchParams.get("title") === "0";
   const hideSmsConsent = searchParams.get("sms") === "0";
+  // ?color=1f6b2a → el calendario usa el color de la landing sin cambiar el branding guardado. Solo un hex de 6 dígitos.
+  const rawColor = searchParams.get("color") ?? "";
+  const colorOverride = /^[0-9a-f]{6}$/i.test(rawColor) ? `#${rawColor}` : undefined;
 
   const outerRef = useRef<HTMLDivElement>(null);
   const innerRef = useRef<HTMLDivElement>(null);
@@ -80,6 +83,7 @@ const BookingPage = () => {
           lang={urlLang}
           hideTitle={hideTitle}
           hideSmsConsent={hideSmsConsent}
+          primaryColorOverride={colorOverride}
           phoneDefaultDial={phoneDefaultDial}
           onBookingSuccess={() => notifyParent({ type: "acrosoft-booking-success", calendarId })}
         />

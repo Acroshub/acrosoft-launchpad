@@ -6,10 +6,12 @@ import BookingPage from "./BookingPage";
 // El calendario real habla con Supabase: aquí solo importa que BookingPage le pase onBookingSuccess y avise al padre.
 let successCb: (() => void) | undefined;
 let dialProp: string | undefined;
+let colorProp: string | undefined;
 vi.mock("@/components/crm/CalendarRenderer", () => ({
-  default: (props: { onBookingSuccess?: () => void; phoneDefaultDial?: string }) => {
+  default: (props: { onBookingSuccess?: () => void; phoneDefaultDial?: string; primaryColorOverride?: string }) => {
     successCb = props.onBookingSuccess;
     dialProp = props.phoneDefaultDial;
+    colorProp = props.primaryColorOverride;
     return <div data-testid="cal">calendar</div>;
   },
 }));
@@ -96,5 +98,17 @@ describe("BookingPage: prefijo inicial del teléfono (?country=)", () => {
   it.each(["?lang=en", "?lang=en&country=zz"])("sin país válido (%s) no fuerza ningún prefijo", (query) => {
     renderPage(query);
     expect(dialProp).toBeUndefined();
+  });
+});
+
+describe("BookingPage: color de la landing (?color=)", () => {
+  it("un hex de 6 dígitos reemplaza el color del calendario", () => {
+    renderPage("?lang=en&color=1f6b2a");
+    expect(colorProp).toBe("#1f6b2a");
+  });
+
+  it.each(["?lang=en", "?color=red", "?color=%23fff", "?color=1f6b2a;x"])("sin un color válido (%s) se respeta el del calendario", (query) => {
+    renderPage(query);
+    expect(colorProp).toBeUndefined();
   });
 });
