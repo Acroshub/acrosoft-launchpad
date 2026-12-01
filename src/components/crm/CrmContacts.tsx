@@ -14,7 +14,8 @@ import {
 import Papa from "papaparse";
 import OnboardingDocButton from "./OnboardingDocButton";
 import SaasAccessPanel from "./SaasAccessPanel";
-import { hasOnboardingSchedule } from "@/lib/onboardingDoc";
+import { hasOnboardingSchedule, onboardingLocation } from "@/lib/onboardingDoc";
+import { guessUsTimezone } from "@/lib/usTimezone";
 import { useContacts, useCreateContact, useUpdateContact, useDeleteContact, useForms, useContactNotes, useCreateContactNote, useUpdateContactNote, useDeleteContactNote, useClientAccounts, useCreateSaasClient, useDisableSaasClient, useEnableSaasClient, useSales, useServices, useCourses, useProducts, useSaasAccess } from "@/hooks/useCrmData";
 import type { CrmContact, CrmForm, CrmSale, CrmProduct, CrmCourse, Json } from "@/lib/supabase";
 import { supabase } from "@/lib/supabase";
@@ -1701,6 +1702,7 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
                   contactPhone={detail.phone}
                   hasAccount={!!accountByContact[detail.id]}
                   hasOnboardingSchedule={hasOnboardingSchedule(detail, contacts)}
+                  timezoneGuess={guessUsTimezone(onboardingLocation(detail, contacts))}
                   saasServices={services.filter((s) => s.is_saas)}
                   isSuperAdmin={isSuperAdmin}
                   onAccessCrm={handleAccessCrm}
@@ -2016,6 +2018,7 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
                       contactPhone={detail.phone}
                       hasAccount={!!accountByContact[detail.id]}
                       hasOnboardingSchedule={hasOnboardingSchedule(detail, contacts)}
+                      timezoneGuess={guessUsTimezone(onboardingLocation(detail, contacts))}
                       saasServices={services.filter((s) => s.is_saas)}
                       isSuperAdmin={isSuperAdmin}
                       onAccessCrm={handleAccessCrm}

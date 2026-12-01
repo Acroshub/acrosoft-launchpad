@@ -10,11 +10,13 @@ vi.mock("@/hooks/useCrmData", () => ({
   useUpdateSaasAccess: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 
+const PACIFIC = { timezone: "America/Los_Angeles", reason: "Estado: California", unsure: false };
+
 const renderPanel = (props: Partial<Parameters<typeof SaasAccessPanel>[0]> = {}) =>
   render(
     <SaasAccessPanel
       contactId="c1" contactName="Ramírez Tree Service" contactEmail={null} contactPhone="+1 713 555 0101"
-      hasAccount={false} hasOnboardingSchedule saasServices={[]} isSuperAdmin onAccessCrm={vi.fn()} accessingCrm={null}
+      hasAccount={false} hasOnboardingSchedule timezoneGuess={PACIFIC} saasServices={[]} isSuperAdmin onAccessCrm={vi.fn()} accessingCrm={null}
       {...props}
     />,
   );
@@ -36,8 +38,29 @@ describe("Ficha del contacto — Habilitar SaaS", () => {
     expect(screen.getByRole("radio", { name: "Invitación por email" })).toBeDisabled();
     fireEvent.click(confirm());
     await waitFor(() => expect(state.activate).toHaveBeenCalledWith(
-      expect.objectContaining({ contact_id: "c1", login_method: "phone", calendar: { timezone: "America/New_York" } }),
+      expect.objectContaining({ contact_id: "c1", login_method: "phone", calendar: { timezone: "America/Los_Angeles" } }),
     ));
+  });
+
+  it("propone la zona de su ubicación y dice de dónde salió", () => {
+    renderPanel();
+    open();
+    expect(screen.getByLabelText("Zona horaria del calendario")).toHaveValue("America/Los_Angeles");
+    expect(screen.getByText("Según su onboarding (Estado: California).")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Zona horaria del calendario"), { target: { value: "America/Chicago" } });
+    expect(screen.getByText(/Cambiada a mano/)).toBeInTheDocument();
+  });
+
+  it("sin ubicación no deja habilitar hasta elegir la zona (o quitar el calendario)", () => {
+    renderPanel({ timezoneGuess: null });
+    open();
+    expect(screen.getByLabelText("Zona horaria del calendario")).toHaveValue("");
+    expect(confirm()).toBeDisabled();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Crear su calendario de reservas" }));
+    expect(confirm()).toBeEnabled();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Crear su calendario de reservas" }));
+    fireEvent.change(screen.getByLabelText("Zona horaria del calendario"), { target: { value: "America/New_York" } });
+    expect(confirm()).toBeEnabled();
   });
 
   it("el calendario usa la zona horaria elegida y se puede desmarcar", async () => {
@@ -63,7 +86,7 @@ describe("Ficha del contacto — Habilitar SaaS", () => {
     open();
     fireEvent.click(confirm());
     await waitFor(() => expect(state.activate).toHaveBeenCalledWith(
-      expect.objectContaining({ login_method: "email", calendar: { timezone: "America/New_York" } }),
+      expect.objectContaining({ login_method: "email", calendar: { timezone: "America/Los_Angeles" } }),
     ));
   });
 

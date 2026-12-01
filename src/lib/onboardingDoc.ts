@@ -50,6 +50,13 @@ export const hasOnboardingSchedule = <T extends OnboardingContact>(contact: T, c
   return !!source && !!onboardingValues(source)?.["ob-schedule"];
 };
 
+/** Ubicación del negocio según el onboarding, para deducir su zona horaria (ver usTimezone.ts). */
+export const onboardingLocation = <T extends OnboardingContact>(contact: T, contacts: T[]) => {
+  const source = findOnboardingSource(contact, contacts);
+  const values = source ? onboardingValues(source) : null;
+  return values ? { state: values["ob-state"], zip: values["ob-zip"], zone: values["ob-zone"] } : null;
+};
+
 /** Acceso SaaS vigente: activo y sin vencer (el mismo «Activo» que muestra la ficha). `today` en formato AAAA-MM-DD. */
 export const hasActiveSaasAccess = (
   access: { status: string; expires_at?: string | null } | null | undefined,

@@ -5,20 +5,10 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useActivateSaasClient, useSaasAccess, useUpdateSaasAccess } from "@/hooks/useCrmData";
 import type { CrmService } from "@/lib/supabase";
+import { US_TIMEZONES, type TimezoneGuess } from "@/lib/usTimezone";
 import { isBsuid } from "@/lib/wa-recipient";
 
 type LoginMethod = "email" | "phone";
-
-/** Zonas de EE. UU., que es donde están los negocios que se habilitan por número. La primera es la de partida. */
-const US_TIMEZONES = [
-  { value: "America/New_York",    label: "Este (Nueva York, Florida)" },
-  { value: "America/Chicago",     label: "Centro (Texas, Illinois)" },
-  { value: "America/Denver",      label: "Montaña (Colorado, Utah)" },
-  { value: "America/Phoenix",     label: "Arizona" },
-  { value: "America/Los_Angeles", label: "Pacífico (California)" },
-  { value: "America/Anchorage",   label: "Alaska" },
-  { value: "Pacific/Honolulu",    label: "Hawái" },
-];
 
 /** Misma regla que el servidor (_shared/saas-account.ts): entre 7 y 15 dígitos y no un identificador de WhatsApp. */
 const isLoginPhone = (phone: string | null): boolean => {
@@ -48,6 +38,18 @@ const LoginOption = ({ value, title, detail, contact, missing, selected, onSelec
 };
 
 // ─── B18-1 · Panel de Acceso SaaS ────────────────────────────────────────────
+/** De dónde salió la zona propuesta, o por qué hay que elegirla. */
+const TimezoneNote = ({ guess, selected }: { guess: TimezoneGuess | null; selected: string }) => {
+  const [style, message] = !guess
+    ? ["text-amber-700", "No pude saber su ubicación en «Onboarding Acros»: elige la zona."]
+    : selected !== guess.timezone
+      ? ["text-amber-700", `Cambiada a mano. Su onboarding indica otra zona (${guess.reason}).`]
+      : guess.unsure
+        ? ["text-amber-700", `Según su onboarding (${guess.reason}). Ese estado tiene dos zonas: confírmala.`]
+        : ["text-emerald-700", `Según su onboarding (${guess.reason}).`];
+  return <p className={`text-[11px] font-medium ${style}`}>{message}</p>;
+};
+
 const SaasAccessPanel = ({
   contactId,
   contactName,
@@ -55,6 +57,7 @@ const SaasAccessPanel = ({
   contactPhone,
   hasAccount,
   hasOnboardingSchedule,
+  timezoneGuess,
   saasServices,
   isSuperAdmin,
   onAccessCrm,
@@ -70,6 +73,8 @@ const SaasAccessPanel = ({
   hasAccount: boolean;
   /** Llenó el horario en «Onboarding Acros»: con ese se arma su calendario. */
   hasOnboardingSchedule: boolean;
+  /** Zona horaria según la ubicación de su onboarding; null = hay que elegirla. */
+  timezoneGuess: TimezoneGuess | null;
   saasServices: CrmService[];
   isSuperAdmin: boolean;
   onAccessCrm: (contactId: string) => void;
@@ -90,7 +95,7 @@ const SaasAccessPanel = ({
   const [notes, setNotes]             = useState<string>("");
   const [loginMethod, setLoginMethod] = useState<LoginMethod>("email");
   const [withCalendar, setWithCalendar] = useState(true);
-  const [timezone, setTimezone]         = useState(US_TIMEZONES[0].value);
+  const [timezone, setTimezone]         = useState("");
 
   const canUseEmail = !!contactEmail?.trim();
   const canUsePhone = isLoginPhone(contactPhone);
@@ -104,7 +109,7 @@ const SaasAccessPanel = ({
     setNotes(saasAccess?.notes ?? "");
     setLoginMethod(canUseEmail ? "email" : "phone");
     setWithCalendar(true);
-    setTimezone(US_TIMEZONES[0].value);
+    setTimezone(timezoneGuess?.timezone ?? "");
     setModalOpen(true);
   };
 
@@ -281,7 +286,7 @@ const SaasAccessPanel = ({
         access={needsMethod ? {
           method: loginMethod, setMethod: setLoginMethod,
           email: canUseEmail ? contactEmail : null, phone: canUsePhone ? contactPhone : null,
-          withCalendar, setWithCalendar, timezone, setTimezone, hasOnboardingSchedule,
+          withCalendar, setWithCalendar, timezone, setTimezone, timezoneGuess, hasOnboardingSchedule,
         } : null}
       />
     </>
@@ -311,7 +316,7 @@ const SaasActivationModal = ({
   access: {
     method: LoginMethod; setMethod: (v: LoginMethod) => void; email: string | null; phone: string | null;
     withCalendar: boolean; setWithCalendar: (v: boolean) => void; timezone: string; setTimezone: (v: string) => void;
-    hasOnboardingSchedule: boolean;
+    hasOnboardingSchedule: boolean; timezoneGuess: TimezoneGuess | null;
   } | null;
 }) => (
   <Dialog open={open} onOpenChange={onOpenChange}>
@@ -356,14 +361,18 @@ const SaasActivationModal = ({
               </span>
             </label>
             {access.withCalendar && (
-              <select
-                aria-label="Zona horaria del calendario"
-                value={access.timezone}
-                onChange={(e) => access.setTimezone(e.target.value)}
-                className="w-full h-9 rounded-xl border bg-background px-3 text-base md:text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
-              >
-                {US_TIMEZONES.map((z) => <option key={z.value} value={z.value}>{z.label}</option>)}
-              </select>
+              <div className="space-y-1">
+                <select
+                  aria-label="Zona horaria del calendario"
+                  value={access.timezone}
+                  onChange={(e) => access.setTimezone(e.target.value)}
+                  className="w-full h-9 rounded-xl border bg-background px-3 text-base md:text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
+                >
+                  <option value="" disabled>Elige la zona horaria…</option>
+                  {US_TIMEZONES.map((z) => <option key={z.value} value={z.value}>{z.label}</option>)}
+                </select>
+                <TimezoneNote guess={access.timezoneGuess} selected={access.timezone} />
+              </div>
             )}
           </div>
         )}
@@ -425,7 +434,11 @@ const SaasActivationModal = ({
         <Button variant="outline" onClick={() => onOpenChange(false)} className="rounded-xl" disabled={isPending}>
           Cancelar
         </Button>
-        <Button onClick={onConfirm} disabled={isPending || (!!access && !access[access.method])} className="rounded-xl">
+        <Button
+          onClick={onConfirm}
+          disabled={isPending || (!!access && (!access[access.method] || (access.withCalendar && !access.timezone)))}
+          className="rounded-xl"
+        >
           {isPending ? <Loader2 size={13} className="animate-spin mr-1.5" /> : null}
           {isEditing ? "Guardar cambios" : "Habilitar acceso"}
         </Button>
