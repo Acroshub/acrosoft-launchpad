@@ -109,7 +109,7 @@ describe("CalendarRenderer — consentimiento de SMS", () => {
 
     const { sms_consent } = bookingBody();
     expect(sms_consent.accepted).toBe(true);
-    expect(sms_consent.text).toContain("Text me appointment reminders from Acros Software for GH tree services and landscaping.");
+    expect(sms_consent.text).toContain("I agree to receive appointment reminder text messages from Acros Software for GH tree services and landscaping.");
     expect(sms_consent.text).toContain("Reply STOP to opt out");
     expect(sms_consent.text).toBe(seen);
   });
@@ -126,5 +126,50 @@ describe("CalendarRenderer — consentimiento de SMS", () => {
     render(<CalendarRenderer calendarId={CALENDAR_ID} />);
     await goToForm();
     expect(screen.queryByTestId("sms-consent-block")).toBeNull();
+  });
+});
+
+describe("CalendarRenderer — botón de confirmar y opciones para landings", () => {
+  const confirmBtn = () => screen.getByRole("button", { name: /confirm appointment/i }) as HTMLButtonElement;
+
+  it("el botón está bloqueado hasta llenar TODOS los datos obligatorios; el checkbox de SMS no cuenta", async () => {
+    const { container } = render(<CalendarRenderer calendarId={CALENDAR_ID} />);
+    await goToForm();
+    expect(confirmBtn().disabled).toBe(true);
+    expect(screen.getByTestId("booking-incomplete").textContent).toBe("Fill in all required fields to confirm.");
+
+    fillForm(container);
+    expect(confirmBtn().disabled).toBe(false);
+    expect(screen.queryByTestId("booking-incomplete")).toBeNull();
+
+    const zip = Array.from(container.querySelectorAll('input[type="text"]')).pop() as HTMLInputElement;
+    fireEvent.change(zip, { target: { value: "   " } });
+    expect(confirmBtn().disabled).toBe(true);
+  });
+
+  it("un teléfono incompleto mantiene el botón bloqueado", async () => {
+    const { container } = render(<CalendarRenderer calendarId={CALENDAR_ID} />);
+    await goToForm();
+    fillForm(container);
+    fireEvent.change(container.querySelector('input[type="tel"]') as HTMLInputElement, { target: { value: "78" } });
+    expect(confirmBtn().disabled).toBe(true);
+  });
+
+  it("hideSmsConsent: no muestra el checkbox y la reserva sale sin sms_consent", async () => {
+    const { container } = render(<CalendarRenderer calendarId={CALENDAR_ID} hideSmsConsent />);
+    await goToForm();
+    expect(screen.queryByTestId("sms-consent-block")).toBeNull();
+    fillForm(container);
+    fireEvent.click(confirmBtn());
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(bookingBody()).not.toHaveProperty("sms_consent");
+  });
+
+  it("hideTitle: oculta el nombre del calendario (por defecto se ve)", () => {
+    render(<CalendarRenderer calendarId={CALENDAR_ID} />);
+    expect(screen.getByRole("heading", { name: "Book your appointment" })).toBeTruthy();
+    cleanup();
+    render(<CalendarRenderer calendarId={CALENDAR_ID} hideTitle />);
+    expect(screen.queryByRole("heading", { name: "Book your appointment" })).toBeNull();
   });
 });

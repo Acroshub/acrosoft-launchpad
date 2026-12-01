@@ -325,13 +325,13 @@ const BookingForm = ({
     return null;
   };
 
-  // Formulario propio: sin TODOS los datos válidos y las confirmaciones respondidas, el botón queda bloqueado (no se puede enviar a medias).
-  const qualificationIncomplete = !!qualification && (
+  // Sin todos los datos obligatorios válidos (y, en el formulario propio, las confirmaciones respondidas) el botón queda bloqueado:
+  // no se puede enviar a medias. El consentimiento de SMS NO cuenta: es opcional y nunca condiciona la reserva.
+  const formIncomplete =
     (shownFields as BookingField[]).some((f) => {
       const v = values[f.id]?.trim() ?? "";
-      return !v || validateField(f, v) !== null;
-    }) || qualification.confirmations.some((c) => !answers[c.id])
-  );
+      return v ? validateField(f, v) !== null : !!f.required;
+    }) || !!qualification?.confirmations.some((c) => !answers[c.id]);
 
   const handleBlur = (fieldId: string) => {
     const field = shownFields.find((f: any) => f.id === fieldId);
@@ -341,7 +341,7 @@ const BookingForm = ({
   };
 
   const handleSubmit = async () => {
-    if (failedRequirement || qualificationIncomplete) return; // el botón ya está bloqueado; esto es solo una red de seguridad
+    if (failedRequirement || formIncomplete) return; // el botón ya está bloqueado; esto es solo una red de seguridad
     const newErrors: Record<string, string> = {};
     for (const f of shownFields as any[]) {
       const val = values[f.id]?.trim() ?? "";
@@ -526,9 +526,9 @@ const BookingForm = ({
         <p role="alert" data-testid="booking-blocked" className="text-sm font-semibold text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2.5 text-center">
           {qualification!.blockedMessage}
         </p>
-      ) : qualificationIncomplete ? (
+      ) : formIncomplete ? (
         <p data-testid="booking-incomplete" className="text-xs text-gray-500 text-center">
-          Completa todos los datos para agendar.
+          {qualification ? "Completa todos los datos para agendar." : T.completeRequired}
         </p>
       ) : null}
 
@@ -542,7 +542,7 @@ const BookingForm = ({
           </button>
           <button
             onClick={handleSubmit}
-            disabled={isSubmitting || failedRequirement || qualificationIncomplete}
+            disabled={isSubmitting || failedRequirement || formIncomplete}
             style={{ backgroundColor: primaryColor }}
             className="flex-1 text-white rounded-lg px-4 py-3 text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed transition-all hover:opacity-90"
           >
@@ -572,6 +572,10 @@ const BookingForm = ({
 interface CalendarRendererProps {
   calendarId: string;
   lang?: WidgetLang;
+  /** No muestra el nombre del calendario: lo usa una página que ya pone su propio título encima (evita el título doble). */
+  hideTitle?: boolean;
+  /** No muestra el checkbox de consentimiento de SMS (sin consentimiento no se mandan recordatorios por SMS a esa reserva). */
+  hideSmsConsent?: boolean;
   /** Overrides the calendar's stored branding color (used by standalone campaign pages that need to match their own brand instead of the calendar owner's). */
   primaryColorOverride?: string;
   /** Called right after a booking succeeds, in addition to showing the built-in success step (e.g. to redirect to a dedicated thank-you page). */
@@ -593,7 +597,7 @@ interface CalendarRendererProps {
   fireLead?: boolean;
 }
 
-const CalendarRenderer = ({ calendarId, lang: langProp, primaryColorOverride, onBookingSuccess, prefill, requireWhatsapp, phoneDefaultDial, previewOnly, qualification, fireLead = true }: CalendarRendererProps) => {
+const CalendarRenderer = ({ calendarId, lang: langProp, hideTitle = false, hideSmsConsent = false, primaryColorOverride, onBookingSuccess, prefill, requireWhatsapp, phoneDefaultDial, previewOnly, qualification, fireLead = true }: CalendarRendererProps) => {
   const today = new Date();
   const [viewYear, setViewYear]   = useState(today.getFullYear());
   const [viewMonth, setViewMonth] = useState(today.getMonth());
@@ -809,7 +813,7 @@ const CalendarRenderer = ({ calendarId, lang: langProp, primaryColorOverride, on
         phoneDefaultDial={phoneDefaultDial}
         previewOnly={previewOnly}
         qualification={qualification}
-        smsConsent={calendar.sms_reminders_enabled ? { businessName: branding?.business_name ?? "" } : undefined}
+        smsConsent={calendar.sms_reminders_enabled && !hideSmsConsent ? { businessName: branding?.business_name ?? "" } : undefined}
         selectedDate={selectedDate}
         selectedHour={selectedSlot.hour}
         selectedMinute={selectedSlot.minute}
@@ -844,9 +848,11 @@ const CalendarRenderer = ({ calendarId, lang: langProp, primaryColorOverride, on
         {brandLogo && (
           <img src={brandLogo} alt="Logo" className="h-8 max-w-[160px] object-contain mb-1" />
         )}
-        <h2 className="text-2xl font-bold text-gray-900 leading-tight">
-          {calendar.name ?? T.bookingTitle}
-        </h2>
+        {!hideTitle && (
+          <h2 className="text-2xl font-bold text-gray-900 leading-tight">
+            {calendar.name ?? T.bookingTitle}
+          </h2>
+        )}
         {calendar.description && (
           <p className="text-sm text-gray-500 leading-relaxed">{calendar.description}</p>
         )}

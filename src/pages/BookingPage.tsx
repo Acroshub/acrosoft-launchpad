@@ -29,6 +29,10 @@ const BookingPage = () => {
   const rawCountry = searchParams.get("country")?.toUpperCase();
   const phoneDefaultDial = PHONE_COUNTRIES.find((c) => c.code === rawCountry)?.dial;
 
+  // ?title=0 → sin el nombre del calendario (la landing ya tiene su título). ?sms=0 → sin el checkbox de consentimiento de SMS.
+  const hideTitle = searchParams.get("title") === "0";
+  const hideSmsConsent = searchParams.get("sms") === "0";
+
   const outerRef = useRef<HTMLDivElement>(null);
   const innerRef = useRef<HTMLDivElement>(null);
 
@@ -74,6 +78,8 @@ const BookingPage = () => {
         <CalendarRenderer
           calendarId={calendarId}
           lang={urlLang}
+          hideTitle={hideTitle}
+          hideSmsConsent={hideSmsConsent}
           phoneDefaultDial={phoneDefaultDial}
           onBookingSuccess={() => notifyParent({ type: "acrosoft-booking-success", calendarId })}
         />
