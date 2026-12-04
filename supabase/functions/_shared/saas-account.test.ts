@@ -172,7 +172,7 @@ Deno.test("crea el formulario en inglés y el calendario vinculado con SMS", asy
   assertEquals([form.table, form.value.language, form.value.is_basic_form], ["crm_forms", "en", true]);
   assertEquals((form.value.fields as Row[]).length, 6);
   assertEquals(calendar.value.linked_form_id, "crm_forms-id");
-  assertEquals(calendar.value.sms_reminders_enabled, true);
+  assertEquals(calendar.value.sms_reminders_enabled, false);
   assertEquals(calendar.value.timezone, "America/Chicago");
   assertEquals(calendar.value.availability, SCHEDULE);
   assertEquals([calendar.value.min_advance_hours, calendar.value.max_future_days], [12, 4]);

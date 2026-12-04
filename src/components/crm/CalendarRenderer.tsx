@@ -204,7 +204,7 @@ interface BookingFormProps {
   qualification?: BookingQualification;
   /**
    * Presente solo si el calendario tiene SMS activado: muestra el checkbox de consentimiento de recordatorios por SMS (opcional, sin
-   * marcar de fábrica, SEPARADO de los términos). `businessName` es el negocio en cuyo nombre se mandan los mensajes.
+   * marcar de fábrica, SEPARADO de los términos). El remitente que se muestra es siempre Acros Software LLC (`businessName` ya no se usa en el texto).
    */
   smsConsent?: { businessName: string };
   selectedDate: string;
@@ -305,7 +305,8 @@ const BookingForm = ({
 
   // El checkbox de SMS solo tiene sentido si el formulario le pide teléfono a la persona (sin número no hay a quién escribir).
   const smsShown = !!smsConsent && !qualification && (shownFields as BookingField[]).some((f) => f.type === "phone");
-  const smsLabel = T.smsConsent(LEGAL.brand, smsConsent?.businessName?.trim() || (lang === "en" ? "this business" : "este negocio"));
+  // El remitente es siempre Acros Software LLC (el número toll-free es solo para las citas con Acros, no en nombre de otros negocios).
+  const smsLabel = T.smsConsent(LEGAL.legalName);
   // Páginas legales: en inglés van las dos páginas en inglés; en español, la página combinada de siempre.
   const legalLinkProps = { target: "_blank", rel: "noopener noreferrer", className: "underline underline-offset-2 hover:opacity-80 transition-opacity" } as const;
 

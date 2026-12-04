@@ -1,49 +1,51 @@
 import { LegalLayout, LegalSection, LegalList } from "@/components/shared/LegalLayout";
-import { LEGAL } from "@/lib/legal";
+import { LEGAL, SMS_APPOINTMENT_TYPES } from "@/lib/legal";
+
+const link = "text-primary underline underline-offset-2";
 
 const PrivacyPolicy = () => (
   <LegalLayout title="Privacy Policy">
     <LegalSection title="1. Who we are">
       <p>
-        {LEGAL.brand} ("we", "us") provides online appointment scheduling and appointment-reminder messaging
-        to small service businesses (our "Clients"). When you book an appointment through a Client's online
-        calendar, we process your information on that Client's behalf and send you the confirmations and
-        reminders you asked for.
+        {LEGAL.legalName} ("{LEGAL.brand}", "we", "us") is a company based in Miami, Florida, that helps small
+        businesses grow with consulting, digital marketing and software development services. This policy explains
+        how we handle the personal information of our clients and of the people who contact us or schedule an
+        appointment with us ({SMS_APPOINTMENT_TYPES}) through our website.
       </p>
     </LegalSection>
 
     <LegalSection title="2. Information we collect">
-      <p>When you book an appointment we collect what you enter in the booking form:</p>
+      <p>When you contact us or schedule an appointment with us, we collect what you enter in our forms:</p>
       <LegalList items={[
-        "Your name",
+        "Your name and the name of your business",
         "Your mobile phone number",
-        "Your service address (street address, city, state and ZIP code)",
-        "Your email address, if the form asks for it",
+        "Your email address",
+        "Your business address or location, if the form asks for it",
         "The date and time of your appointment",
       ]} />
       <p>
         If you choose to receive text messages, we also keep a record of your consent: the date and time, the
-        exact consent wording you saw, your phone number and the calendar you booked on. We keep technical logs
-        of the messages we send you (delivery status and timestamps).
+        exact consent wording you saw and your phone number. We keep technical logs of the messages we send you
+        (delivery status and timestamps).
       </p>
     </LegalSection>
 
     <LegalSection title="3. How we use your information">
       <LegalList items={[
-        "To schedule your appointment and let the business know when and where to show up",
-        "To send you appointment confirmations and reminders by text message (only if you opted in), email or other channels you agreed to",
+        "To schedule your appointments with us and provide the services you hired us for",
+        "To send you confirmations and reminders of your appointments with us by text message (only if you opted in), email or other channels you agreed to",
         "To respond to your questions and requests, including STOP and HELP replies",
-        "To keep our service secure, prevent abuse and meet legal obligations",
+        "To keep our website and systems secure, prevent abuse and meet legal obligations",
       ]} />
-      <p>We do not use your information for advertising and we do not build marketing profiles about you.</p>
     </LegalSection>
 
     <LegalSection id="sms" title="4. Text messaging (SMS) and your mobile information">
       <p>
-        We send appointment-related text messages (confirmations and reminders) only to people who opted in by
-        checking the text-message consent box on a booking form or on our{" "}
-        <a href={LEGAL.smsSignupPath} className="text-primary underline underline-offset-2">SMS sign-up page</a>.
-        Consent is optional and is not required to book an appointment. You can withdraw it at any time by replying <strong>STOP</strong> to any message.
+        We send appointment-related text messages (confirmations, reminders and changes to appointments you
+        scheduled with {LEGAL.brand}) only to people who opted in by checking the text-message consent box on our{" "}
+        <a href={LEGAL.smsSignupPath} className={link}>SMS sign-up page</a> or on our appointment booking form.
+        Consent is optional and is not required to schedule an appointment or buy anything. You can withdraw it at
+        any time by replying <strong>STOP</strong> to any message. We do not send marketing or promotional text messages.
       </p>
       <p>
         <strong>
@@ -54,23 +56,22 @@ const PrivacyPolicy = () => (
       </p>
       <p>
         Message frequency varies depending on your appointments. Message and data rates may apply. For more
-        details see our <a href={`${LEGAL.termsPath}#sms`} className="text-primary underline underline-offset-2">SMS terms</a>.
+        details see our <a href={`${LEGAL.termsPath}#sms`} className={link}>SMS terms</a>.
       </p>
     </LegalSection>
 
     <LegalSection title="5. Who we share information with">
-      <p>We do not sell your personal information. We share it only as needed to run the service:</p>
+      <p>We do not sell your personal information. We share it only as needed to provide our services:</p>
       <LegalList items={[
-        "With the business you booked with (our Client), so they can serve you",
-        "With service providers that act on our instructions, such as cloud hosting, email delivery and the telecommunications provider that delivers text messages. They may use your information only to provide those services to us",
-        "When required by law, or to protect the rights, safety and security of our users and our service",
+        "With service providers that act on our instructions, such as cloud hosting, email delivery and the telecommunications provider that delivers our text messages. They may use your information only to provide those services to us",
+        "When required by law, or to protect the rights, safety and security of our clients and our company",
       ]} />
     </LegalSection>
 
     <LegalSection title="6. Retention and security">
       <p>
-        We keep your information for as long as the Client's account is active and as needed to provide the
-        service and to keep proof of your consent. We protect it with industry-standard technical and
+        We keep your information while you are our client and as long as needed to provide our services, meet legal
+        obligations and keep proof of your consent. We protect it with industry-standard technical and
         organizational measures, including encrypted connections and access controls. No system is completely
         secure, so we cannot guarantee absolute security.
       </p>
@@ -79,12 +80,12 @@ const PrivacyPolicy = () => (
     <LegalSection title="7. Your choices and rights">
       <LegalList items={[
         <>Text messages: reply <strong>STOP</strong> at any time to stop receiving them, or <strong>HELP</strong> for help.</>,
-        <>You can ask us to access, correct or delete your information by emailing <a href={`mailto:${LEGAL.supportEmail}`} className="text-primary underline underline-offset-2">{LEGAL.supportEmail}</a>. We may route the request to the business you booked with.</>,
+        <>You can ask us to access, correct or delete your information by emailing <a href={`mailto:${LEGAL.supportEmail}`} className={link}>{LEGAL.supportEmail}</a>.</>,
       ]} />
     </LegalSection>
 
     <LegalSection title="8. Children">
-      <p>Our service is not directed to children under 13, and we do not knowingly collect their information.</p>
+      <p>Our services are not directed to children under 13, and we do not knowingly collect their information.</p>
     </LegalSection>
 
     <LegalSection title="9. Changes to this policy">
@@ -97,8 +98,10 @@ const PrivacyPolicy = () => (
 
     <LegalSection title="10. Contact us">
       <p>
-        {LEGAL.brand} ·{" "}
-        <a href={`mailto:${LEGAL.supportEmail}`} className="text-primary underline underline-offset-2">{LEGAL.supportEmail}</a>
+        {LEGAL.legalName}<br />
+        {LEGAL.address}<br />
+        Email: <a href={`mailto:${LEGAL.supportEmail}`} className={link}>{LEGAL.supportEmail}</a><br />
+        Phone: <a href={LEGAL.phoneHref} className={link}>{LEGAL.phone}</a>
       </p>
     </LegalSection>
   </LegalLayout>

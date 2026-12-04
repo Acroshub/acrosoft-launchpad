@@ -8,16 +8,17 @@ export const LegalLayout = ({ title, children }: { title: string; children: Reac
       <header className="space-y-2">
         <h1 className="text-3xl font-black tracking-tight">{title}</h1>
         <p className="text-sm text-muted-foreground">
-          Last updated: {LEGAL.updated} · {LEGAL.brand}
+          Last updated: {LEGAL.updated} · {LEGAL.legalName}
         </p>
       </header>
 
       {children}
 
       <footer className="pt-6 border-t border-border text-xs text-muted-foreground flex flex-wrap gap-x-4 gap-y-1">
-        <span>© {new Date().getFullYear()} {LEGAL.brand}</span>
+        <span>© {new Date().getFullYear()} {LEGAL.legalName} · {LEGAL.address}</span>
         <a href={LEGAL.privacyPath} className="underline underline-offset-2">Privacy Policy</a>
         <a href={LEGAL.termsPath} className="underline underline-offset-2">Terms and Conditions</a>
+        <a href={LEGAL.smsSignupPath} className="underline underline-offset-2">SMS Appointment Reminders</a>
         <a href={`mailto:${LEGAL.supportEmail}`} className="underline underline-offset-2">{LEGAL.supportEmail}</a>
       </footer>
     </main>

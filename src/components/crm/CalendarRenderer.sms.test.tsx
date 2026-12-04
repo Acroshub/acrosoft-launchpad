@@ -68,7 +68,7 @@ function fillForm(container: HTMLElement) {
 const bookingBody = () => JSON.parse(fetchMock.mock.calls.find((c) => String(c[0]).includes("crm-calendar-book"))?.[1].body);
 
 describe("CalendarRenderer — consentimiento de SMS", () => {
-  it("muestra el checkbox de SMS SIN marcar, con el remitente, el negocio, STOP/HELP y los enlaces a Privacy y Terms en inglés", async () => {
+  it("muestra el checkbox de SMS SIN marcar, con el remitente (Acros Software LLC), STOP/HELP y los enlaces a Privacy y Terms en inglés", async () => {
     render(<CalendarRenderer calendarId={CALENDAR_ID} />);
     await goToForm();
 
@@ -76,7 +76,8 @@ describe("CalendarRenderer — consentimiento de SMS", () => {
     expect(box.checked).toBe(false);
     const block = screen.getByTestId("sms-consent-block").textContent ?? "";
     expect(block).toContain("Acros Software");
-    expect(block).toContain("GH tree services and landscaping");
+    expect(block).toContain("Acros Software LLC");
+    expect(block).not.toContain("GH tree services and landscaping"); // nunca en nombre del negocio cliente
     expect(block).toMatch(/Reply STOP/);
     expect(block).toMatch(/HELP/);
     expect(block).toMatch(/msg & data rates may apply/i);
@@ -109,7 +110,7 @@ describe("CalendarRenderer — consentimiento de SMS", () => {
 
     const { sms_consent } = bookingBody();
     expect(sms_consent.accepted).toBe(true);
-    expect(sms_consent.text).toContain("I agree to receive appointment reminder text messages from Acros Software for GH tree services and landscaping.");
+    expect(sms_consent.text).toContain("I agree to receive appointment confirmation and reminder text messages from Acros Software LLC.");
     expect(sms_consent.text).toContain("Reply STOP to opt out");
     expect(sms_consent.text).toBe(seen);
   });

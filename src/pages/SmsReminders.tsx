@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import AcrosoftLogo from "@/components/shared/AcrosoftLogo";
-import { LEGAL, SMS_SIGNUP_CONSENT } from "@/lib/legal";
+import { LEGAL, SMS_APPOINTMENT_TYPES, SMS_SAMPLE_MESSAGES, SMS_SIGNUP_CONSENT } from "@/lib/legal";
 
 /**
  * /sms-reminders — formulario público de alta para recibir recordatorios de cita por SMS.
@@ -87,9 +87,9 @@ const SmsReminders = () => {
           <div className="space-y-3">
             <h1 className="text-3xl font-poppins font-bold tracking-tight">Appointment reminders by text message</h1>
             <p className="text-base text-[#14161F]/70 leading-relaxed">
-              Sign up to receive text messages from {LEGAL.brand} that confirm your appointments and remind you
-              before they happen. The messages come from our online booking service, which small local service
-              businesses use to schedule customers.
+              {LEGAL.legalName} helps small businesses grow with consulting, digital marketing and software
+              development. If you are an {LEGAL.brand} client, sign up to receive text messages that confirm the
+              appointments you schedule with us ({SMS_APPOINTMENT_TYPES}) and remind you before they happen.
             </p>
           </div>
         </header>
@@ -97,21 +97,24 @@ const SmsReminders = () => {
         <section aria-labelledby="what-you-get" className="space-y-3">
           <h2 id="what-you-get" className="text-sm font-semibold uppercase tracking-wide text-[#14161F]/55">What you will receive</h2>
           <ul className="list-disc list-inside space-y-1.5 text-sm text-[#14161F]/75 leading-relaxed pl-1">
-            <li>A confirmation when you book an appointment.</li>
-            <li>Reminders before your appointment.</li>
+            <li>A confirmation when you schedule an appointment with {LEGAL.brand}.</li>
+            <li>Reminders before your appointment, and a notice if it is rescheduled or canceled.</li>
             <li>Nothing else: no marketing or promotional messages.</li>
           </ul>
-          <p className="text-sm text-[#14161F]/75 leading-relaxed border-l-2 border-[#0F766E] pl-4">
-            Example: “GH Tree Services: Reminder - your appointment is tomorrow at 9:00 AM. Reply STOP to opt out,
-            HELP for help. Msg&amp;data rates may apply. - {LEGAL.brand}”
-          </p>
+          <div className="space-y-2">
+            {SMS_SAMPLE_MESSAGES.map((m) => (
+              <p key={m} className="text-sm text-[#14161F]/75 leading-relaxed border-l-2 border-[#0F766E] pl-4">
+                Example: “{m}”
+              </p>
+            ))}
+          </div>
         </section>
 
         {status === "done" ? (
           <section role="status" data-testid="sms-signup-done" className="rounded-xl border border-[#0F766E]/30 bg-[#0F766E]/5 p-6 space-y-2">
             <h2 className="text-lg font-poppins font-bold">You're signed up</h2>
             <p className="text-sm text-[#14161F]/75 leading-relaxed">
-              Thanks! You'll receive appointment confirmations and reminders from {LEGAL.brand} at{" "}
+              Thanks! You'll receive confirmations and reminders for your appointments with {LEGAL.brand} at{" "}
               <strong>{formatUsPhone(phone)}</strong>. Reply STOP to any message to unsubscribe, or HELP for help.
             </p>
           </section>
@@ -167,12 +170,13 @@ const SmsReminders = () => {
         <section aria-labelledby="sms-details" className="space-y-3">
           <h2 id="sms-details" className="text-sm font-semibold uppercase tracking-wide text-[#14161F]/55">Program details</h2>
           <ul className="list-disc list-inside space-y-1.5 text-xs text-[#14161F]/65 leading-relaxed pl-1">
-            <li><strong>Program:</strong> {LEGAL.brand} Appointment Reminders.</li>
+            <li><strong>Program:</strong> {LEGAL.brand} Appointment Reminders, sent by {LEGAL.legalName}.</li>
+            <li><strong>Who receives them:</strong> {LEGAL.brand} clients who schedule {SMS_APPOINTMENT_TYPES} with us and opt in.</li>
             <li><strong>Message frequency:</strong> varies depending on your appointments.</li>
             <li><strong>Message and data rates may apply.</strong> We do not charge you for the messages.</li>
             <li><strong>To unsubscribe:</strong> reply <strong>STOP</strong> to any message at any time.</li>
             <li><strong>For help:</strong> reply <strong>HELP</strong> to any message, or email <a href={`mailto:${LEGAL.supportEmail}`} className={link}>{LEGAL.supportEmail}</a>.</li>
-            <li>Consent is optional and is not a condition of booking an appointment or of any purchase.</li>
+            <li>Consent is optional and is not a condition of scheduling an appointment or of any purchase.</li>
             <li>Wireless carriers are not liable for delayed or undelivered messages.</li>
             <li>No mobile information will be shared with third parties/affiliates for marketing/promotional purposes. All the above categories exclude text messaging originator opt-in data and consent; this information will not be shared with any third parties.</li>
           </ul>
@@ -183,7 +187,7 @@ const SmsReminders = () => {
         </section>
 
         <footer className="pt-6 border-t border-[#14161F]/10 text-xs text-[#14161F]/50 flex flex-wrap gap-x-4 gap-y-1">
-          <span>© {new Date().getFullYear()} {LEGAL.brand}</span>
+          <span>© {new Date().getFullYear()} {LEGAL.legalName} · {LEGAL.address}</span>
           <a href={LEGAL.privacyPath} className="underline underline-offset-2">Privacy Policy</a>
           <a href={LEGAL.termsPath} className="underline underline-offset-2">Terms and Conditions</a>
         </footer>
