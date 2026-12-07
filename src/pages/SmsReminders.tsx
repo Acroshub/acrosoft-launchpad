@@ -119,7 +119,7 @@ const SmsReminders = () => {
             </p>
           </section>
         ) : (
-          <form onSubmit={handleSubmit} noValidate className="space-y-5" aria-label="SMS sign-up form">
+          <form method="post" onSubmit={handleSubmit} noValidate className="space-y-5" aria-label="SMS sign-up form">
             <div className="space-y-1.5">
               <label htmlFor="sms-phone" className="text-sm font-semibold">Mobile phone number</label>
               <input
@@ -152,6 +152,12 @@ const SmsReminders = () => {
               />
               <span className="text-sm text-[#14161F]/80 leading-snug">{SMS_SIGNUP_CONSENT}</span>
             </label>
+
+            <p className="text-sm text-[#14161F]/70 pl-8">
+              <a href={LEGAL.termsPath} className={link}>Terms and Conditions</a>
+              {" · "}
+              <a href={LEGAL.privacyPath} className={link}>Privacy Policy</a>
+            </p>
 
             {error && (
               <p role="alert" className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">{error}</p>
