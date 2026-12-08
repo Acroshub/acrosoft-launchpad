@@ -1,8 +1,11 @@
 /**
  * Datos de la vista pública de solo lectura de un calendario (/calendario/:token).
  *
- * El acceso lo da la clave secreta del link (crm_calendar_config.public_view_token). Solo lee: no hay acción que
- * cree, cambie o borre nada. No expone el dueño, las notas internas, el motivo de los bloqueos ni los eventos de
+ * Para ver hacen falta dos cosas: la clave secreta del link (crm_calendar_config.public_view_token) y la contraseña
+ * del calendario. La contraseña se ingresa una vez por dispositivo (action "unlock" → sesión de 30 días). El
+ * superadmin con su sesión del CRM abierta entra sin contraseña.
+ *
+ * Sobre el calendario solo lee. No expone el dueño, las notas internas, el motivo de los bloqueos ni los eventos de
  * Google Calendar.
  */
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
@@ -17,6 +20,8 @@ const supabase = createClient(
 );
 
 const TOKEN_RE = /^[a-f0-9]{32,64}$/;
+const SESSION_RE = /^[a-f0-9]{64}$/;
+const SESSION_DAYS = 30;
 const MAX_RANGE_DAYS = 70;
 
 function respond(body: unknown, status = 200) {
@@ -26,10 +31,74 @@ function respond(body: unknown, status = 200) {
   });
 }
 
+async function sha256Hex(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function isAdminRequest(req: Request): Promise<boolean> {
+  const jwt = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
+  if (jwt.split(".").length !== 3) return false;
+  const { data, error } = await supabase.auth.getUser(jwt);
+  if (error || !data.user) return false;
+  const { data: adminId } = await supabase.rpc("get_admin_user_id");
+  return !!adminId && adminId === data.user.id;
+}
+
+async function hasSession(calendarId: string, session: unknown): Promise<boolean> {
+  if (typeof session !== "string" || !SESSION_RE.test(session)) return false;
+  const { data, error } = await supabase
+    .from("crm_calendar_view_sessions")
+    .select("token_hash")
+    .eq("token_hash", await sha256Hex(session))
+    .eq("calendar_id", calendarId)
+    .gt("expires_at", new Date().toISOString())
+    .maybeSingle();
+  if (error) throw error;
+  return !!data;
+}
+
+/** Límites contra adivinar la contraseña. Si no se pueden comprobar, no se deja probar. */
+async function canTryPassword(calendarId: string, clientIp: string): Promise<boolean> {
+  for (const [key, seconds, max] of [
+    [`calendar-unlock:${calendarId}:${clientIp}`, 900, 8],
+    // Por calendario, sin importar la IP (que quien llama puede falsear).
+    [`calendar-unlock:${calendarId}`, 3600, 60],
+  ] as const) {
+    const { data, error } = await supabase.rpc("check_rate_limit", { p_key: key, p_window_seconds: seconds, p_max_count: max });
+    if (error) throw error;
+    if (data === false) return false;
+  }
+  return true;
+}
+
+async function unlock(calendarId: string, password: unknown, clientIp: string) {
+  if (typeof password !== "string" || !password || password.length > 72) return respond({ error: "wrong_password" }, 401);
+  if (!await canTryPassword(calendarId, clientIp)) return respond({ error: "too_many_attempts" }, 429);
+
+  const { data: ok, error } = await supabase.rpc("verify_calendar_view_password", {
+    p_calendar_id: calendarId,
+    p_password: password,
+  });
+  if (error) throw error;
+  if (ok !== true) return respond({ error: "wrong_password" }, 401);
+
+  const session = [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  await supabase.from("crm_calendar_view_sessions").delete()
+    .eq("calendar_id", calendarId).lt("expires_at", new Date().toISOString());
+  const { error: insertError } = await supabase.from("crm_calendar_view_sessions").insert({
+    token_hash: await sha256Hex(session),
+    calendar_id: calendarId,
+    expires_at: new Date(Date.now() + SESSION_DAYS * 86_400_000).toISOString(),
+  });
+  if (insertError) throw insertError;
+  return respond({ session });
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: PUBLIC_CORS_HEADERS });
 
-  let body: { token?: unknown; from?: unknown; to?: unknown };
+  let body: { action?: unknown; token?: unknown; from?: unknown; to?: unknown; session?: unknown; password?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -47,11 +116,14 @@ Deno.serve(async (req) => {
   if (rlErr) console.error("rate_limit check error (non-blocking):", rlErr);
   if (allowed === false) return respond({ error: "Demasiadas solicitudes. Intenta más tarde." }, 429);
 
-  const { token, from, to } = body ?? {};
+  const { action, token, from, to, session, password } = body ?? {};
   if (typeof token !== "string" || !TOKEN_RE.test(token)) return respond({ error: "Link no válido" }, 404);
-  if (!isValidDate(from) || !isValidDate(to)) return respond({ error: "Rango de fechas inválido" }, 400);
-  const days = (Date.parse(to as string) - Date.parse(from as string)) / 86_400_000;
-  if (days < 0 || days > MAX_RANGE_DAYS) return respond({ error: "Rango de fechas inválido" }, 400);
+  const isUnlock = action === "unlock";
+  if (!isUnlock) {
+    if (!isValidDate(from) || !isValidDate(to)) return respond({ error: "Rango de fechas inválido" }, 400);
+    const days = (Date.parse(to as string) - Date.parse(from as string)) / 86_400_000;
+    if (days < 0 || days > MAX_RANGE_DAYS) return respond({ error: "Rango de fechas inválido" }, 400);
+  }
 
   try {
     const { data: calendar, error: calError } = await supabase
@@ -62,6 +134,26 @@ Deno.serve(async (req) => {
     if (calError) throw calError;
     if (!calendar || await isTenantSuspended(supabase, calendar.user_id)) {
       return respond({ error: "Link no válido" }, 404);
+    }
+
+    // Sin contraseña configurada el link no abre: la contraseña es obligatoria.
+    const { data: access, error: accessError } = await supabase
+      .from("crm_calendar_view_access")
+      .select("calendar_id")
+      .eq("calendar_id", calendar.id)
+      .maybeSingle();
+    if (accessError) throw accessError;
+    if (!access) return respond({ error: "Link no válido" }, 404);
+
+    if (isUnlock) return await unlock(calendar.id, password, clientIp);
+
+    if (!await hasSession(calendar.id, session) && !await isAdminRequest(req)) {
+      const { data: profile } = await supabase
+        .from("crm_business_profile").select("business_name, logo_url").eq("user_id", calendar.user_id).maybeSingle();
+      return respond({
+        error: "password_required",
+        calendar: { name: calendar.name, businessName: profile?.business_name ?? null, logoUrl: profile?.logo_url ?? null },
+      }, 401);
     }
 
     const [apptsRes, blocksRes, profileRes, formRes] = await Promise.all([

@@ -17,7 +17,10 @@ const open = (query = "") => render(
 );
 
 describe("vista pública del calendario", () => {
-  beforeEach(() => invoke.mockReset());
+  beforeEach(() => {
+    invoke.mockReset();
+    localStorage.clear();
+  });
 
   it("abre la cita del link con su texto para copiar y sin acciones de edición", async () => {
     invoke.mockResolvedValue({
@@ -38,6 +41,35 @@ describe("vista pública del calendario", () => {
     expect(writeText).toHaveBeenCalledWith("Street Address: 12 Oak St\n\nDate: Thursday, December 10, 2026\nTime: 10:00 AM");
     expect(screen.queryByText(/Nueva cita|Eliminar|Editar|Reservar tiempo/)).toBeNull();
     expect(invoke).toHaveBeenCalledWith("calendar-public-view", { body: expect.objectContaining({ token }) });
+  });
+
+  it("pide la contraseña, avisa si está mal y, al acertar, recuerda el dispositivo", async () => {
+    const denied = (body: unknown) => ({ data: null, error: { context: { status: 401, json: () => Promise.resolve(body) } } });
+    invoke.mockImplementation((_name: string, { body }: { body: { action?: string; password?: string; session?: string } }) => {
+      if (body.action === "unlock") {
+        return Promise.resolve(body.password === "robles2026" ? { data: { session: "s".repeat(64) }, error: null } : denied({}));
+      }
+      if (!body.session) return Promise.resolve(denied({ error: "password_required", calendar: { businessName: "Geo Tree Service" } }));
+      return Promise.resolve({
+        error: null,
+        data: {
+          calendar: { name: "Book", businessName: "Geo Tree Service", logoUrl: null, duration_min: 30, availability: null, timezone: null, language: "en" },
+          appointments: [], blockedSlots: [],
+        },
+      });
+    });
+    open();
+
+    const input = await screen.findByLabelText("Contraseña");
+    expect(screen.queryByText(/Solo lectura/)).toBeNull();
+    fireEvent.change(input, { target: { value: "otra-cosa" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ver calendario" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Contraseña incorrecta");
+
+    fireEvent.change(input, { target: { value: "robles2026" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ver calendario" }));
+    expect(await screen.findByText(/Solo lectura/)).toBeInTheDocument();
+    expect(localStorage.getItem(`calendar_view_session:${token}`)).toBe("s".repeat(64));
   });
 
   it("muestra un aviso claro cuando el link está desactivado", async () => {

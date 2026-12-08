@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { CalendarDays, ChevronLeft, ChevronRight, Loader2, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { supabase } from "@/lib/supabase";
 import {
   DayView, WeekView, MonthView, MobileMonthStrip,
@@ -13,7 +15,7 @@ import type { WeeklySchedule } from "@/components/shared/WeeklySchedulePicker";
 import { buildAppointmentText, type FormAnswer } from "../../supabase/functions/_shared/appointment-answers";
 
 // /calendario/:token — vista pública de SOLO LECTURA de un calendario del CRM (Edge Function calendar-public-view).
-// Cualquiera con el link ve las citas y puede copiar los datos de cada una. No permite crear, editar ni borrar.
+// Con el link y la contraseña del calendario se ven las citas y se copian sus datos. No permite crear, editar ni borrar.
 
 /** Se vuelve a pedir cada 2 min (y al volver a la pestaña) para que aparezcan las citas nuevas. */
 const REFRESH_MS = 2 * 60 * 1000;
@@ -48,6 +50,77 @@ interface PublicData {
 
 class InvalidLink extends Error {}
 
+type Brand = Pick<PublicData["calendar"], "name" | "businessName" | "logoUrl">;
+
+class PasswordRequired extends Error {
+  constructor(readonly brand: Brand | null) { super("password_required"); }
+}
+
+/** La sesión del dispositivo (30 días). Si el navegador no deja guardarla, solo se pierde al cerrar la página. */
+const sessionKey = (token: string) => `calendar_view_session:${token}`;
+const readSession = (token: string) => {
+  try { return localStorage.getItem(sessionKey(token)); } catch { return null; }
+};
+const saveSession = (token: string, session: string) => {
+  try { localStorage.setItem(sessionKey(token), session); } catch { /* modo privado */ }
+};
+
+const statusOf = (error: unknown) => (error as { context?: { status?: number } }).context?.status;
+
+const Logo = ({ url }: { url: string | null | undefined }) => url
+  ? <img src={url} alt="" className="w-10 h-10 rounded-xl object-cover shrink-0" />
+  : <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center shrink-0"><CalendarDays size={18} className="text-primary" /></div>;
+
+const PasswordGate = ({ token, brand, onUnlocked }: { token: string; brand: Brand | null; onUnlocked: (session: string) => void }) => {
+  const [password, setPassword] = useState("");
+  const [message, setMessage] = useState("");
+  const [sending, setSending] = useState(false);
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!password || sending) return;
+    setSending(true);
+    setMessage("");
+    const { data, error } = await supabase.functions.invoke("calendar-public-view", { body: { action: "unlock", token, password } });
+    setSending(false);
+    if (!error && data?.session) return onUnlocked(data.session);
+    const status = error ? statusOf(error) : undefined;
+    setMessage(status === 401 ? "Contraseña incorrecta"
+      : status === 429 ? "Demasiados intentos. Espera 15 minutos."
+      : status === 404 ? "Este link ya no está disponible"
+      : "No se pudo comprobar. Revisa tu conexión.");
+  };
+
+  return (
+    <div className="min-h-screen flex items-center justify-center px-6 bg-background">
+      <form onSubmit={submit} className="w-full max-w-xs bg-card border rounded-2xl p-6 space-y-4">
+        <div className="flex items-center gap-3">
+          <Logo url={brand?.logoUrl} />
+          <div className="min-w-0">
+            <h1 className="text-sm font-semibold truncate">{brand?.businessName || brand?.name || "Calendario"}</h1>
+            <p className="text-xs text-muted-foreground">Ingresa la contraseña</p>
+          </div>
+        </div>
+        <Input
+          type="password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          aria-label="Contraseña"
+          placeholder="Contraseña"
+          autoComplete="current-password"
+          autoFocus
+          className="h-10 text-base md:text-sm"
+        />
+        {message && <p role="alert" className="text-xs text-destructive">{message}</p>}
+        <Button type="submit" disabled={!password || sending} className="w-full h-10 rounded-xl">
+          {sending && <Loader2 size={14} className="animate-spin mr-2" />}
+          Ver calendario
+        </Button>
+      </form>
+    </div>
+  );
+};
+
 const parseDate = (value: string | null): Date | null => {
   if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
   const [y, m, d] = value.split("-").map(Number);
@@ -71,6 +144,7 @@ const CalendarPublicView = () => {
   const [view, setView] = useState<ViewMode>(linkedDate ? "day" : "week");
   const [current, setCurrent] = useState(() => linkedDate ?? new Date());
   const [selected, setSelected] = useState<string | null>(() => params.get("cita"));
+  const [session, setSession] = useState<string | null>(() => readSession(token));
 
   // La URL lleva la clave de acceso: que ningún buscador la indexe.
   useEffect(() => {
@@ -86,11 +160,15 @@ const CalendarPublicView = () => {
   const to = dateKey(new Date(current.getFullYear(), current.getMonth() + 1, 7));
 
   const { data, error, isLoading, isFetching } = useQuery({
-    queryKey: ["calendar_public_view", token, from, to],
+    queryKey: ["calendar_public_view", token, from, to, session],
     queryFn: async () => {
-      const { data, error } = await supabase.functions.invoke("calendar-public-view", { body: { token, from, to } });
+      const { data, error } = await supabase.functions.invoke("calendar-public-view", { body: { token, from, to, session } });
       if (error) {
-        if ((error as { context?: { status?: number } }).context?.status === 404) throw new InvalidLink();
+        if (statusOf(error) === 404) throw new InvalidLink();
+        if (statusOf(error) === 401) {
+          const body = await (error as { context: Response }).context.json().catch(() => null);
+          throw new PasswordRequired(body?.calendar ?? null);
+        }
         throw error;
       }
       return data as PublicData;
@@ -98,7 +176,7 @@ const CalendarPublicView = () => {
     placeholderData: keepPreviousData,
     refetchInterval: REFRESH_MS,
     refetchOnWindowFocus: true,
-    retry: (count, err) => !(err instanceof InvalidLink) && count < 2,
+    retry: (count, err) => !(err instanceof InvalidLink) && !(err instanceof PasswordRequired) && count < 2,
   });
 
   const calendar = data?.calendar;
@@ -131,6 +209,9 @@ const CalendarPublicView = () => {
 
   if (error instanceof InvalidLink) {
     return <Message title="Este link no está disponible" text="Puede que se haya desactivado o cambiado. Pide el link actualizado." />;
+  }
+  if (error instanceof PasswordRequired) {
+    return <PasswordGate token={token} brand={error.brand} onUnlocked={(value) => { saveSession(token, value); setSession(value); }} />;
   }
   if (isLoading) {
     return (
@@ -205,9 +286,7 @@ const CalendarPublicView = () => {
     <div className="min-h-screen bg-background">
       <div className="max-w-6xl mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-4">
         <header className="flex items-center gap-3">
-          {calendar.logoUrl
-            ? <img src={calendar.logoUrl} alt="" className="w-10 h-10 rounded-xl object-cover shrink-0" />
-            : <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center shrink-0"><CalendarDays size={18} className="text-primary" /></div>}
+          <Logo url={calendar.logoUrl} />
           <div className="min-w-0 flex-1">
             <h1 className="text-base font-semibold truncate">{calendar.businessName || calendar.name || "Calendario"}</h1>
             <p className="text-xs text-muted-foreground truncate">

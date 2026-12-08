@@ -666,6 +666,21 @@ export const useUpdateCalendarConfig = () => {
   });
 };
 
+/** Pone o cambia la contraseña del link público (lo activa si estaba apagado). */
+export const useSetCalendarViewPassword = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ calendarId, password }: { calendarId: string; password: string }) => {
+      const { error } = await supabase.rpc("set_calendar_view_password", {
+        p_calendar_id: calendarId,
+        p_password: password,
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["crm_calendar_config"] }),
+  });
+};
+
 export const useDeleteCalendarConfig = () => {
   const qc = useQueryClient();
   return useMutation({
