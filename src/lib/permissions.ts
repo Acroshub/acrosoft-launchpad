@@ -15,7 +15,6 @@ export type Section =
   | "mi_negocio_datos"
   | "mi_negocio_personal"
   | "servicios"
-  | "productos_digitales"
   | "dashboard"
   | "ventas_reporte"
   | "ventas_registrar"
@@ -34,7 +33,6 @@ export const SECTION_TO_KEY: Record<Section, PermKey> = {
   mi_negocio_datos:     "perm_mi_negocio_datos",
   mi_negocio_personal:  "perm_mi_negocio_personal",
   servicios:            "perm_servicios",
-  productos_digitales:  "perm_productos_digitales",
   dashboard:            "perm_dashboard",
   ventas_reporte:       "perm_ventas_reporte",
   ventas_registrar:     "perm_ventas_registrar",
@@ -61,14 +59,13 @@ export function buildPermChecker(staffRecord: CrmStaff | null) {
   };
 }
 
-export type ItemSection = "calendarios" | "formularios" | "servicios" | "productos_digitales"
+export type ItemSection = "calendarios" | "formularios" | "servicios"
 type ItemKey = `perm_${ItemSection}_items`
 
 const ITEM_KEY: Record<ItemSection, ItemKey> = {
   calendarios: "perm_calendarios_items",
   formularios:  "perm_formularios_items",
   servicios: "perm_servicios_items",
-  productos_digitales: "perm_productos_digitales_items",
 }
 
 /**
@@ -111,7 +108,7 @@ export function canAccessItem(
  */
 export function visibleNavItems(staffRecord: CrmStaff | null): Set<string> {
   if (!staffRecord) {
-    return new Set(["overview", "servicios", "productos_digitales", "business", "calendar", "forms", "contacts", "ventas_reporte", "ventas_registrar", "ventas_historial", "ventas_renovaciones", "settings", "agente_ia", "comunicaciones", "push_notificaciones"]);
+    return new Set(["overview", "servicios", "business", "calendar", "forms", "contacts", "ventas_reporte", "ventas_registrar", "ventas_historial", "ventas_renovaciones", "settings", "agente_ia", "comunicaciones", "push_notificaciones"]);
   }
 
   const can = buildPermChecker(staffRecord);
@@ -121,8 +118,6 @@ export function visibleNavItems(staffRecord: CrmStaff | null): Set<string> {
   if (can("mi_negocio_datos", "read") || can("mi_negocio_personal", "read"))
     visible.add("business");
   if (can("servicios", "read")) visible.add("servicios");
-  if (can("productos_digitales", "read")) visible.add("productos_digitales");
-  // Cursos: solo el principal lo ve (filtrado adicional al entrar al hub de Productos Digitales) — staff no accede
   if (can("calendarios",  "read")) visible.add("calendar");
   if (can("formularios",  "read")) visible.add("forms");
   if (can("contactos",     "read")) visible.add("contacts");

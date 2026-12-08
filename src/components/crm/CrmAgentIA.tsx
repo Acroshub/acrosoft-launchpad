@@ -24,14 +24,13 @@ import {
   useMarkConversationRead,
   useSearchWaMessages,
   useBusinessProfile,
-  useProducts, useServices,
+  useServices,
   useCalendars,
   useAiPendingSales, useUpdateSale,
   useAppointments, useContacts,
   useWaSequences, useDeleteWaSequence, useWaAutomations,
   useWaFlows, useUpsertWaFlow, useDeleteWaFlow, useToggleWaFlow,
   useInsertLog,
-  useCourses,
   useToggleFavorite,
   useArchiveConversation,
   useArchivedWaConversations,
@@ -44,7 +43,6 @@ import { FLOW_COUNTRY_OPTIONS, FLOW_COUNTRY_BY_CODE } from "@/lib/countries";
 import DeleteConfirmDialog from "@/components/shared/DeleteConfirmDialog";
 import CrmWaTemplates from "@/components/crm/CrmWaTemplates";
 import CrmWaOutbound from "@/components/crm/CrmWaOutbound";
-import CrmWaAdSources from "@/components/crm/CrmWaAdSources";
 import LabelForm from "@/components/crm/wa/LabelForm";
 import { useDuplicateWaLabel, useDuplicateWaFlow } from "@/hooks/useDuplicateItems";
 import { flowUnchanged, labelUnchanged, NOT_MODIFIED_MSG } from "@/lib/duplicates";
@@ -227,10 +225,8 @@ const SetupWizard = ({ onComplete }: { onComplete: () => void }) => {
   const { data: businessProfile } = useBusinessProfile();
   const { permission: pushPermission, hasSubscription: pushHasSubscription, checked: pushChecked } = usePushSubscriptionStatus();
   const subscribePush = useSubscribeToPush();
-  const { data: allProducts = [] } = useProducts();
   const { data: allServices = [] } = useServices();
   const { data: calendars = [] } = useCalendars();
-  const { data: allCourses = [] } = useCourses();
 
   const [step, setStep]         = useState(1);
   const [testing, setTesting]   = useState(false);
@@ -267,12 +263,8 @@ const SetupWizard = ({ onComplete }: { onComplete: () => void }) => {
   const [canTransfer, setCanTransfer]         = useState(existingConfig?.can_transfer_human ?? false);
   const [autoDetectPayments, setAutoDetectPayments] = useState(existingConfig?.auto_detect_payments ?? false);
   // Catálogo IA
-  const [digitalProductsModeWiz, setDigitalProductsModeWiz]   = useState<"all"|"selected"|"none">(existingConfig?.digital_products_mode ?? "none");
-  const [selectedProductIds, setSelectedProductIds]   = useState<string[]>(existingConfig?.selected_product_ids ?? []);
   const [servicesMode, setServicesMode]               = useState<"all"|"selected"|"none">(existingConfig?.services_mode ?? "none");
   const [selectedServiceIds, setSelectedServiceIds]   = useState<string[]>(existingConfig?.selected_service_ids ?? []);
-  const [coursesMode, setCoursesMode]                 = useState<"all"|"selected"|"none">(existingConfig?.courses_mode ?? "none");
-  const [selectedCourseIds, setSelectedCourseIds]     = useState<string[]>(existingConfig?.selected_course_ids ?? []);
 
   // Step 5 — Perfil WA
   const [bio, setBio]                   = useState("");
@@ -358,12 +350,12 @@ const SetupWizard = ({ onComplete }: { onComplete: () => void }) => {
       can_transfer_human: canTransfer,
       auto_detect_payments: autoDetectPayments,
       physical_products_mode: "none",
-      digital_products_mode: digitalProductsModeWiz,
-      selected_product_ids: digitalProductsModeWiz === "selected" ? selectedProductIds : [],
+      digital_products_mode: "none",
+      selected_product_ids: [],
       services_mode: servicesMode,
       selected_service_ids: servicesMode === "selected" ? selectedServiceIds : [],
-      courses_mode: coursesMode,
-      selected_course_ids: coursesMode === "selected" ? selectedCourseIds : [],
+      courses_mode: "none",
+      selected_course_ids: [],
       model: "claude-haiku-5-5",
       system_prompt: systemPrompt || null,
       agent_objectives: computeAgentObjectives(!!schedulingCalendarIdWiz),
@@ -715,64 +707,6 @@ const SetupWizard = ({ onComplete }: { onComplete: () => void }) => {
                               onChange={e => setSelectedServiceIds(prev => e.target.checked ? [...prev, s.id] : prev.filter(id => id !== s.id))}
                               className="accent-primary shrink-0" />
                             <span className="text-sm">{s.name}</span>
-                          </label>
-                        ))
-                    }
-                  </div>
-                )}
-              </div>
-
-              {/* Productos Digitales */}
-              <div className="space-y-2">
-                <p className="text-sm font-medium">Productos Digitales</p>
-                <div className="flex gap-3">
-                  {(["none", "selected", "all"] as const).map(mode => (
-                    <label key={mode} className="flex items-center gap-1.5 cursor-pointer">
-                      <input type="radio" name="wiz-digital-products-mode" checked={digitalProductsModeWiz === mode} onChange={() => setDigitalProductsModeWiz(mode)} className="accent-primary" />
-                      <span className="text-sm">{mode === "all" ? "Todos" : mode === "selected" ? "Solo seleccionados" : "Ninguno"}</span>
-                    </label>
-                  ))}
-                </div>
-                {digitalProductsModeWiz === "selected" && (
-                  <div className="mt-1 border rounded-lg divide-y bg-background max-h-52 overflow-y-auto">
-                    {allProducts.filter(p => p.product_kind === "archivo").length === 0
-                      ? <p className="px-3 py-2 text-xs text-muted-foreground">No hay productos digitales</p>
-                      : allProducts.filter(p => p.product_kind === "archivo").map(p => (
-                          <div key={p.id} className="flex items-center gap-2 px-3 py-2 hover:bg-secondary/40 transition-colors">
-                            <label className="flex items-center gap-2 cursor-pointer flex-1 min-w-0">
-                              <input type="checkbox" checked={selectedProductIds.includes(p.id)}
-                                onChange={e => setSelectedProductIds(prev => e.target.checked ? [...prev, p.id] : prev.filter(id => id !== p.id))}
-                                className="accent-primary shrink-0" />
-                              <span className="text-sm truncate">{p.name}{!p.is_active && <span className="ml-1.5 text-[10px] text-muted-foreground/60">(privado)</span>}</span>
-                            </label>
-                          </div>
-                        ))
-                    }
-                  </div>
-                )}
-              </div>
-
-              {/* Cursos */}
-              <div className="space-y-2">
-                <p className="text-sm font-medium">Cursos</p>
-                <div className="flex gap-3">
-                  {(["none", "selected", "all"] as const).map(mode => (
-                    <label key={mode} className="flex items-center gap-1.5 cursor-pointer">
-                      <input type="radio" name="wiz-courses-mode" checked={coursesMode === mode} onChange={() => setCoursesMode(mode)} className="accent-primary" />
-                      <span className="text-sm">{mode === "all" ? "Todos" : mode === "selected" ? "Solo seleccionados" : "Ninguno"}</span>
-                    </label>
-                  ))}
-                </div>
-                {coursesMode === "selected" && (
-                  <div className="mt-1 border rounded-lg divide-y max-h-40 overflow-y-auto bg-background">
-                    {allCourses.filter(c => c.is_published).length === 0
-                      ? <p className="px-3 py-2 text-xs text-muted-foreground">No hay cursos publicados</p>
-                      : allCourses.filter(c => c.is_published).map(c => (
-                          <label key={c.id} className="flex items-center gap-2.5 px-3 py-2 cursor-pointer hover:bg-secondary/40 transition-colors">
-                            <input type="checkbox" checked={selectedCourseIds.includes(c.id)}
-                              onChange={e => setSelectedCourseIds(prev => e.target.checked ? [...prev, c.id] : prev.filter(id => id !== c.id))}
-                              className="accent-primary shrink-0" />
-                            <span className="text-sm">{c.title}</span>
                           </label>
                         ))
                     }
@@ -1299,9 +1233,7 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId }: { onClose: () =>
 
   const [triggerValidation, setTriggerValidation] = useState<{ severity: "valid" | "warn" | "invalid"; category: string | null; reason: string } | null>(null);
   const upsert = useUpsertAIAgentConfig();
-  const { data: allProducts = [] } = useProducts();
   const { data: allServices = [] } = useServices();
-  const { data: allCourses  = [] } = useCourses();
   const { data: calendars = [] } = useCalendars();
   const [saving, setSaving]         = useState(false);
   const [testing, setTesting]       = useState(false);
@@ -1330,12 +1262,8 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId }: { onClose: () =>
   const [canServices, setCanServices]                 = useState(true);
   const [canTransfer, setCanTransfer]                 = useState(false);
   const [autoDetectPaymentsSP, setAutoDetectPaymentsSP] = useState(false);
-  const [digitalProductsModeSP, setDigitalProductsModeSP]   = useState<"all"|"selected"|"none">("none");
-  const [spSelectedProductIds, setSpSelectedProductIds] = useState<string[]>([]);
   const [spServicesMode, setSpServicesMode]           = useState<"all"|"selected"|"none">("none");
   const [spSelectedServiceIds, setSpSelectedServiceIds] = useState<string[]>([]);
-  const [spCoursesMode, setSpCoursesMode]             = useState<"all"|"selected"|"none">("none");
-  const [spSelectedCourseIds, setSpSelectedCourseIds] = useState<string[]>([]);
   // Config estratégica B15-1
   const [agentPersonalitySP, setAgentPersonalitySP]   = useState("");
   const [responseLengthSP, setResponseLengthSP]       = useState("normal");
@@ -1360,7 +1288,7 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId }: { onClose: () =>
   const [editingQrUploading, setEditingQrUploading] = useState(false);
   // "perfil" y "plantillas" son sub-secciones ocultas: no aparecen en SECTIONS,
   // se entra a ellas desde dentro de otra sección y el back devuelve al padre.
-  const [section, setSection]             = useState<"conexion"|"agente"|"perfil"|"etiquetas"|"respuestas"|"flujos"|"seguimiento"|"anuncios"|"plantillas">("conexion");
+  const [section, setSection]             = useState<"conexion"|"agente"|"perfil"|"etiquetas"|"respuestas"|"flujos"|"seguimiento"|"plantillas">("conexion");
   const queryClientForLabels = useQueryClient();
   // Etiquetas sugeridas (Interesado, Calificado, Inició pago, Compra): se crean como borrador una sola vez
   // por cuenta (la función en la base lo garantiza), al abrir Etiquetas.
@@ -1380,9 +1308,8 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId }: { onClose: () =>
   const [savedConexionAgenteSnapshot, setSavedConexionAgenteSnapshot] = useState(() => JSON.stringify({
     phoneNumberId: "", accessToken: "", wabaId: "", appSecret: "",
     systemPrompt: "", schedulingCalendarId: "", canServices: true, canTransfer: false,
-    autoDetectPaymentsSP: false, digitalProductsModeSP: "none",
-    spSelectedProductIds: [] as string[], spServicesMode: "none", spSelectedServiceIds: [] as string[],
-    spCoursesMode: "none", spSelectedCourseIds: [] as string[], agentPersonalitySP: "",
+    autoDetectPaymentsSP: false, spServicesMode: "none", spSelectedServiceIds: [] as string[],
+    agentPersonalitySP: "",
     responseLengthSP: "normal", emojiLevelSP: "poco", doUpsell: false, applyDiscounts: true,
   }));
 
@@ -1435,12 +1362,8 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId }: { onClose: () =>
     setCanServices(config.can_answer_services ?? true);
     setCanTransfer(config.can_transfer_human ?? false);
     setAutoDetectPaymentsSP(config.auto_detect_payments ?? false);
-    setDigitalProductsModeSP(config.digital_products_mode ?? "none");
-    setSpSelectedProductIds(config.selected_product_ids ?? []);
     setSpServicesMode(config.services_mode ?? "none");
     setSpSelectedServiceIds(config.selected_service_ids ?? []);
-    setSpCoursesMode(config.courses_mode ?? "none");
-    setSpSelectedCourseIds(config.selected_course_ids ?? []);
 
     setAgentPersonalitySP(config.agent_personality ?? "");
     setResponseLengthSP(config.response_length ?? "normal");
@@ -1460,12 +1383,8 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId }: { onClose: () =>
       canServices: config.can_answer_services ?? true,
       canTransfer: config.can_transfer_human ?? false,
       autoDetectPaymentsSP: config.auto_detect_payments ?? false,
-      digitalProductsModeSP: config.digital_products_mode ?? "none",
-      spSelectedProductIds: config.selected_product_ids ?? [],
       spServicesMode: config.services_mode ?? "none",
       spSelectedServiceIds: config.selected_service_ids ?? [],
-      spCoursesMode: config.courses_mode ?? "none",
-      spSelectedCourseIds: config.selected_course_ids ?? [],
       agentPersonalitySP: config.agent_personality ?? "",
       responseLengthSP: config.response_length ?? "normal",
       emojiLevelSP: config.emoji_level ?? "poco",
@@ -1578,16 +1497,14 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId }: { onClose: () =>
   const currentConexionAgenteSnapshot = useMemo(() => JSON.stringify({
     phoneNumberId, accessToken, wabaId, appSecret,
     systemPrompt, schedulingCalendarId, canServices, canTransfer,
-    autoDetectPaymentsSP, digitalProductsModeSP,
-    spSelectedProductIds, spServicesMode, spSelectedServiceIds,
-    spCoursesMode, spSelectedCourseIds, agentPersonalitySP,
+    autoDetectPaymentsSP, spServicesMode, spSelectedServiceIds,
+    agentPersonalitySP,
     responseLengthSP, emojiLevelSP, doUpsell, applyDiscounts,
   }), [
     phoneNumberId, accessToken, wabaId, appSecret,
     systemPrompt, schedulingCalendarId, canServices, canTransfer,
-    autoDetectPaymentsSP, digitalProductsModeSP,
-    spSelectedProductIds, spServicesMode, spSelectedServiceIds,
-    spCoursesMode, spSelectedCourseIds, agentPersonalitySP,
+    autoDetectPaymentsSP, spServicesMode, spSelectedServiceIds,
+    agentPersonalitySP,
     responseLengthSP, emojiLevelSP, doUpsell, applyDiscounts,
   ]);
   const hasUnsavedConexionAgenteChanges = currentConexionAgenteSnapshot !== savedConexionAgenteSnapshot;
@@ -1611,12 +1528,12 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId }: { onClose: () =>
         can_transfer_human: canTransfer,
         auto_detect_payments: autoDetectPaymentsSP,
         physical_products_mode: "none",
-        digital_products_mode: digitalProductsModeSP,
-        selected_product_ids: digitalProductsModeSP === "selected" ? spSelectedProductIds : [],
+        digital_products_mode: "none",
+        selected_product_ids: [],
         services_mode: spServicesMode,
         selected_service_ids: spServicesMode === "selected" ? spSelectedServiceIds : [],
-        courses_mode: spCoursesMode,
-        selected_course_ids: spCoursesMode === "selected" ? spSelectedCourseIds : [],
+        courses_mode: "none",
+        selected_course_ids: [],
         agent_objectives: computeAgentObjectives(!!schedulingCalendarId),
         agent_personality: agentPersonalitySP || null,
         agent_proactivity: "proactivo",
@@ -1827,7 +1744,6 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId }: { onClose: () =>
     { id: "respuestas" as const,  label: "Respuestas Rápidas", icon: Zap, desc: "/ atajos de respuesta rápida" },
     { id: "flujos" as const,      label: "Flujos",      icon: GitBranch, desc: "Automatiza conversaciones paso a paso" },
     { id: "seguimiento" as const, label: "Seguimiento y Envíos", icon: Send, desc: "Seguimientos automáticos y envíos masivos" },
-    { id: "anuncios" as const,    label: "Anuncios",    icon: Globe,     desc: "Qué producto vende cada anuncio de Meta" },
   ];
 
   return (
@@ -2303,8 +2219,8 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId }: { onClose: () =>
               </div>
               <div className="flex items-center justify-between py-3 border-t">
                 <div>
-                  <p className="text-sm font-medium">Sugerir Productos Complementarios</p>
-                  <p className="text-xs text-muted-foreground">Sugiere productos complementarios cuando sea relevante</p>
+                  <p className="text-sm font-medium">Sugerir Servicios Complementarios</p>
+                  <p className="text-xs text-muted-foreground">Sugiere servicios complementarios cuando sea relevante</p>
                 </div>
                 <button onClick={() => setDoUpsell(v => !v)} className="relative shrink-0 rounded-full" style={{ width: 40, height: 22 }}>
                   <span className={`absolute inset-0 rounded-full ${switchesReady ? "transition-colors" : ""} ${doUpsell ? "bg-primary" : "bg-secondary border"}`} />
@@ -2348,64 +2264,6 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId }: { onClose: () =>
                               onChange={e => setSpSelectedServiceIds(prev => e.target.checked ? [...prev, s.id] : prev.filter(id => id !== s.id))}
                               className="accent-primary shrink-0" />
                             <span className="text-sm">{s.name}</span>
-                          </label>
-                        ))
-                    }
-                  </div>
-                )}
-              </div>
-
-              {/* Productos Digitales */}
-              <div className="space-y-2">
-                <p className="text-sm font-medium">Productos Digitales</p>
-                <div className="flex gap-3">
-                  {(["none", "selected", "all"] as const).map(mode => (
-                    <label key={mode} className="flex items-center gap-1.5 cursor-pointer">
-                      <input type="radio" name="sp-digital-products-mode" checked={digitalProductsModeSP === mode} onChange={() => setDigitalProductsModeSP(mode)} className="accent-primary" />
-                      <span className="text-sm">{mode === "all" ? "Todos" : mode === "selected" ? "Solo seleccionados" : "Ninguno"}</span>
-                    </label>
-                  ))}
-                </div>
-                {digitalProductsModeSP === "selected" && (
-                  <div className="mt-1 border rounded-lg divide-y bg-background max-h-52 overflow-y-auto">
-                    {allProducts.filter(p => p.product_kind === "archivo").length === 0
-                      ? <p className="px-3 py-2 text-xs text-muted-foreground">No hay productos digitales</p>
-                      : allProducts.filter(p => p.product_kind === "archivo").map(p => (
-                          <div key={p.id} className="flex items-center gap-2 px-3 py-2 hover:bg-secondary/40 transition-colors">
-                            <label className="flex items-center gap-2 cursor-pointer flex-1 min-w-0">
-                              <input type="checkbox" checked={spSelectedProductIds.includes(p.id)}
-                                onChange={e => setSpSelectedProductIds(prev => e.target.checked ? [...prev, p.id] : prev.filter(id => id !== p.id))}
-                                className="accent-primary shrink-0" />
-                              <span className="text-sm truncate">{p.name}{!p.is_active && <span className="ml-1.5 text-[10px] text-muted-foreground/60">(privado)</span>}</span>
-                            </label>
-                          </div>
-                        ))
-                    }
-                  </div>
-                )}
-              </div>
-
-              {/* Cursos */}
-              <div className="space-y-2">
-                <p className="text-sm font-medium">Cursos</p>
-                <div className="flex gap-3">
-                  {(["none", "selected", "all"] as const).map(mode => (
-                    <label key={mode} className="flex items-center gap-1.5 cursor-pointer">
-                      <input type="radio" name="sp-courses-mode" checked={spCoursesMode === mode} onChange={() => setSpCoursesMode(mode)} className="accent-primary" />
-                      <span className="text-sm">{mode === "all" ? "Todos" : mode === "selected" ? "Solo seleccionados" : "Ninguno"}</span>
-                    </label>
-                  ))}
-                </div>
-                {spCoursesMode === "selected" && (
-                  <div className="mt-1 border rounded-lg divide-y max-h-40 overflow-y-auto bg-background">
-                    {allCourses.filter(c => c.is_published).length === 0
-                      ? <p className="px-3 py-2 text-xs text-muted-foreground">No hay cursos publicados</p>
-                      : allCourses.filter(c => c.is_published).map(c => (
-                          <label key={c.id} className="flex items-center gap-2.5 px-3 py-2 cursor-pointer hover:bg-secondary/40 transition-colors">
-                            <input type="checkbox" checked={spSelectedCourseIds.includes(c.id)}
-                              onChange={e => setSpSelectedCourseIds(prev => e.target.checked ? [...prev, c.id] : prev.filter(id => id !== c.id))}
-                              className="accent-primary shrink-0" />
-                            <span className="text-sm">{c.title}</span>
                           </label>
                         ))
                     }
@@ -2563,12 +2421,8 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId }: { onClose: () =>
                           </span>
                         )}
                       </div>
-                      {(l.meta_event || l.product_id) && (
-                        <p className="text-[10px] text-primary/80 truncate">
-                          {l.meta_event && <>Meta: {metaEventLabel(l.meta_event)}</>}
-                          {l.meta_event && l.product_id && " · "}
-                          {l.product_id && (allProducts.find(p => p.id === l.product_id)?.name ?? "Producto")}
-                        </p>
+                      {l.meta_event && (
+                        <p className="text-[10px] text-primary/80 truncate">Meta: {metaEventLabel(l.meta_event)}</p>
                       )}
                       {l.hint && <p className="text-[10px] text-muted-foreground/70 truncate">+ {l.hint}</p>}
                       {l.remove_hint && <p className="text-[10px] text-destructive/60 truncate">− {l.remove_hint}</p>}
@@ -2624,7 +2478,6 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId }: { onClose: () =>
                   })()}
                   otherNames={labels.filter(x => x.id !== labelBeingEdited?.id).map(x => x.name)}
                   colors={LABEL_COLORS}
-                  products={allProducts}
                   saving={upsertLabel.isPending}
                   onCancel={() => setLabelView(null)}
                   onSave={async values => {
@@ -2839,7 +2692,6 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId }: { onClose: () =>
                             <>
                               <p className="text-[10px] text-muted-foreground/60 truncate">
                                 {(flow.flow_trigger_type ?? "intent") === "new_conversation" ? "Conversación nueva" : flow.trigger_text || <em>Sin trigger</em>}
-                                {flow.product_id && <> · {allProducts.find(p => p.id === flow.product_id)?.name ?? "Producto"}</>}
                               </p>
                               <p className="text-[10px] text-muted-foreground/50">
                                 {(flow.country_sequences?.length > 0)
@@ -2936,26 +2788,6 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId }: { onClose: () =>
                             <p className="text-[10px] text-muted-foreground mt-0.5">Se activa cuando la IA detecta una intención específica en el mensaje del contacto</p>
                           </button>
                         </div>
-                      </div>
-
-                      {/* Producto — el flujo solo aplica a chats que llegaron por un anuncio de ese producto */}
-                      <div className="space-y-1">
-                        <label className="text-xs font-medium text-muted-foreground">¿Para qué producto?</label>
-                        <select
-                          value={editingFlow.product_id ?? ""}
-                          onChange={e => setEditingFlow(f => f ? { ...f, product_id: e.target.value || null } : f)}
-                          className="w-full h-9 px-2.5 text-base md:text-xs rounded-lg border border-input bg-background focus:outline-none focus:ring-2 focus:ring-primary/20"
-                        >
-                          <option value="">Cualquiera (flujo general)</option>
-                          {allProducts.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-                        </select>
-                        <p className="text-[10px] text-muted-foreground/60 leading-snug">
-                          {editingFlow.product_id
-                            ? editingFlow.flow_trigger_type === "new_conversation"
-                              ? "Se envía con el primer mensaje de un cliente que llega desde un anuncio de este producto, aunque ya hubiera escrito antes por otro."
-                              : "Solo se evalúa en chats que llegaron desde un anuncio de este producto."
-                            : "Aplica a todos los chats. Si un producto tiene su propio flujo, ese flujo tiene prioridad para sus clientes."}
-                        </p>
                       </div>
 
       {/* Intent config — solo si trigger_type = "intent" */}
@@ -3308,9 +3140,7 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId }: { onClose: () =>
               context="remarketing"
               forcedCategory="MARKETING"
               associationOptions={[
-                ...allProducts.map(p => ({ id: p.id, label: p.name, type: "product" as const, entityId: p.id })),
                 ...allServices.map(s => ({ id: s.id, label: s.name, type: "service" as const, entityId: s.id })),
-                ...allCourses.map(c  => ({ id: c.id, label: c.title, type: "course" as const, entityId: c.id })),
               ]}
             />
           )}
@@ -3320,13 +3150,11 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId }: { onClose: () =>
             <CrmWaOutbound onOpenTemplates={() => setSection("plantillas")} />
           )}
 
-          {section === "anuncios" && <CrmWaAdSources />}
-
           </div>{/* end inner padding wrapper */}
           </div>{/* end scrollable area */}
 
           {/* Footer — fijo en la base, fuera del scroll */}
-          {section !== "perfil" && section !== "etiquetas" && section !== "respuestas" && section !== "flujos" && section !== "plantillas" && section !== "seguimiento" && section !== "anuncios" && (
+          {section !== "perfil" && section !== "etiquetas" && section !== "respuestas" && section !== "flujos" && section !== "plantillas" && section !== "seguimiento" && (
             <div className="px-5 py-4 border-t shrink-0">
               <Button
                 onClick={handleSave}
@@ -3958,15 +3786,6 @@ const ChatPanel = ({
         paid_at: new Date().toISOString() as any,
         justification: "Confirmado manualmente desde Agente IA",
       });
-      if (pendingSale.product_id) {
-        supabase.functions.invoke("send-deliverable", {
-          body: { sale_id: pendingSale.id },
-        }).then(r => {
-          if (r.error) toast.error("La venta se confirmó pero el envío del entregable falló — enviálo manualmente");
-        }).catch(() => {
-          toast.error("La venta se confirmó pero el envío del entregable falló — enviálo manualmente");
-        });
-      }
       toast.success("Pago confirmado y venta registrada");
       onSaleConfirmed?.();
     } catch { toast.error("Error al confirmar el pago"); }

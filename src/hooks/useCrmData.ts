@@ -9,9 +9,9 @@ import type {
   CrmForm,
   CrmFormSubmission,
   CrmService,
-  CrmProduct,
-  CrmProductVariant,
-  CrmProductPlan,
+  
+  
+  
   CrmSale,
   CrmCalendarConfig,
   CrmBusinessProfile,
@@ -37,11 +37,11 @@ import type {
   CrmPaymentMethod,
   CrmGoogleEvent,
   CrmSaasAccess,
-  CrmCourse,
-  CrmCoursePlan,
-  CrmCourseModule,
-  CrmCourseLesson,
-  CrmCourseAccess,
+  
+  
+  
+  
+  
   CrmPrice,
   CrmEntityFaq,
   CrmWaTemplate,
@@ -479,15 +479,10 @@ export const useSales = () => {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("crm_sales")
-        .select("*, crm_products(name)")
+        .select("*")
         .order("created_at", { ascending: false });
       if (error) throw error;
-      // Aplanar el nombre del producto para acceso directo
-      return (data ?? []).map((s: any) => ({
-        ...s,
-        product_name: s.crm_products?.name ?? null,
-        crm_products: undefined,
-      })) as CrmSale[];
+      return (data ?? []) as CrmSale[];
     },
     enabled: !!user,
   });
@@ -1917,126 +1912,6 @@ export const useSearchWaMessages = (query: string) => {
 };
 
 
-// ─── Productos ────────────────────────────────────────────────────────────────
-
-export const useProducts = (userId?: string) => {
-  const { user } = useCurrentUser();
-  const { ownerUserId } = useStaffPermissions();
-  const effectiveId = userId ?? ownerUserId ?? user?.id;
-  return useQuery({
-    queryKey: ["crm_products", effectiveId],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("crm_products")
-        .select("*")
-        .eq("user_id", effectiveId!)
-        .order("sort_order", { ascending: true });
-      if (error) throw error;
-      return (data ?? []) as CrmProduct[];
-    },
-    enabled: !!effectiveId,
-  });
-};
-
-// Carga todas las variantes del tenant en una sola query — para mostrar stock total en lista de productos
-export const useUpsertProduct = () => {
-  const { user } = useCurrentUser();
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (product: Partial<CrmProduct> & { name: string; price?: number }) => {
-      if (product.id) {
-        const { id, user_id, created_at, updated_at, ...updates } = product as any;
-        // Resetear flags de notificación según umbral correcto:
-        // notified_low_stock → solo cuando sube POR ENCIMA de 5 (ya no está en zona baja)
-        // notified_out_of_stock → cuando sube por encima de 0
-        if (typeof updates.stock === "number") {
-          if (updates.stock > 5) updates.notified_low_stock = false;
-          if (updates.stock > 0) updates.notified_out_of_stock = false;
-        }
-        const { data, error } = await supabase
-          .from("crm_products")
-          .update({ ...updates, updated_at: new Date().toISOString() })
-          .eq("id", product.id).select().single();
-        if (error) throw error;
-        return data as CrmProduct;
-      } else {
-        const { id, user_id, created_at, updated_at, ...rest } = product as any;
-        const { data, error } = await supabase
-          .from("crm_products")
-          .insert({ ...rest, user_id: user!.id })
-          .select().single();
-        if (error) throw error;
-        return data as CrmProduct;
-      }
-    },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["crm_products"] });
-      qc.invalidateQueries({ queryKey: ["crm_orphan_products"] });
-    },
-  });
-};
-
-export const useDeleteProduct = () => {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (id: string) => {
-      const { error } = await supabase.from("crm_products").delete().eq("id", id);
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["crm_products"] });
-      qc.invalidateQueries({ queryKey: ["crm_orphan_products"] });
-    },
-  });
-};
-
-export const useProductPlans = (productId: string | null) =>
-  useQuery({
-    queryKey: ["crm_product_plans", productId],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("crm_product_plans")
-        .select("*")
-        .eq("product_id", productId!)
-        .order("sort_order", { ascending: true });
-      if (error) throw error;
-      return (data ?? []) as CrmProductPlan[];
-    },
-    enabled: !!productId,
-  });
-
-export const useUpsertProductPlan = () => {
-  const qc = useQueryClient();
-  const { user } = useCurrentUser();
-  return useMutation({
-    mutationFn: async (plan: Partial<Omit<CrmProductPlan, "user_id" | "created_at" | "updated_at">> & { product_id: string; name: string }) => {
-      const payload = { ...plan, user_id: user!.id, updated_at: new Date().toISOString() };
-      if (plan.id) {
-        const { data, error } = await supabase.from("crm_product_plans").update(payload).eq("id", plan.id).select().single();
-        if (error) throw error;
-        return data as CrmProductPlan;
-      }
-      const { data, error } = await supabase.from("crm_product_plans").insert(payload).select().single();
-      if (error) throw error;
-      return data as CrmProductPlan;
-    },
-    onSuccess: (_, vars) => qc.invalidateQueries({ queryKey: ["crm_product_plans", vars.product_id] }),
-  });
-};
-
-export const useDeleteProductPlan = () => {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async ({ id, productId }: { id: string; productId: string }) => {
-      const { error } = await supabase.from("crm_product_plans").delete().eq("id", id);
-      if (error) throw error;
-      return productId;
-    },
-    onSuccess: (productId) => qc.invalidateQueries({ queryKey: ["crm_product_plans", productId] }),
-  });
-};
-
-
 // ─── Onboarding status ────────────────────────────────────────────────────────
 export const useOnboardingStatus = () => {
   const { data: profile } = useBusinessProfile();
@@ -2352,250 +2227,6 @@ export const useToggleWaFlow = () => {
   });
 };
 
-// ─── Cursos ───────────────────────────────────────────────────────────────────
-
-export const useCourses = () => {
-  const { user } = useCurrentUser();
-  return useQuery({
-    queryKey: ["crm_courses", user?.id],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("crm_courses")
-        .select("*")
-        .eq("user_id", user!.id)
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return (data ?? []) as CrmCourse[];
-    },
-    enabled: !!user,
-  });
-};
-
-export const useUpsertCourse = () => {
-  const qc = useQueryClient();
-  const { user } = useCurrentUser();
-  return useMutation({
-    mutationFn: async (course: Partial<Omit<CrmCourse, "user_id" | "created_at">> & { id?: string }) => {
-      const payload = { ...course, user_id: user!.id, updated_at: new Date().toISOString() };
-      if (course.id) {
-        const { data, error } = await supabase.from("crm_courses").update(payload).eq("id", course.id).select().single();
-        if (error) throw error;
-        return data as CrmCourse;
-      }
-      const { data, error } = await supabase.from("crm_courses").insert(payload).select().single();
-      if (error) throw error;
-      return data as CrmCourse;
-    },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["crm_courses"] }),
-  });
-};
-
-export const useDeleteCourse = () => {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (id: string) => {
-      const { error } = await supabase.from("crm_courses").delete().eq("id", id);
-      if (error) throw error;
-    },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["crm_courses"] }),
-  });
-};
-
-export const useCoursePlans = (courseId: string | null) =>
-  useQuery({
-    queryKey: ["crm_course_plans", courseId],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("crm_course_plans")
-        .select("*")
-        .eq("course_id", courseId!)
-        .order("sort_order", { ascending: true });
-      if (error) throw error;
-      return (data ?? []) as CrmCoursePlan[];
-    },
-    enabled: !!courseId,
-  });
-
-export const useUpsertCoursePlan = () => {
-  const qc = useQueryClient();
-  const { user } = useCurrentUser();
-  return useMutation({
-    mutationFn: async (plan: Partial<Omit<CrmCoursePlan, "user_id" | "created_at" | "updated_at">> & { course_id: string; name: string }) => {
-      const payload = { ...plan, user_id: user!.id, updated_at: new Date().toISOString() };
-      if (plan.id) {
-        const { data, error } = await supabase.from("crm_course_plans").update(payload).eq("id", plan.id).select().single();
-        if (error) throw error;
-        return data as CrmCoursePlan;
-      }
-      const { data, error } = await supabase.from("crm_course_plans").insert(payload).select().single();
-      if (error) throw error;
-      return data as CrmCoursePlan;
-    },
-    onSuccess: (_, vars) => qc.invalidateQueries({ queryKey: ["crm_course_plans", vars.course_id] }),
-  });
-};
-
-export const useDeleteCoursePlan = () => {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async ({ id, courseId }: { id: string; courseId: string }) => {
-      const { error } = await supabase.from("crm_course_plans").delete().eq("id", id);
-      if (error) throw error;
-      return courseId;
-    },
-    onSuccess: (courseId) => qc.invalidateQueries({ queryKey: ["crm_course_plans", courseId] }),
-  });
-};
-
-export const useCourseModules = (courseId: string | null) =>
-  useQuery({
-    queryKey: ["crm_course_modules", courseId],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("crm_course_modules")
-        .select("*")
-        .eq("course_id", courseId!)
-        .order("sort_order");
-      if (error) throw error;
-      return (data ?? []) as CrmCourseModule[];
-    },
-    enabled: !!courseId,
-  });
-
-export const useUpsertCourseModule = () => {
-  const qc = useQueryClient();
-  const { user } = useCurrentUser();
-  return useMutation({
-    mutationFn: async (mod: Partial<Omit<CrmCourseModule, "user_id" | "created_at">> & { course_id: string }) => {
-      const payload = { ...mod, user_id: user!.id };
-      if (mod.id) {
-        const { data, error } = await supabase.from("crm_course_modules").update(payload).eq("id", mod.id).select().single();
-        if (error) throw error;
-        return data as CrmCourseModule;
-      }
-      const { data, error } = await supabase.from("crm_course_modules").insert(payload).select().single();
-      if (error) throw error;
-      return data as CrmCourseModule;
-    },
-    onSuccess: (_, vars) => qc.invalidateQueries({ queryKey: ["crm_course_modules", vars.course_id] }),
-  });
-};
-
-export const useDeleteCourseModule = () => {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async ({ id, courseId }: { id: string; courseId: string }) => {
-      const { error } = await supabase.from("crm_course_modules").delete().eq("id", id);
-      if (error) throw error;
-      return courseId;
-    },
-    onSuccess: (courseId) => {
-      qc.invalidateQueries({ queryKey: ["crm_course_modules", courseId] });
-      qc.invalidateQueries({ queryKey: ["crm_course_lessons", courseId] });
-    },
-  });
-};
-
-export const useCourseLessons = (courseId: string | null) => {
-  return useQuery({
-    queryKey: ["crm_course_lessons", courseId],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("crm_course_lessons")
-        .select("*")
-        .eq("course_id", courseId!)
-        .order("sort_order");
-      if (error) throw error;
-      return (data ?? []) as CrmCourseLesson[];
-    },
-    enabled: !!courseId,
-  });
-};
-
-export const useUpsertCourseLesson = () => {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (lesson: Partial<Omit<CrmCourseLesson, "created_at">> & { course_id: string }) => {
-      if (lesson.id) {
-        const { data, error } = await supabase.from("crm_course_lessons").update(lesson).eq("id", lesson.id).select().single();
-        if (error) throw error;
-        return data as CrmCourseLesson;
-      }
-      const { data, error } = await supabase.from("crm_course_lessons").insert(lesson).select().single();
-      if (error) throw error;
-      return data as CrmCourseLesson;
-    },
-    onSuccess: (data, vars) => {
-      // Actualizar cache inmediatamente para evitar flash de "—" mientras llega el refetch
-      qc.setQueryData(
-        ["crm_course_lessons", vars.course_id],
-        (old: CrmCourseLesson[] | undefined) => {
-          if (!old) return [data];
-          const exists = old.some(l => l.id === data.id);
-          return exists ? old.map(l => l.id === data.id ? data : l) : [...old, data];
-        },
-      );
-      qc.invalidateQueries({ queryKey: ["crm_course_lessons", vars.course_id] });
-    },
-  });
-};
-
-export const useDeleteCourseLesson = () => {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async ({ id, courseId }: { id: string; courseId: string }) => {
-      const { error } = await supabase.from("crm_course_lessons").delete().eq("id", id);
-      if (error) throw error;
-      return courseId;
-    },
-    onSuccess: (courseId) => qc.invalidateQueries({ queryKey: ["crm_course_lessons", courseId] }),
-  });
-};
-
-export const useCourseAccess = (courseId: string | null) => {
-  return useQuery({
-    queryKey: ["crm_course_access", courseId],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("crm_course_access")
-        .select("*")
-        .eq("course_id", courseId!)
-        .order("granted_at", { ascending: false });
-      if (error) throw error;
-      return (data ?? []) as CrmCourseAccess[];
-    },
-    enabled: !!courseId,
-  });
-};
-
-export const useGrantCourseAccess = () => {
-  const qc = useQueryClient();
-  const { user } = useCurrentUser();
-  return useMutation({
-    mutationFn: async ({ course_id, email, expires_at }: { course_id: string; email: string; expires_at?: string | null }) => {
-      const { data, error } = await supabase
-        .from("crm_course_access")
-        .upsert({ course_id, email: email.toLowerCase().trim(), granted_by: user!.id, expires_at: expires_at ?? null }, { onConflict: "course_id,email" })
-        .select().single();
-      if (error) throw error;
-      return data as CrmCourseAccess;
-    },
-    onSuccess: (_, vars) => qc.invalidateQueries({ queryKey: ["crm_course_access", vars.course_id] }),
-  });
-};
-
-export const useRevokeCourseAccess = () => {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async ({ id, courseId }: { id: string; courseId: string }) => {
-      const { error } = await supabase.from("crm_course_access").delete().eq("id", id);
-      if (error) throw error;
-      return courseId;
-    },
-    onSuccess: (courseId) => qc.invalidateQueries({ queryKey: ["crm_course_access", courseId] }),
-  });
-};
-
 // ─── Multi-currency prices ────────────────────────────────────────────────────
 
 export const usePricesByEntity = (
@@ -2666,63 +2297,6 @@ export const useUpsertPrices = () => {
 };
 
 // ─── Precios secundarios (mismo currency que el base, con título/descripción
-// para que el Agente IA sepa cuándo ofrecer cada uno) — filas individuales y
-// estables (a diferencia de la lista multi-moneda de arriba, que se reemplaza
-// entera en cada guardado) porque cada una puede tener sus propios métodos de
-// pago colgando vía crm_payment_methods.price_id. Ver CrmPhysicalProductEditor.
-export const useUpsertSecondaryPrice = () => {
-  const qc = useQueryClient();
-  const { user } = useCurrentUser();
-  return useMutation({
-    mutationFn: async (row: {
-      id?: string;
-      entity_type: CrmPrice["entity_type"];
-      entity_id: string;
-      title: string;
-      description?: string | null;
-      price: number;
-      currency: string;
-      sort_order?: number;
-    }) => {
-      if (row.id) {
-        const { data, error } = await supabase
-          .from("crm_prices")
-          .update({ title: row.title, description: row.description ?? null, price: row.price, currency: row.currency, sort_order: row.sort_order ?? 0 })
-          .eq("id", row.id).select().single();
-        if (error) throw error;
-        return data as CrmPrice;
-      } else {
-        if (!user?.id) throw new Error("No user");
-        const { data, error } = await supabase
-          .from("crm_prices")
-          .insert({
-            user_id: user.id, entity_type: row.entity_type, entity_id: row.entity_id, kind: "secondary",
-            title: row.title, description: row.description ?? null, price: row.price, currency: row.currency,
-            sort_order: row.sort_order ?? 0,
-          })
-          .select().single();
-        if (error) throw error;
-        return data as CrmPrice;
-      }
-    },
-    onSuccess: (_d, vars) => {
-      qc.invalidateQueries({ queryKey: ["crm_prices", vars.entity_type, vars.entity_id, "secondary"] });
-    },
-  });
-};
-
-export const useDeleteSecondaryPrice = () => {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async ({ id, entityType, entityId }: { id: string; entityType: CrmPrice["entity_type"]; entityId: string }) => {
-      const { error } = await supabase.from("crm_prices").delete().eq("id", id);
-      if (error) throw error;
-      return { entityType, entityId };
-    },
-    onSuccess: (_d, vars) => qc.invalidateQueries({ queryKey: ["crm_prices", vars.entityType, vars.entityId, "secondary"] }),
-  });
-};
-
 // ─── Entity FAQs ─────────────────────────────────────────────────────────────
 
 export const useFaqsByEntity = (entityType: CrmEntityFaq["entity_type"], entityId: string | null | undefined) => {
@@ -3316,17 +2890,15 @@ export const useSupportedCountries = () => {
     queryFn: async () => {
       const currencies = new Set<string>();
 
-      // Monedas explícitas en crm_prices (multi-moneda en productos/servicios/cursos)
+      // Monedas explícitas en crm_prices (multi-moneda en servicios)
       const { data: prices } = await supabase
         .from("crm_prices")
         .select("currency")
         .eq("user_id", uid!);
       (prices ?? []).forEach((r: { currency: string }) => currencies.add(r.currency));
 
-      // Moneda base de productos y servicios
-      const { data: products } = await supabase.from("crm_products").select("currency").eq("user_id", uid!);
+      // Moneda base de los servicios
       const { data: services } = await supabase.from("crm_services").select("currency").eq("user_id", uid!);
-      (products ?? []).forEach((r: { currency: string | null }) => r.currency && currencies.add(r.currency));
       (services ?? []).forEach((r: { currency: string | null }) => r.currency && currencies.add(r.currency));
 
       return ALL_COUNTRY_OPTIONS.filter(c => currencies.has(c.currency)) as CountryOption[];

@@ -212,46 +212,6 @@ export type CrmSale = {
   recurrence_start_date: string | null
 }
 
-export type CrmCoursePlan = {
-  id: string
-  user_id: string
-  course_id: string
-  name: string
-  price: number
-  currency: string
-  discount_pct: number
-  is_recurring: boolean
-  recurring_price: number | null
-  recurring_currency: string | null
-  recurring_interval: 'semanal' | 'mensual' | 'trimestral' | 'semestral' | 'anual' | null
-  recurring_label: string | null
-  recurring_discount_pct: number
-  is_active: boolean
-  sort_order: number
-  created_at: string
-  updated_at: string
-}
-
-export type CrmProductPlan = {
-  id: string
-  user_id: string
-  product_id: string
-  name: string
-  price: number
-  currency: string
-  discount_pct: number
-  is_recurring: boolean
-  recurring_price: number | null
-  recurring_currency: string | null
-  recurring_interval: 'semanal' | 'mensual' | 'trimestral' | 'semestral' | 'anual' | null
-  recurring_label: string | null
-  recurring_discount_pct: number
-  is_active: boolean
-  sort_order: number
-  created_at: string
-  updated_at: string
-}
-
 export type CrmPrice = {
   id: string
   user_id: string
@@ -398,65 +358,6 @@ export type CrmVideo = {
   created_at: string
 }
 
-export type CrmCourse = {
-  id: string
-  user_id: string
-  title: string
-  description: string | null
-  slug: string
-  thumbnail_url: string | null
-  is_published: boolean
-  price: number | null
-  currency: string
-  discount_pct: number
-  created_at: string
-  updated_at: string
-}
-
-export type CrmCourseModule = {
-  id: string
-  course_id: string
-  user_id: string
-  title: string
-  sort_order: number
-  created_at: string
-}
-
-export type CrmCourseLesson = {
-  id: string
-  course_id: string
-  module_id: string | null
-  title: string
-  content: string | null
-  bunny_video_id: string | null
-  video_duration_seconds: number | null
-  video_status: "none" | "uploading" | "processing" | "ready" | "error"
-  attachment_url: string | null
-  attachment_name: string | null
-  sort_order: number
-  created_at: string
-}
-
-export type CrmCourseAccess = {
-  id: string
-  course_id: string
-  email: string
-  granted_by: string | null
-  access_token: string | null
-  token_expires_at: string | null
-  granted_at: string
-  expires_at: string | null
-  status: "invited" | "active"
-}
-
-export type CrmCourseMagicLink = {
-  id: string
-  course_access_id: string
-  token: string
-  used_at: string | null
-  expires_at: string
-}
-
 export type CrmClientAccount = {
   id: string
   created_at: string
@@ -507,7 +408,6 @@ export type CrmStaff = {
   perm_mi_negocio_personal: StaffPermission
   perm_servicios: StaffPermission
   perm_productos: StaffPermission
-  perm_productos_digitales: StaffPermission
   perm_dashboard: StaffPermission
   perm_ventas_reporte: StaffPermission
   perm_ventas_registrar: StaffPermission
@@ -520,7 +420,6 @@ export type CrmStaff = {
   perm_calendarios_items: Record<string, StaffItemPermission> | null
   perm_formularios_items: Record<string, StaffItemPermission> | null
   perm_servicios_items: Record<string, StaffItemPermission> | null
-  perm_productos_digitales_items: Record<string, StaffItemPermission> | null
 }
 
 export type CrmLog = {
@@ -600,49 +499,7 @@ export type CrmAIAgentConfig = {
   products_with_images: string[]
 }
 
-// ─── Productos ────────────────────────────────────────────────────────────────
-
-export type CrmProduct = {
-  id: string
-  created_at: string
-  updated_at: string
-  user_id: string
-  name: string
-  description: string | null
-  price: number
-  currency: string
-  sku: string | null
-  stock_enabled: boolean
-  stock: number | null
-  images: string[]
-  has_variants: boolean
-  product_kind: 'archivo'
-  deliverable_type: 'file' | 'text' | null
-  deliverable_url: string | null
-  deliverable_files: { url: string; filename: string }[]
-  deliverable_text: string | null
-  deliverable_sent_at: string | null
-  is_active: boolean
-  sort_order: number
-  discount_pct: number
-  notified_low_stock: boolean
-  notified_out_of_stock: boolean
-}
-
-export type CrmProductVariant = {
-  id: string
-  created_at: string
-  product_id: string
-  name: string
-  description: string | null
-  price_override: number | null
-  stock: number | null
-  sort_order: number
-  discount_pct: number
-  notified_low_stock: boolean
-  notified_out_of_stock: boolean
-  images: string[]
-}
+// ─── Métodos de pago ──────────────────────────────────────────────────────────
 
 export type CrmPaymentMethod = {
   id: string
@@ -857,10 +714,7 @@ export type WaAudienceFilter =
   | { type: "tag";                    value: string }
   | { type: "wa_label";               labelId: string;    labelName: string }
   | { type: "has_sale_any" }
-  | { type: "has_sale_product";       productId: string;  productName: string }
-  | { type: "has_sale_course";        courseId: string;   courseName: string }
   | { type: "has_sale_service";       serviceId: string;  serviceName: string }
-  | { type: "has_sale_digital" }
   | { type: "no_sale" }
   | { type: "has_appointment_ever" }
   | { type: "has_appointment_recent"; days: number }

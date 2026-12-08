@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import {
   useWaAutomations, useCreateWaAutomation, useUpdateWaAutomation,
   useDeleteWaAutomation, useAutomationQueue, useWaTemplates,
-  useProducts, useServices, useCourses, useDeleteWaSequence, useWaSequences,
+  useServices, useDeleteWaSequence, useWaSequences,
 } from "@/hooks/useCrmData";
 import { useDuplicateWaAutomation } from "@/hooks/useDuplicateItems";
 import { automationUnchanged, NOT_MODIFIED_MSG } from "@/lib/duplicates";
@@ -110,9 +110,7 @@ function TemplateSelector({ selectedId, onSelect }: {
 function VarSelector({ varNum, value, onChange }: {
   varNum: number; value: WaVarSource | undefined; onChange: (v: WaVarSource) => void;
 }) {
-  const { data: products = [] } = useProducts();
   const { data: services = [] } = useServices();
-  const { data: courses = [] }  = useCourses();
   const source = value?.source ?? "contact_field";
 
   return (
@@ -123,15 +121,11 @@ function VarSelector({ varNum, value, onChange }: {
           const s = e.target.value;
           if (s === "contact_field") onChange({ source: "contact_field", field: "name" });
           else if (s === "fixed") onChange({ source: "fixed", value: "" });
-          else if (s === "product_field" && products[0]) onChange({ source: "product_field", entityId: products[0].id, entityName: products[0].name, field: "name" });
           else if (s === "service_field" && services[0]) onChange({ source: "service_field", entityId: services[0].id, entityName: services[0].name, field: "name" });
-          else if (s === "course_field" && courses[0]) onChange({ source: "course_field", entityId: courses[0].id, entityName: courses[0].title, field: "title" });
         }}
         className="h-8 px-2 rounded-lg border border-border bg-background text-base md:text-xs outline-none focus:ring-2 focus:ring-primary/30">
         <option value="contact_field">Campo del contacto</option>
-        {products.length > 0 && <option value="product_field">Producto</option>}
         {services.length > 0 && <option value="service_field">Servicio</option>}
-        {courses.length  > 0 && <option value="course_field">Curso</option>}
         <option value="fixed">Texto fijo</option>
       </select>
       {source === "contact_field" && (

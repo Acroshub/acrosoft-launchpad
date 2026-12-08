@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import {
-  Mail, CalendarDays, ClipboardList, Bot, DollarSign, Package, BookOpen,
+  Mail, CalendarDays, ClipboardList, Bot, DollarSign,
   ChevronLeft, ChevronRight, Plus, Pencil, Trash2, Check, X, Loader2, Lock, Construction,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -122,50 +122,6 @@ const CATEGORIES: CommsCategory[] = [
         recipient: "Cliente final",
         subject: "Tu acceso está listo",
         body: "Gracias por elegir tu plan. Te hemos enviado un enlace para activar tu acceso.",
-      },
-    ],
-  },
-  {
-    id: "inventario",
-    label: "Inventario",
-    icon: Package,
-    description: "Alertas de stock",
-    emails: [
-      {
-        key: "inventario_stock_bajo",
-        name: "Stock bajo o agotado",
-        recipient: "Negocio",
-        subject: "⚠️ Stock bajo: {{product.name}}",
-        body: "El producto {{product.name}} tiene solo {{product.stock}} unidades disponibles. Considera reabastecer pronto.",
-      },
-    ],
-  },
-  {
-    id: "cursos",
-    label: "Cursos",
-    icon: BookOpen,
-    description: "Acceso a contenido",
-    emails: [
-      {
-        key: "cursos_solicitud_acceso",
-        name: "Solicitud de acceso a curso",
-        recipient: "Cliente final",
-        subject: "Accede al curso: {{course.title}}",
-        body: "Hola, aquí tienes tu enlace de acceso al curso {{course.title}}. Válido por 15 minutos.",
-      },
-      {
-        key: "cursos_invitacion_acceso",
-        name: "Invitación de acceso a curso",
-        recipient: "Cliente final",
-        subject: "Tienes acceso al curso: {{course.title}}",
-        body: "¡Felicidades! Ya tienes acceso al curso {{course.title}}. Haz clic para comenzar.",
-      },
-      {
-        key: "cursos_cambio_url",
-        name: "Aviso de cambio de URL de curso",
-        recipient: "Cliente final",
-        subject: "Nuevo enlace para ingresar al curso: {{course.title}}",
-        body: "El enlace de acceso a tu curso {{course.title}} cambió. Usa este nuevo enlace para continuar.",
       },
     ],
   },

@@ -21,12 +21,11 @@ export interface LabelFormInitial extends LabelFormValues {
 }
 
 // Vista completa para crear o editar una etiqueta (reemplaza a la edición dentro de la lista).
-export default function LabelForm({ initial, source, otherNames, colors, products, saving, onSave, onCancel }: {
+export default function LabelForm({ initial, source, otherNames, colors, saving, onSave, onCancel }: {
   initial: LabelFormInitial | null;           // null = etiqueta nueva
   source?: LabelFormValues | null;            // original de una copia (para exigir que se modifique)
   otherNames?: string[];                      // nombres de las demás etiquetas (la IA las distingue por nombre)
   colors: string[];
-  products: { id: string; name: string }[];
   saving: boolean;
   onSave: (values: LabelFormValues) => void;
   onCancel: () => void;
@@ -36,7 +35,7 @@ export default function LabelForm({ initial, source, otherNames, colors, product
   const [hint, setHint] = useState(initial?.hint ?? "");
   const [removeHint, setRemoveHint] = useState(initial?.remove_hint ?? "");
   const [metaEvent, setMetaEvent] = useState<string | null>(initial?.meta_event ?? null);
-  const [productId, setProductId] = useState<string | null>(initial?.product_id ?? null);
+  const productId = initial?.product_id ?? null;
   const [improving, setImproving] = useState<"add" | "remove" | null>(null);
 
   const isEdit = !!initial?.id;
@@ -126,20 +125,6 @@ export default function LabelForm({ initial, source, otherNames, colors, product
           className="w-full px-2.5 py-1.5 text-base md:text-xs rounded-lg border border-input bg-background focus:outline-none focus:ring-2 focus:ring-primary/20 resize-none"
         />
         <ImproveButton kind="remove" text={removeHint} />
-      </div>
-      <div className="space-y-1">
-        <label className="text-[10px] text-muted-foreground font-medium uppercase tracking-wide">Producto (opcional)</label>
-        <select
-          value={productId ?? ""}
-          onChange={e => setProductId(e.target.value || null)}
-          className="w-full h-8 px-2 text-base md:text-xs rounded-lg border border-input bg-background focus:outline-none"
-        >
-          <option value="">Todos los productos</option>
-          {products.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
-        <p className="text-[10px] text-muted-foreground/60 leading-snug">
-          Si eliges un producto, la IA solo usa esta etiqueta en chats de ese producto, y la compra se envía a Meta con el valor de la venta de ese producto.
-        </p>
       </div>
       <MetaEventSelect value={metaEvent} onChange={setMetaEvent} />
       <div className="flex gap-2">

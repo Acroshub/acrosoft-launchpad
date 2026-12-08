@@ -22,8 +22,6 @@ const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy.tsx"));
 const TermsAndConditions = lazy(() => import("./pages/TermsAndConditions.tsx"));
 const SmsReminders = lazy(() => import("./pages/SmsReminders.tsx"));
 const GoogleCalendarCallback = lazy(() => import("./pages/GoogleCalendarCallback.tsx"));
-const CourseAccess = lazy(() => import("./pages/CourseAccess.tsx"));
-const CoursePlayer = lazy(() => import("./pages/CoursePlayer.tsx"));
 const WebsitesCatalog = lazy(() => import("./pages/websites/WebsitesCatalog.tsx"));
 const WebsiteViewer = lazy(() => import("./pages/websites/WebsiteViewer.tsx"));
 const ToeflPlataforma = lazy(() => import("./pages/ToeflPlataforma.tsx"));
@@ -97,9 +95,6 @@ const App = () => (
             {/* Protected routes */}
             <Route path="/crm" element={<ProtectedRoute><Crm /></ProtectedRoute>} />
 
-            {/* Curso — gate de acceso y player (públicos, sin auth Supabase) */}
-            <Route path="/curso/:tenantSlug/:courseSlug"      element={<CourseAccess />} />
-            <Route path="/curso/:tenantSlug/:courseSlug/ver"  element={<CoursePlayer />} />
 
             {/* Public websites portfolio */}
             <Route path="/websites" element={<WebsitesCatalog />} />

@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import {
   LayoutDashboard, CalendarDays, Users, LogOut, ClipboardList, User,
   Store, Settings, DollarSign, ShieldOff, Loader2,
-  PlayCircle, Sparkles, GraduationCap, Menu, X, ChevronRight, ShoppingBag, BookOpen, Briefcase,
+  PlayCircle, Sparkles, GraduationCap, Menu, X, ChevronRight, Briefcase,
   TrendingUp, Plus, History, RefreshCcw, Mail, Bell,
 } from "lucide-react";
 import AcrosoftLogo from "@/components/shared/AcrosoftLogo";
@@ -21,13 +21,12 @@ import CrmVentas from "@/components/crm/CrmVentas";
 import CrmAgentIA from "@/components/crm/CrmAgentIA";
 import CrmComunicaciones from "@/components/crm/CrmComunicaciones";
 import CrmServices from "@/components/crm/CrmServices";
-import CrmProductosDigitales from "@/components/crm/CrmProductosDigitales";
 import CrmPushNotifications from "@/components/crm/CrmPushNotifications";
 import { useBusinessProfile, useMyClientAccount, useMyAccessBlocked, useSales, useAiPendingSales } from "@/hooks/useCrmData";
 
 const SUPER_ADMIN_EMAIL = "e.daniel.acero.r@gmail.com";
 
-export type View = "overview" | "mi_cuenta" | "business" | "servicios" | "productos_digitales" | "calendar" | "forms" | "contacts" | "ventas_reporte" | "ventas_registrar" | "ventas_historial" | "ventas_renovaciones" | "settings" | "agente_ia" | "comunicaciones" | "push_notificaciones";
+export type View = "overview" | "mi_cuenta" | "business" | "servicios" | "calendar" | "forms" | "contacts" | "ventas_reporte" | "ventas_registrar" | "ventas_historial" | "ventas_renovaciones" | "settings" | "agente_ia" | "comunicaciones" | "push_notificaciones";
 
 type NavChild = { id: View; label: string; icon: React.ElementType };
 type NavItem = { id: string; label: string; icon: React.ElementType; group: string; children?: NavChild[] };
@@ -38,11 +37,6 @@ const ACCOUNT_MENU_VIEW_META: Partial<Record<View, { label: string; icon: React.
   business:  { label: "Mi Negocio",    icon: Store    },
   settings:  { label: "Ajustes", icon: Settings },
 };
-
-const PRODUCTOS_CHILDREN: NavChild[] = [
-  { id: "servicios",           label: "Servicios",           icon: Briefcase   },
-  { id: "productos_digitales", label: "Productos Digitales", icon: BookOpen    },
-];
 
 const VENTAS_CHILDREN: NavChild[] = [
   { id: "ventas_reporte",      label: "Reporte General",  icon: TrendingUp },
@@ -65,7 +59,7 @@ const IA_CHILDREN: NavChild[] = [
 
 const navItems: NavItem[] = [
   { id: "overview",         label: "Inicio",        icon: LayoutDashboard, group: "Principal", },
-  { id: "productos_menu",   label: "Productos",     icon: ShoppingBag,     group: "Principal", children: PRODUCTOS_CHILDREN },
+  { id: "servicios",        label: "Servicios",     icon: Briefcase,       group: "Principal", },
   { id: "ventas_menu",      label: "Ventas",        icon: DollarSign,      group: "Principal", children: VENTAS_CHILDREN },
   { id: "crm_menu",         label: "CRM",           icon: Users,           group: "Principal", children: CRM_CHILDREN },
   { id: "ia_menu",          label: "IA",            icon: Sparkles,        group: "Principal", children: IA_CHILDREN },
@@ -101,7 +95,7 @@ const Crm = () => {
   const brandLogo    = isBranded ? (businessProfile?.logo_url ?? null) : null;
   const brandPrimary = isBranded ? (businessProfile?.color_primary ?? null) : null;
 
-  const VALID_VIEWS: View[] = ["overview","mi_cuenta","business","servicios","productos_digitales","calendar","forms","contacts","ventas_reporte","ventas_registrar","ventas_historial","ventas_renovaciones","settings","agente_ia","comunicaciones","push_notificaciones"];
+  const VALID_VIEWS: View[] = ["overview","mi_cuenta","business","servicios","calendar","forms","contacts","ventas_reporte","ventas_registrar","ventas_historial","ventas_renovaciones","settings","agente_ia","comunicaciones","push_notificaciones"];
   const [view, setViewRaw]                         = useState<View>(() => {
     const saved = localStorage.getItem("crm_view") as View | null;
     return saved && VALID_VIEWS.includes(saved) ? saved : "overview";
@@ -213,9 +207,6 @@ const Crm = () => {
           canCreate={!isStaff || can("servicios","create")}
           canDelete={!isStaff || can("servicios","delete")}
         />
-      ) : null;
-      case "productos_digitales": return (!isStaff || can("productos_digitales","read")) ? (
-        <CrmProductosDigitales isSuperAdmin={effectiveIsAdmin} isSaasClient={isSaasClient} />
       ) : null;
       case "calendar":  return can("calendarios","read")    ? <CrmCalendar onNavigateToContact={handleNavigateToContact} />  : null;
       case "forms":     return can("formularios","read")    ? <CrmForms />     : null;

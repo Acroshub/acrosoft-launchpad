@@ -89,32 +89,6 @@ verify_jwt = false
 # Webhook de Google (autenticado por google_channel_id), pg_cron, o usuario dueño
 verify_jwt = false
 
-[functions.send-course-invitation]
-# Interna o usuario dueño del curso
-verify_jwt = false
-
-# ── Acceso de alumnos a cursos (sin cuenta) ─────────────────────────────────
-# El alumno no está autenticado en Supabase: su identidad se prueba con el código
-# de 6 dígitos que recibe por email, y luego con el token de sesión opaco que se
-# valida contra crm_course_sessions. El navegador no manda apikey ni Authorization,
-# así que verify_jwt = true las dejaría inservibles.
-
-[functions.request-course-access]
-# Pública — rate limit por IP y por email+curso dentro de la función
-verify_jwt = false
-
-[functions.verify-course-otp]
-# Pública — canjea el código por sesión; rate limit por IP + contador por código
-verify_jwt = false
-
-[functions.get-course-content]
-# Pública — autoriza con el token de sesión, no con JWT de Supabase
-verify_jwt = false
-
-[functions.course-logout]
-# Pública — revoca la sesión del propio token que se presenta
-verify_jwt = false
-
 # ── Widgets públicos embebibles ─────────────────────────────────────────────
 # Los visitantes anónimos no mandan Authorization, solo apikey. Con verify_jwt =
 # true responden UNAUTHORIZED_NO_AUTH_HEADER y el formulario/calendario queda en

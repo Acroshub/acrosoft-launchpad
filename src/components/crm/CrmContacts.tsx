@@ -8,16 +8,16 @@ import {
   Search, Users, User, Mail, Phone, Calendar, X,
   ArrowLeft, MessageSquare,
   TrendingUp, Plus,
-  Download, Archive, Pencil, Loader2,
-  Trash2, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Upload, FileUp, CheckCircle2, Bot, BookOpen, GitMerge, Settings, Check,
+  Download, Pencil, Loader2,
+  Trash2, ChevronDown, ChevronLeft, ChevronRight, Upload, FileUp, CheckCircle2, Bot, GitMerge, Settings, Check,
 } from "lucide-react";
 import Papa from "papaparse";
 import OnboardingDocButton from "./OnboardingDocButton";
 import SaasAccessPanel from "./SaasAccessPanel";
 import { hasOnboardingSchedule, onboardingLocation } from "@/lib/onboardingDoc";
 import { guessUsTimezone } from "@/lib/usTimezone";
-import { useContacts, useCreateContact, useUpdateContact, useDeleteContact, useForms, useContactNotes, useCreateContactNote, useUpdateContactNote, useDeleteContactNote, useClientAccounts, useCreateSaasClient, useDisableSaasClient, useEnableSaasClient, useSales, useServices, useCourses, useProducts, useSaasAccess } from "@/hooks/useCrmData";
-import type { CrmContact, CrmForm, CrmSale, CrmProduct, CrmCourse, Json } from "@/lib/supabase";
+import { useContacts, useCreateContact, useUpdateContact, useDeleteContact, useForms, useContactNotes, useCreateContactNote, useUpdateContactNote, useDeleteContactNote, useClientAccounts, useCreateSaasClient, useDisableSaasClient, useEnableSaasClient, useSales, useServices, useSaasAccess } from "@/hooks/useCrmData";
+import type { CrmContact, CrmForm, Json } from "@/lib/supabase";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
 import DeleteConfirmDialog from "@/components/shared/DeleteConfirmDialog";
@@ -289,154 +289,6 @@ const ContactNotesThread = ({ contactId, canEdit }: { contactId: string; canEdit
             Guardar nota
           </Button>
         </div>
-      )}
-    </div>
-  );
-};
-
-const APP_URL_CONTACTS = import.meta.env.VITE_APP_URL ?? "https://acrosoftlabs.com";
-
-// ─── Contact Products Panel (productos digitales + cursos comprados) ──
-// Reemplaza al antiguo panel de "Cursos con acceso" (basado en crm_course_access):
-// ahora todo lo comprado — productos y cursos — se refleja aquí a partir de crm_sales.
-const fmtShortDate = (d: string | null) =>
-  d ? new Date(d).toLocaleDateString("es-ES", { day: "numeric", month: "short", year: "numeric" }) : "—";
-
-type PurchaseItem = {
-  id: string;
-  kind: "product" | "course";
-  name: string;
-  active: boolean;
-  isRecurring: boolean;
-  lastPurchaseAt: string;
-  nextRenewalDate: string | null;
-  href: string | null;
-};
-
-const buildPurchaseItems = (
-  contactId: string,
-  sales: CrmSale[],
-  products: CrmProduct[],
-  courses: CrmCourse[],
-): PurchaseItem[] => {
-  const prodMap = new Map(products.map((p) => [p.id, p]));
-  const courseMap = new Map(courses.map((c) => [c.id, c]));
-  const latest = new Map<string, CrmSale & { kind: "product" | "course" }>();
-  for (const s of sales) {
-    if (s.contact_id !== contactId) continue;
-    const key = s.product_id ? `product:${s.product_id}` : s.course_id ? `course:${s.course_id}` : null;
-    if (!key) continue;
-    const existing = latest.get(key);
-    if (!existing || new Date(s.created_at) > new Date(existing.created_at)) {
-      latest.set(key, { ...s, kind: s.product_id ? "product" : "course" });
-    }
-  }
-  const today = new Date().toISOString().slice(0, 10);
-  return Array.from(latest.values()).map((s) => {
-    const isRecurring = !!s.next_renewal_date;
-    const active = !isRecurring || s.next_renewal_date! >= today;
-    if (s.kind === "course") {
-      const course = courseMap.get(s.course_id!);
-      return {
-        id: s.course_id!,
-        kind: "course" as const,
-        name: s.course_name ?? course?.title ?? "Curso",
-        active,
-        isRecurring,
-        lastPurchaseAt: s.created_at,
-        nextRenewalDate: s.next_renewal_date,
-        href: course ? `${APP_URL_CONTACTS}/curso/${course.user_id}/${course.slug}` : null,
-      };
-    }
-    const product = prodMap.get(s.product_id!);
-    return {
-      id: s.product_id!,
-      kind: "product" as const,
-      name: s.product_name ?? product?.name ?? "Producto",
-      active,
-      isRecurring,
-      lastPurchaseAt: s.created_at,
-      nextRenewalDate: s.next_renewal_date,
-      href: null,
-    };
-  });
-};
-
-const ContactProductsPanel = ({
-  contactId,
-  sales,
-  products,
-  courses,
-}: {
-  contactId: string;
-  sales: CrmSale[];
-  products: CrmProduct[];
-  courses: CrmCourse[];
-}) => {
-  const items = useMemo(
-    () => buildPurchaseItems(contactId, sales, products, courses),
-    [sales, products, courses, contactId]
-  );
-
-  if (items.length === 0) return null;
-
-  const activeItems = items.filter((i) => i.active);
-  const inactiveItems = items.filter((i) => !i.active);
-
-  const Row = ({ item }: { item: PurchaseItem }) => {
-    const content = (
-      <>
-        <div className="w-6 h-6 rounded-md bg-primary/10 flex items-center justify-center shrink-0">
-          {item.kind === "course" ? <BookOpen size={11} className="text-primary" /> : <Archive size={11} className="text-primary" />}
-        </div>
-        <div className="flex-1 min-w-0">
-          <p className="text-xs font-medium text-foreground truncate">{item.name}</p>
-          <p className="text-[10px] text-muted-foreground">
-            {item.isRecurring
-              ? item.active
-                ? `Próx. renovación: ${fmtShortDate(item.nextRenewalDate)}`
-                : `Venció: ${fmtShortDate(item.nextRenewalDate)}`
-              : `Comprado: ${fmtShortDate(item.lastPurchaseAt)}`}
-          </p>
-        </div>
-        <span
-          className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full shrink-0 ${
-            item.active
-              ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400"
-              : "bg-red-100 text-red-600 dark:bg-red-950/40 dark:text-red-400"
-          }`}
-        >
-          {item.active ? "Activo" : "Inactivo"}
-        </span>
-      </>
-    );
-    const cls = "flex items-center gap-2.5 px-3 py-2 rounded-xl border bg-card";
-    return item.href ? (
-      <a href={item.href} target="_blank" rel="noopener noreferrer" className={`${cls} hover:border-primary/30 hover:bg-primary/5 transition-colors no-underline`}>
-        {content}
-      </a>
-    ) : (
-      <div className={cls}>{content}</div>
-    );
-  };
-
-  return (
-    <div>
-      <p className="text-[10px] uppercase tracking-widest text-muted-foreground/60 font-medium mb-2">
-        Productos comprados
-      </p>
-      <div className="space-y-1.5">
-        {activeItems.map((i) => <Row key={`${i.kind}-${i.id}`} item={i} />)}
-      </div>
-      {inactiveItems.length > 0 && (
-        <>
-          <p className="text-[9px] uppercase tracking-widest text-muted-foreground/40 font-medium mt-3 mb-1.5">
-            Inactivos
-          </p>
-          <div className="space-y-1.5">
-            {inactiveItems.map((i) => <Row key={`${i.kind}-${i.id}`} item={i} />)}
-          </div>
-        </>
       )}
     </div>
   );
@@ -1255,8 +1107,6 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
   const { data: sales = [] } = useSales();
   const { data: services = [] } = useServices();
   const serviceNames = useMemo(() => Object.fromEntries(services.map((sv) => [sv.id, sv.name])), [services]);
-  const { data: courses = [] } = useCourses();
-  const { data: products = [] } = useProducts();
   const createContact = useCreateContact();
   const updateContact = useUpdateContact();
   const deleteContact = useDeleteContact();
@@ -1324,27 +1174,16 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
     () => new Set(sales.map((s) => s.contact_id).filter(Boolean) as string[]),
     [sales]
   );
-  // Incluye servicios, cursos y productos — cualquier venta registrada, no solo servicios
-  const contactIdsByItem = useMemo(() => {
+  const contactIdsByService = useMemo(() => {
     const map = new Map<string, Set<string>>();
-    const add = (itemId: string | null, contactId: string | null) => {
-      if (!itemId || !contactId) return;
-      if (!map.has(itemId)) map.set(itemId, new Set());
-      map.get(itemId)!.add(contactId);
-    };
     for (const s of sales) {
-      add(s.service_id, s.contact_id);
-      add(s.course_id, s.contact_id);
-      add(s.product_id, s.contact_id);
+      if (!s.service_id || !s.contact_id) continue;
+      if (!map.has(s.service_id)) map.set(s.service_id, new Set());
+      map.get(s.service_id)!.add(s.contact_id);
     }
     return map;
   }, [sales]);
 
-  const itemFilterGroups = useMemo(() => [
-    { label: "Servicios", options: services.filter((s) => s.active).map((s) => ({ id: s.id, name: s.name })) },
-    { label: "Cursos",    options: courses.filter((c) => c.is_published).map((c) => ({ id: c.id, name: c.title })) },
-    { label: "Productos", options: products.filter((p) => p.is_active).map((p) => ({ id: p.id, name: p.name })) },
-  ].filter((g) => g.options.length > 0), [services, courses, products]);
   const contactServices = useMemo(() => {
     const svcMap = new Map(services.map((s) => [s.id, s]));
     const map = new Map<string, { serviceName: string; isSaas: boolean }[]>();
@@ -1359,41 +1198,10 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
     return map;
   }, [sales, services]);
 
-  // Productos y cursos comprados por contacto — última venta por ítem define si sigue
-  // "Activo" (compra única, o recurrencia al día) o "Inactivo" (recurrencia vencida).
-  // Reemplaza al antiguo indicador de "cursos con acceso" (basado en crm_course_access).
-  const contactProductPurchases = useMemo(() => {
-    const prodMap = new Map(products.map((p) => [p.id, p]));
-    const crsMap = new Map(courses.map((c) => [c.id, c]));
-    const latestByContactItem = new Map<string, CrmSale & { kind: "product" | "course" }>();
-    for (const s of sales) {
-      if (!s.contact_id) continue;
-      const itemKey = s.product_id ? `product:${s.product_id}` : s.course_id ? `course:${s.course_id}` : null;
-      if (!itemKey) continue;
-      const key = `${s.contact_id}|${itemKey}`;
-      const existing = latestByContactItem.get(key);
-      if (!existing || new Date(s.created_at) > new Date(existing.created_at)) {
-        latestByContactItem.set(key, { ...s, kind: s.product_id ? "product" : "course" });
-      }
-    }
-    const today = new Date().toISOString().slice(0, 10);
-    const map = new Map<string, { id: string; kind: "product" | "course"; name: string; active: boolean }[]>();
-    for (const s of latestByContactItem.values()) {
-      const isRecurring = !!s.next_renewal_date;
-      const active = !isRecurring || s.next_renewal_date! >= today;
-      const entry = s.kind === "course"
-        ? { id: s.course_id!, kind: "course" as const, name: s.course_name ?? crsMap.get(s.course_id!)?.title ?? "Curso", active }
-        : { id: s.product_id!, kind: "product" as const, name: s.product_name ?? prodMap.get(s.product_id!)?.name ?? "Producto", active };
-      if (!map.has(s.contact_id!)) map.set(s.contact_id!, []);
-      map.get(s.contact_id!)!.push(entry);
-    }
-    return map;
-  }, [sales, products, courses]);
-
   const q = search.toLowerCase();
   const filtered = contacts.filter((c) => {
     if (onlyClients && !clientContactIds.has(c.id)) return false;
-    if (itemFilter && !contactIdsByItem.get(itemFilter)?.has(c.id)) return false;
+    if (itemFilter && !contactIdsByService.get(itemFilter)?.has(c.id)) return false;
     return (
       c.name.toLowerCase().includes(q) ||
       (c.email ?? "").toLowerCase().includes(q) ||
@@ -1767,7 +1575,6 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
                     </div>
                   );
                 })()}
-                <ContactProductsPanel contactId={detail.id} sales={sales} products={products} courses={courses} />
                 <FormDataPanel contact={detail} forms={forms} canEdit={canEdit} serviceNames={serviceNames} onSave={(cf) => handleSaveFormData(detail.id, cf)} />
                 <ContactNotesThread contactId={detail.id} canEdit={canEdit} />
                 <ContactSettingsSection
@@ -1841,12 +1648,8 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
                   </button>
                   <div className="relative">
                     <select value={itemFilter} onChange={(e) => setItemFilter(e.target.value)} className="h-7 rounded-lg border bg-secondary/50 border-transparent text-base md:text-[11px] font-semibold text-muted-foreground pl-2.5 pr-7 appearance-none focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary">
-                      <option value="">Todos los servicios/productos</option>
-                      {itemFilterGroups.map((g) => (
-                        <optgroup key={g.label} label={g.label}>
-                          {g.options.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-                        </optgroup>
-                      ))}
+                      <option value="">Todos los servicios</option>
+                      {services.filter((s) => s.active).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                     </select>
                     <ChevronDown size={11} className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
                   </div>
@@ -1901,25 +1704,10 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
                             {isSaasDisabled && <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-destructive/10 text-destructive border border-destructive/20 shrink-0">Deshabilitado</span>}
                           </div>
                           <p className="text-xs text-muted-foreground truncate mt-0.5">{c.email ?? "Sin email"}</p>
-                          {((contactServices.get(c.id) ?? []).length > 0 || (contactProductPurchases.get(c.id) ?? []).length > 0) && (
+                          {(contactServices.get(c.id) ?? []).length > 0 && (
                             <div className="flex items-center gap-1 flex-wrap mt-1">
                               {(contactServices.get(c.id) ?? []).map((svc, i) => (
                                 <span key={`svc-${i}`} className="text-[9px] px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/60 font-medium">{svc.serviceName}</span>
-                              ))}
-                              {(contactProductPurchases.get(c.id) ?? []).map((p) => (
-                                <span
-                                  key={`${p.kind}-${p.id}`}
-                                  className={`text-[9px] px-1.5 py-0.5 rounded-full font-medium border ${
-                                    !p.active
-                                      ? "bg-secondary text-muted-foreground border-border/60 line-through"
-                                      : p.kind === "course"
-                                        ? "bg-blue-50 text-blue-700 border-blue-200/60 dark:bg-blue-950/30 dark:text-blue-400"
-                                        : "bg-violet-50 text-violet-700 border-violet-200/60 dark:bg-violet-950/30 dark:text-violet-400"
-                                  }`}
-                                  title={p.active ? (p.kind === "course" ? "Curso activo" : "Producto activo") : "Renovación vencida"}
-                                >
-                                  {p.name}
-                                </span>
                               ))}
                             </div>
                           )}
@@ -2106,7 +1894,6 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
                     );
                   })()}
 
-                  <ContactProductsPanel contactId={detail.id} sales={sales} products={products} courses={courses} />
                   <FormDataPanel contact={detail} forms={forms} canEdit={canEdit} serviceNames={serviceNames} onSave={(cf) => handleSaveFormData(detail.id, cf)} />
                   <ContactNotesThread contactId={detail.id} canEdit={canEdit} />
                   <ContactSettingsSection

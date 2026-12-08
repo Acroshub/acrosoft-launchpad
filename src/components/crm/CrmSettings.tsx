@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useRef, useCallback, Fragment } from "react";
 import { Activity, Loader2, Filter, Users, ChevronDown, ChevronRight, ChevronLeft, Search, X, Plus, Trash2, Mail, Pencil, ToggleLeft, ToggleRight, BellOff, CheckCircle2, AlertCircle, AlertTriangle, Clock, Send, UserCog, Bell, Bot } from "lucide-react";
-import { useLogs, useStaff, useCreateStaff, useUpdateStaff, useDeleteStaff, useInviteStaff, useReminderConfig, useUpsertReminderConfig, useReminders, useCalendars, useForms, useContacts, useServices, useProducts, useAdminAlertHistory, useResolveAdminAlert, type AdminAlert } from "@/hooks/useCrmData";
+import { useLogs, useStaff, useCreateStaff, useUpdateStaff, useDeleteStaff, useInviteStaff, useReminderConfig, useUpsertReminderConfig, useReminders, useCalendars, useForms, useContacts, useServices, useAdminAlertHistory, useResolveAdminAlert, type AdminAlert } from "@/hooks/useCrmData";
 import { supabase } from "@/lib/supabase";
 import { useCurrentUser } from "@/hooks/useAuth";
 import type { CrmLog, CrmStaff, StaffPermission, StaffItemPermission, CrmReminder } from "@/lib/supabase";
@@ -358,7 +358,6 @@ type PermKey = keyof Pick<
   | "perm_mi_negocio_datos"
   | "perm_mi_negocio_personal"
   | "perm_servicios"
-  | "perm_productos_digitales"
   | "perm_dashboard"
   | "perm_ventas_reporte"
   | "perm_ventas_registrar"
@@ -380,10 +379,9 @@ const PERM_GROUPS: { label: string; sections: PermSectionDef[] }[] = [
     ],
   },
   {
-    label: "Productos",
+    label: "Servicios",
     sections: [
-      { key: "perm_servicios",           label: "Servicios",           actions: ["read", "edit", "create", "delete"] },
-      { key: "perm_productos_digitales", label: "Productos Digitales", actions: ["read", "edit", "create", "delete"] },
+      { key: "perm_servicios", label: "Servicios", actions: ["read", "edit", "create", "delete"] },
     ],
   },
   {
@@ -419,14 +417,13 @@ const PERM_GROUPS: { label: string; sections: PermSectionDef[] }[] = [
 const PERM_SECTIONS: PermSectionDef[] = PERM_GROUPS.flatMap((g) => g.sections);
 
 const DEFAULT_PERMS = (): Pick<CrmStaff,
-  "perm_mi_negocio_datos" | "perm_mi_negocio_personal" | "perm_servicios" | "perm_productos_digitales" |
+  "perm_mi_negocio_datos" | "perm_mi_negocio_personal" | "perm_servicios" |
   "perm_dashboard" | "perm_ventas_reporte" | "perm_ventas_registrar" | "perm_calendarios" | "perm_formularios" |
   "perm_contactos" | "perm_recordatorios" | "perm_agente_ia"
 > => ({
   perm_mi_negocio_datos:    { read: true,  edit: false },
   perm_mi_negocio_personal: { read: true,  edit: true  }, // always on — staff can always see/edit their own info
   perm_servicios:           { read: true,  edit: false, create: false, delete: false },
-  perm_productos_digitales: { read: true,  edit: false, create: false, delete: false },
   perm_dashboard:           { read: false },
   perm_ventas_reporte:      { read: false, edit: false, create: false, delete: false },
   perm_ventas_registrar:    { read: false, edit: false, create: false, delete: false },
@@ -441,7 +438,7 @@ const DEFAULT_PERMS = (): Pick<CrmStaff,
 
 type ItemPerms = Record<string, StaffItemPermission>
 
-const ITEM_SECTION_KEYS = new Set<PermKey>(["perm_calendarios", "perm_formularios", "perm_servicios", "perm_productos_digitales"]);
+const ITEM_SECTION_KEYS = new Set<PermKey>(["perm_calendarios", "perm_formularios", "perm_servicios"]);
 
 type ItemSectionMode = "none" | "ver_todos" | "admin_todos" | "seleccionar";
 
@@ -658,8 +655,6 @@ const StaffDialog = ({
   const { data: rawForms = [] }   = useForms();
   const { data: contacts = [] }   = useContacts();
   const { data: services = [] }   = useServices();
-  const { data: allProducts = [] } = useProducts();
-  const digitalProducts  = allProducts.filter((p) => p.product_kind === "archivo");
 
   const [name, setName]        = useState(initial?.name ?? "");
   const [email, setEmail]      = useState(initial?.email ?? "");
@@ -673,7 +668,6 @@ const StaffDialog = ({
           perm_mi_negocio_datos:    initial.perm_mi_negocio_datos,
           perm_mi_negocio_personal: initial.perm_mi_negocio_personal,
           perm_servicios:           initial.perm_servicios,
-          perm_productos_digitales: initial.perm_productos_digitales,
           perm_dashboard:           initial.perm_dashboard,
           perm_ventas_reporte:      initial.perm_ventas_reporte,
           perm_ventas_registrar:    initial.perm_ventas_registrar,
@@ -689,20 +683,17 @@ const StaffDialog = ({
   const [calItems,  setCalItems]  = useState<ItemPerms | null>(initial?.perm_calendarios_items ?? null);
   const [formItems, setFormItems] = useState<ItemPerms | null>(initial?.perm_formularios_items ?? null);
   const [servItems, setServItems] = useState<ItemPerms | null>(initial?.perm_servicios_items ?? null);
-  const [prodDigitalItems,  setProdDigitalItems]  = useState<ItemPerms | null>(initial?.perm_productos_digitales_items ?? null);
 
   const itemData: Record<ItemSection, { items: ItemPerms | null; available: { id: string; name: string }[] }> = {
     calendarios: { items: calItems,  available: calendars.map(c => ({ id: c.id, name: c.name ?? c.slug ?? c.id })) },
     formularios:  { items: formItems, available: rawForms.map(f => ({ id: f.id, name: f.name })) },
     servicios:            { items: servItems,       available: services.map(s => ({ id: s.id, name: s.name })) },
-    productos_digitales:  { items: prodDigitalItems, available: digitalProducts.map(p => ({ id: p.id, name: p.name })) },
   };
 
   const handleItemData = (section: ItemSection, items: ItemPerms | null) => {
     if (section === "calendarios") setCalItems(items);
     else if (section === "formularios") setFormItems(items);
-    else if (section === "servicios") setServItems(items);
-    else setProdDigitalItems(items);
+    else setServItems(items);
   };
 
   const canSubmit = initial ? !!name.trim() && !!email.trim() : !!selectedContact && !!selectedContact.email;
@@ -719,7 +710,6 @@ const StaffDialog = ({
       perm_calendarios_items: calItems,
       perm_formularios_items: formItems,
       perm_servicios_items: servItems,
-      perm_productos_digitales_items: prodDigitalItems,
     });
   };
 

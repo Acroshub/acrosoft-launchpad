@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import {
-  useContacts, useServices, useProducts, useProductPlans, useCourses, useCoursePlans, useSales, useCreateSale, useUpdateSale, useDeleteSale,
+  useContacts, useServices, useSales, useCreateSale, useUpdateSale, useDeleteSale,
   useClientAccounts, useActivateSaasClient, useUpdateSaasAccess,
 } from "@/hooks/useCrmData";
 import { useStaffPermissions, useCurrentUser } from "@/hooks/useAuth";
@@ -19,7 +19,7 @@ import SalesTrendCard from "@/components/crm/SalesTrendCard";
 import ContactPicker from "@/components/crm/ContactPicker";
 import DateRangePicker, { type DateRange, getMaxDateRange, toDateKey } from "@/components/crm/DateRangePicker";
 import RenewalsPanel, { getOverdueRenewals, getUpcomingRenewals } from "@/components/crm/RenewalsPanel";
-import { planFinalPrice, planFinalRecurringPrice, addInterval } from "@/components/crm/PlanEditor";
+import { addInterval } from "@/lib/recurrence";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 import { CURRENCIES, formatAmount, getCurrencyFlag, getCurrencyFromPhone } from "@/lib/currencies";
@@ -200,17 +200,8 @@ const CrmVentas = ({ section, onNavigate }: { section: VentasSection; onNavigate
   };
 
   // ─── New sale form ────────────────────────────────────────────────────────
-  const { data: products = [] } = useProducts();
-  const activeProducts = useMemo(() => products.filter(p => p.is_active), [products]);
-  const { data: courses = [] } = useCourses();
-
   const [selectedContact, setSelectedContact] = useState("");
-  const [saleItemType, setSaleItemType]       = useState<"service" | "product" | "course">("service");
   const [selectedService, setSelectedService] = useState("");
-  const [selectedProduct, setSelectedProduct] = useState("");
-  const [selectedProductPlan, setSelectedProductPlan] = useState("");
-  const [selectedCourse, setSelectedCourse]   = useState("");
-  const [selectedCoursePlan, setSelectedCoursePlan] = useState("");
   const [saleNotes, setSaleNotes]             = useState("");
   const [saleAmount, setSaleAmount]           = useState<number | "">("");
   const [saleCurrency, setSaleCurrency]       = useState<string>("USD");
@@ -219,51 +210,33 @@ const CrmVentas = ({ section, onNavigate }: { section: VentasSection; onNavigate
   const [recurrenceStartDate, setRecurrenceStartDate] = useState("");
   const [persistRenewalAmount, setPersistRenewalAmount] = useState(false);
 
-  const selectedProductObj = useMemo(() => activeProducts.find(p => p.id === selectedProduct), [activeProducts, selectedProduct]);
-  const digitalProducts = useMemo(() => activeProducts.filter(p => p.product_kind === "archivo"), [activeProducts]);
-
   // Multi-currency auto-select
   const { data: servicePrices = [] } = usePricesByEntity("service", selectedService || null);
-  const { data: coursePlans = [] }   = useCoursePlans(selectedCourse || null);
-  const { data: productPlans = [] } = useProductPlans(
-    saleItemType === "product" && selectedProduct && selectedProductObj?.product_kind === "archivo" ? selectedProduct : null
-  );
 
-  // El servicio/plan actualmente seleccionado en el formulario, si es recurrente — usado para
-  // mostrar la fecha de inicio de recurrencia y el checkbox de monto persistente.
-  const recurringSelection =
-    saleItemType === "service" ? services.find(x => x.id === selectedService) :
-    saleItemType === "course"  ? coursePlans.find(x => x.id === selectedCoursePlan) :
-    saleItemType === "product" ? productPlans.find(x => x.id === selectedProductPlan) :
-    null;
+  // El servicio seleccionado en el formulario, si es recurrente — usado para mostrar la fecha de
+  // inicio de recurrencia y el checkbox de monto persistente.
+  const recurringSelection = services.find(x => x.id === selectedService);
   const isRecurringSelection = !!recurringSelection?.is_recurring;
 
   // Aplicar precio por moneda cuando los precios llegan del servidor (los hooks son async y los handlers usan datos stale)
   useEffect(() => {
-    if (saleItemType !== "service" || !selectedService || !servicePrices.length) return;
+    if (!selectedService || !servicePrices.length) return;
     const cur = getContactCurrency(selectedContact);
     if (!cur) return;
     const match = servicePrices.find(p => p.currency.toUpperCase() === cur.toUpperCase());
     if (match) { setSaleAmount(match.price); setSaleCurrency(match.currency); }
   }, [servicePrices]); // eslint-disable-line react-hooks/exhaustive-deps
   // Fecha de inicio de la recurrencia: si el contacto ya tiene una venta previa para este mismo
-  // servicio/plan, se hereda la fecha original de esa cadena; si no, se propone hoy (editable).
+  // servicio, se hereda la fecha original de esa cadena; si no, se propone hoy (editable).
   useEffect(() => {
-    if (!selectedContact) { setRecurrenceStartDate(""); return; }
-    let entityId: string | null = null;
-    let field: "service_id" | "course_plan_id" | "product_plan_id" | null = null;
-    if (saleItemType === "service" && selectedService) { entityId = selectedService; field = "service_id"; }
-    else if (saleItemType === "course" && selectedCoursePlan) { entityId = selectedCoursePlan; field = "course_plan_id"; }
-    else if (saleItemType === "product" && selectedProductPlan) { entityId = selectedProductPlan; field = "product_plan_id"; }
-
-    if (!entityId || !field) { setRecurrenceStartDate(""); return; }
+    if (!selectedContact || !selectedService) { setRecurrenceStartDate(""); return; }
 
     const prior = salesData
-      .filter(s => s.contact_id === selectedContact && s[field!] === entityId)
+      .filter(s => s.contact_id === selectedContact && s.service_id === selectedService)
       .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime())[0];
 
     setRecurrenceStartDate(prior ? (prior.recurrence_start_date ?? prior.created_at.slice(0, 10)) : new Date().toISOString().slice(0, 10));
-  }, [selectedContact, selectedService, selectedCoursePlan, selectedProductPlan, saleItemType]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [selectedContact, selectedService]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const getContactCurrency = (contactId: string) => {
     const contact = contacts.find(c => c.id === contactId);
@@ -280,15 +253,6 @@ const CrmVentas = ({ section, onNavigate }: { section: VentasSection; onNavigate
     const match = prices.find(p => p.currency.toUpperCase() === cur);
     if (match) return match.price;
     return defaultPrice;
-  };
-
-  const calcCoursePlanPrice = (plan: typeof coursePlans[0], useRecurring: boolean) => {
-    if (useRecurring && plan.recurring_price != null) {
-      const disc = plan.recurring_discount_pct ?? 0;
-      return disc > 0 ? +(plan.recurring_price * (1 - disc / 100)).toFixed(2) : plan.recurring_price;
-    }
-    const disc = plan.discount_pct ?? 0;
-    return disc > 0 ? +(plan.price * (1 - disc / 100)).toFixed(2) : plan.price;
   };
 
   const calcServicePrice = (svc: typeof services[0] & { discount_pct?: number }, useRecurring: boolean) => {
@@ -310,24 +274,9 @@ const CrmVentas = ({ section, onNavigate }: { section: VentasSection; onNavigate
     setSaleCurrency(s.currency ?? "USD"); // moneda base inmediata; useEffect aplica override cuando precios cargan
   };
 
-  const handleProductChange = (pId: string) => {
-    setSelectedProduct(pId); setSelectedProductPlan(""); setSaleAmount("");
-    const p = activeProducts.find(x => x.id === pId);
-    if (!p) return;
-    setSaleCurrency(p.currency ?? "USD");
-  };
-
-  const handleProductPlanChange = (planId: string) => {
-    setSelectedProductPlan(planId);
-    const p = productPlans.find(x => x.id === planId);
-    if (!p) { setSaleAmount(""); return; }
-    setSaleAmount(planFinalPrice(p));
-    setSaleCurrency(p.currency ?? "USD");
-  };
-
   const handleContactChange = (contactId: string) => {
     setSelectedContact(contactId);
-    if (saleItemType === "service" && selectedService) {
+    if (selectedService) {
       const s = services.find(x => x.id === selectedService);
       if (s) {
         const discountPct = s.discount_pct ?? 0;
@@ -337,60 +286,16 @@ const CrmVentas = ({ section, onNavigate }: { section: VentasSection; onNavigate
         if (match) { setSaleAmount(match.price); setSaleCurrency(match.currency); }
         else { setSaleAmount(getPriceForCurrency(servicePrices, defaultAmt, s.currency, cur)); setSaleCurrency(s.currency ?? "USD"); }
       }
-    } else if (saleItemType === "course" && selectedCoursePlan) {
-      const p = coursePlans.find(x => x.id === selectedCoursePlan);
-      if (p) {
-        setSaleAmount(calcCoursePlanPrice(p, false));
-        setSaleCurrency(p.currency ?? "USD");
-      }
     }
   };
 
-  const handleCourseChange = (cId: string) => {
-    setSelectedCourse(cId); setSelectedCoursePlan(""); setSaleAmount("");
-  };
-
-  const handleCoursePlanChange = (planId: string) => {
-    setSelectedCoursePlan(planId);
-    const p = coursePlans.find(x => x.id === planId);
-    if (!p) { setSaleAmount(""); return; }
-    setSaleAmount(calcCoursePlanPrice(p, false));
-    setSaleCurrency(p.currency ?? "USD");
-  };
-
-  // Selector unificado "Productos" — combina tipo + entidad en un solo campo (valor: "categoria:id")
-  const productPickerValue =
-    saleItemType === "service" && selectedService ? `service:${selectedService}` :
-    saleItemType === "product" && selectedProduct ? `product:${selectedProduct}` :
-    saleItemType === "course"  && selectedCourse  ? `course:${selectedCourse}` :
-    "";
-
-  const handleProductPick = (raw: string) => {
-    setSelectedCoursePlan(""); setSelectedProductPlan("");
-    if (!raw) {
-      setSelectedService(""); setSelectedProduct(""); setSelectedCourse("");
-      setSaleAmount("");
-      return;
-    }
-    const idx = raw.indexOf(":");
-    const cat = raw.slice(0, idx);
-    const id  = raw.slice(idx + 1);
-    if (cat === "service") {
-      setSaleItemType("service"); setSelectedProduct(""); setSelectedCourse("");
-      handleServiceChange(id);
-    } else if (cat === "product") {
-      setSaleItemType("product"); setSelectedService(""); setSelectedCourse("");
-      handleProductChange(id);
-    } else if (cat === "course") {
-      setSaleItemType("course"); setSelectedService(""); setSelectedProduct("");
-      handleCourseChange(id);
-    }
+  const handleServicePick = (sId: string) => {
+    if (!sId) { setSelectedService(""); setSaleAmount(""); return; }
+    handleServiceChange(sId);
   };
 
   const resetSaleForm = () => {
-    setSelectedContact(""); setSelectedService(""); setSelectedProduct("");
-    setSelectedProductPlan("");
-    setSelectedCourse(""); setSelectedCoursePlan("");
+    setSelectedContact(""); setSelectedService("");
     setSaleNotes(""); setSaleAmount(""); setSaleCurrency("USD"); setIsRenewal(false);
     setRecurrenceStartDate(""); setPersistRenewalAmount(false);
   };
@@ -417,134 +322,71 @@ const CrmVentas = ({ section, onNavigate }: { section: VentasSection; onNavigate
     return fields;
   };
 
-  // Detecta si el contacto ya tiene alguna venta previa para este mismo servicio/plan —
+  // Detecta si el contacto ya tiene alguna venta previa para este mismo servicio —
   // si es así, esto es una renovación aunque no se haya llegado aquí desde el panel de Renovaciones.
-  const hasPriorSaleFor = (
-    contactId: string,
-    entityId: string,
-    field: "service_id" | "course_plan_id" | "product_plan_id"
-  ) => salesData.some(s => s.contact_id === contactId && s[field] === entityId);
+  const hasPriorSaleFor = (contactId: string, serviceId: string) =>
+    salesData.some(s => s.contact_id === contactId && s.service_id === serviceId);
 
   const handleRegisterSale = async () => {
     const contact = contacts.find(c => c.id === selectedContact);
     if (!contact) return;
 
-    if (saleItemType === "service") {
-      if (!selectedService || saleAmount === "" || isNaN(Number(saleAmount))) return;
-      const service = services.find(s => s.id === selectedService);
-      if (!service) return;
-      const isRenewalSale = isRenewal || hasPriorSaleFor(contact.id, service.id, "service_id");
-      const paymentLabel = isRenewalSale ? "Renovación" : "Pago Inicial";
-      let finalNotes = saleNotes;
-      if (service.is_recurring) {
-        finalNotes = finalNotes ? `[${paymentLabel}] ${finalNotes}` : `[${paymentLabel}]`;
-      }
-      const renewal = nextRenewalFields(service, calcServicePrice(service, true), persistRenewalAmount ? Number(saleAmount) : null);
-      try {
-        await createSale.mutateAsync({
-          contact_id: contact.id, contact_name: contact.name,
-          service_id: service.id, service_name: service.name,
-          amount: Number(saleAmount), currency: saleCurrency,
-          type: isRenewalSale ? "recurring" : "initial", notes: finalNotes || null,
-          ...renewal,
-        });
-        if (service.is_saas && user) {
-          const existingAccount = accountByContact[contact.id];
-          if (!existingAccount && !contact.email) {
-            toast.success("Venta registrada");
-            toast.error("El contacto no tiene correo — no se pudo activar su acceso SaaS. Habilítalo desde Contactos (se puede solo con su número).");
-          } else {
-            try {
-              if (!existingAccount) {
-                const result = await activateSaas.mutateAsync({
-                  contact_id: contact.id,
-                  plan_id: service.id,
-                  starts_at: new Date().toISOString().slice(0, 10),
-                  expires_at: renewal.next_renewal_date ?? null,
-                });
-                toast.success(
-                  result.is_new_user
-                    ? `Venta registrada · Email de invitación enviado a ${contact.email ?? contact.name}`
-                    : "Venta registrada · Acceso SaaS activado"
-                );
-              } else {
-                // Ya tiene cuenta — solo asegurar que el acceso quede activo (se estaba bloqueado o no)
-                // y extender el vencimiento hasta la nueva fecha de renovación.
-                await updateSaasAccess.mutateAsync({
-                  contact_id: contact.id,
-                  status: "active",
-                  plan_id: service.id,
-                  expires_at: renewal.next_renewal_date ?? null,
-                });
-                toast.success("Venta registrada · Acceso SaaS activo" + (renewal.next_renewal_date ? ` hasta ${renewal.next_renewal_date}` : ""));
-              }
-            } catch (err) {
-              toast.success("Venta registrada");
-              toast.error(err instanceof Error ? err.message : "No se pudo actualizar el acceso SaaS del cliente.");
-            }
-          }
-        } else { toast.success("Venta registrada"); }
-        resetSaleForm();
-      } catch { toast.error("Error al registrar la venta"); }
-    } else if (saleItemType === "product") {
-      if (!selectedProduct || saleAmount === "" || isNaN(Number(saleAmount))) return;
-      const product = activeProducts.find(p => p.id === selectedProduct);
-      if (!product) return;
-
-      let payload: Partial<CrmSale>;
-      if (product.product_kind === "archivo") {
-        const plan = productPlans.find(p => p.id === selectedProductPlan);
-        const isRenewalSale = isRenewal || (!!plan && hasPriorSaleFor(contact.id, plan.id, "product_plan_id"));
-        const paymentLabel = isRenewalSale ? "Renovación" : "Pago Inicial";
-        let finalNotes = saleNotes;
-        if (plan?.is_recurring) {
-          finalNotes = finalNotes ? `[${paymentLabel}] ${finalNotes}` : `[${paymentLabel}]`;
-        }
-        payload = {
-          contact_id: contact.id, contact_name: contact.name,
-          product_id: product.id, product_name: product.name,
-          product_plan_id: plan?.id ?? null,
-          amount: Number(saleAmount), currency: saleCurrency,
-          type: isRenewalSale ? "recurring" : "initial", notes: finalNotes || null,
-          ...nextRenewalFields(plan, plan ? planFinalRecurringPrice(plan) : null, persistRenewalAmount ? Number(saleAmount) : null),
-        };
-      } else {
-        payload = {
-          contact_id: contact.id, contact_name: contact.name,
-          product_id: product.id, product_name: product.name,
-          amount: Number(saleAmount), currency: saleCurrency,
-          type: "initial", notes: saleNotes || null,
-        };
-      }
-      try {
-        await createSale.mutateAsync(payload);
-        toast.success("Venta registrada");
-        resetSaleForm();
-      } catch { toast.error("Error al registrar la venta"); }
-    } else {
-      if (!selectedCourse || saleAmount === "" || isNaN(Number(saleAmount))) return;
-      const course = courses.find(c => c.id === selectedCourse);
-      if (!course) return;
-      const plan = coursePlans.find(p => p.id === selectedCoursePlan);
-      const isRenewalSale = isRenewal || (!!plan && hasPriorSaleFor(contact.id, plan.id, "course_plan_id"));
-      const paymentLabel = isRenewalSale ? "Renovación" : "Pago Inicial";
-      let finalNotes = saleNotes;
-      if (plan?.is_recurring) {
-        finalNotes = finalNotes ? `[${paymentLabel}] ${finalNotes}` : `[${paymentLabel}]`;
-      }
-      try {
-        await createSale.mutateAsync({
-          contact_id: contact.id, contact_name: contact.name,
-          course_id: course.id, course_name: course.title,
-          course_plan_id: plan?.id ?? null,
-          amount: Number(saleAmount), currency: saleCurrency,
-          type: isRenewalSale ? "recurring" : "initial", notes: finalNotes || null,
-          ...nextRenewalFields(plan, plan ? planFinalRecurringPrice(plan) : null, persistRenewalAmount ? Number(saleAmount) : null),
-        });
-        toast.success("Venta registrada");
-        resetSaleForm();
-      } catch { toast.error("Error al registrar la venta"); }
+    if (!selectedService || saleAmount === "" || isNaN(Number(saleAmount))) return;
+    const service = services.find(s => s.id === selectedService);
+    if (!service) return;
+    const isRenewalSale = isRenewal || hasPriorSaleFor(contact.id, service.id);
+    const paymentLabel = isRenewalSale ? "Renovación" : "Pago Inicial";
+    let finalNotes = saleNotes;
+    if (service.is_recurring) {
+      finalNotes = finalNotes ? `[${paymentLabel}] ${finalNotes}` : `[${paymentLabel}]`;
     }
+    const renewal = nextRenewalFields(service, calcServicePrice(service, true), persistRenewalAmount ? Number(saleAmount) : null);
+    try {
+      await createSale.mutateAsync({
+        contact_id: contact.id, contact_name: contact.name,
+        service_id: service.id, service_name: service.name,
+        amount: Number(saleAmount), currency: saleCurrency,
+        type: isRenewalSale ? "recurring" : "initial", notes: finalNotes || null,
+        ...renewal,
+      });
+      if (service.is_saas && user) {
+        const existingAccount = accountByContact[contact.id];
+        if (!existingAccount && !contact.email) {
+          toast.success("Venta registrada");
+          toast.error("El contacto no tiene correo — no se pudo activar su acceso SaaS. Habilítalo desde Contactos (se puede solo con su número).");
+        } else {
+          try {
+            if (!existingAccount) {
+              const result = await activateSaas.mutateAsync({
+                contact_id: contact.id,
+                plan_id: service.id,
+                starts_at: new Date().toISOString().slice(0, 10),
+                expires_at: renewal.next_renewal_date ?? null,
+              });
+              toast.success(
+                result.is_new_user
+                  ? `Venta registrada · Email de invitación enviado a ${contact.email ?? contact.name}`
+                  : "Venta registrada · Acceso SaaS activado"
+              );
+            } else {
+              // Ya tiene cuenta — solo asegurar que el acceso quede activo (se estaba bloqueado o no)
+              // y extender el vencimiento hasta la nueva fecha de renovación.
+              await updateSaasAccess.mutateAsync({
+                contact_id: contact.id,
+                status: "active",
+                plan_id: service.id,
+                expires_at: renewal.next_renewal_date ?? null,
+              });
+              toast.success("Venta registrada · Acceso SaaS activo" + (renewal.next_renewal_date ? ` hasta ${renewal.next_renewal_date}` : ""));
+            }
+          } catch (err) {
+            toast.success("Venta registrada");
+            toast.error(err instanceof Error ? err.message : "No se pudo actualizar el acceso SaaS del cliente.");
+          }
+        }
+      } else { toast.success("Venta registrada"); }
+      resetSaleForm();
+    } catch { toast.error("Error al registrar la venta"); }
   };
 
   // ─── Filters ──────────────────────────────────────────────────────────────
@@ -577,13 +419,6 @@ const CrmVentas = ({ section, onNavigate }: { section: VentasSection; onNavigate
           paid_at: new Date().toISOString(),
           justification: "Confirmado manualmente desde panel de Ventas",
         });
-        if (sale.product_id) {
-          supabase.functions.invoke("send-deliverable", { body: { sale_id: sale.id } }).then(r => {
-            if (r.error) toast.error("La venta se confirmó pero el envío del entregable falló — enviálo manualmente");
-          }).catch(() => {
-            toast.error("La venta se confirmó pero el envío del entregable falló — enviálo manualmente");
-          });
-        }
         toast.success("Venta confirmada");
       } else {
         await updateSale.mutateAsync({ id: sale.id, status: "rejected", justification: "Rechazado manualmente desde panel de Ventas" });
@@ -603,18 +438,7 @@ const CrmVentas = ({ section, onNavigate }: { section: VentasSection; onNavigate
   // ─── Renovaciones próximas (pagos recurrentes por registrar manualmente) ──
   const handleStartRenewal = (s: CrmSale) => {
     setSelectedContact(s.contact_id ?? "");
-    if (s.service_id) {
-      setSaleItemType("service"); setSelectedProduct(""); setSelectedCourse(""); setSelectedProductPlan(""); setSelectedCoursePlan("");
-      setSelectedService(s.service_id);
-    } else if (s.course_plan_id) {
-      setSaleItemType("course"); setSelectedService(""); setSelectedProduct(""); setSelectedProductPlan("");
-      setSelectedCourse(s.course_id ?? "");
-      setSelectedCoursePlan(s.course_plan_id);
-    } else if (s.product_plan_id) {
-      setSaleItemType("product"); setSelectedService(""); setSelectedCourse(""); setSelectedCoursePlan("");
-      setSelectedProduct(s.product_id ?? "");
-      setSelectedProductPlan(s.product_plan_id);
-    }
+    setSelectedService(s.service_id ?? "");
     setSaleAmount(s.next_renewal_amount ?? "");
     setSaleCurrency(s.next_renewal_currency ?? "USD");
     setSaleNotes("");
@@ -676,11 +500,7 @@ const CrmVentas = ({ section, onNavigate }: { section: VentasSection; onNavigate
     return [...set].sort();
   }, [allSales, filterDateFrom, filterDateTo, filterProduct, filterContact, filterCurrency]);
 
-  const isFormValid = selectedContact && (
-    saleItemType === "service" ? !!selectedService :
-    saleItemType === "product" ? !!selectedProduct :
-    !!selectedCourse
-  ) && saleAmount !== "";
+  const isFormValid = selectedContact && selectedService && saleAmount !== "";
 
   const SECTION_META: Record<VentasSection, { title: string; subtitle: string }> = {
     reporte:      { title: "Reporte General",  subtitle: "Resumen de ventas y tendencia" },
@@ -723,7 +543,7 @@ const CrmVentas = ({ section, onNavigate }: { section: VentasSection; onNavigate
           <input
             value={renewalSearch}
             onChange={(e) => setRenewalSearch(e.target.value)}
-            placeholder="Buscar por cliente o producto..."
+            placeholder="Buscar por cliente o servicio..."
             className="w-full h-10 pl-9 pr-8 rounded-xl border border-border bg-card text-base md:text-sm outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all"
           />
           {renewalSearch && (
@@ -824,71 +644,21 @@ const CrmVentas = ({ section, onNavigate }: { section: VentasSection; onNavigate
               <ContactPicker contacts={contacts} value={selectedContact} onChange={handleContactChange} />
             </div>
 
-            {/* Productos */}
+            {/* Servicio */}
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Productos</label>
+              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Servicio</label>
               <div className="relative">
-                <select className={SELECT_CLS} value={productPickerValue} onChange={(e) => handleProductPick(e.target.value)}>
+                <select className={SELECT_CLS} value={selectedService} onChange={(e) => handleServicePick(e.target.value)}>
                   <option value="">Seleccionar...</option>
-                  {services.length > 0 && (
-                    <optgroup label="Servicios">
-                      {services.map(s => (
-                        <option key={`service:${s.id}`} value={`service:${s.id}`}>
-                          {s.name} — {fmtSaleAmt(s.price, s.currency)}
-                        </option>
-                      ))}
-                    </optgroup>
-                  )}
-                  {digitalProducts.length > 0 && (
-                    <optgroup label="Productos Digitales">
-                      {digitalProducts.map(p => (
-                        <option key={`product:${p.id}`} value={`product:${p.id}`}>{p.name}</option>
-                      ))}
-                    </optgroup>
-                  )}
-                  {courses.length > 0 && (
-                    <optgroup label="Cursos">
-                      {courses.map(c => (
-                        <option key={`course:${c.id}`} value={`course:${c.id}`}>{c.title}</option>
-                      ))}
-                    </optgroup>
-                  )}
+                  {services.map(s => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} — {fmtSaleAmt(s.price, s.currency)}
+                    </option>
+                  ))}
                 </select>
                 <Chevron />
               </div>
             </div>
-
-            {/* Plan del curso */}
-            {saleItemType === "course" && selectedCourse && coursePlans.length > 0 && (
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Plan</label>
-                <div className="relative">
-                  <select className={SELECT_CLS} value={selectedCoursePlan} onChange={e => handleCoursePlanChange(e.target.value)}>
-                    <option value="">Seleccionar...</option>
-                    {coursePlans.map(p => (
-                      <option key={p.id} value={p.id}>{p.name} — {fmtSaleAmt(calcCoursePlanPrice(p, false), p.currency)}</option>
-                    ))}
-                  </select>
-                  <Chevron />
-                </div>
-              </div>
-            )}
-
-            {/* Plan del producto digital */}
-            {saleItemType === "product" && selectedProductObj?.product_kind === "archivo" && productPlans.length > 0 && (
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Plan</label>
-                <div className="relative">
-                  <select className={SELECT_CLS} value={selectedProductPlan} onChange={e => handleProductPlanChange(e.target.value)}>
-                    <option value="">Seleccionar...</option>
-                    {productPlans.map(p => (
-                      <option key={p.id} value={p.id}>{p.name} — {fmtSaleAmt(planFinalPrice(p), p.currency)}</option>
-                    ))}
-                  </select>
-                  <Chevron />
-                </div>
-              </div>
-            )}
 
             {/* Fecha de inicio de recurrencia */}
             {isRecurringSelection && (
@@ -900,7 +670,7 @@ const CrmVentas = ({ section, onNavigate }: { section: VentasSection; onNavigate
             )}
 
             {/* Aviso de recurrencia — servicio */}
-            {saleItemType === "service" && (() => {
+            {(() => {
               const s = services.find(x => x.id === selectedService);
               if (!s?.is_recurring) return null;
               const recLabel = s.recurring_label ? s.recurring_label.replace(/^[/\s]+/, "") : (s.recurring_interval ?? "mes");
@@ -921,7 +691,7 @@ const CrmVentas = ({ section, onNavigate }: { section: VentasSection; onNavigate
             })()}
 
             {/* Aviso: servicio SaaS pero el contacto no tiene correo */}
-            {saleItemType === "service" && (() => {
+            {(() => {
               const s = services.find(x => x.id === selectedService);
               const contact = contacts.find(c => c.id === selectedContact);
               if (!s?.is_saas || !selectedContact || contact?.email || accountByContact[selectedContact]) return null;
@@ -936,7 +706,7 @@ const CrmVentas = ({ section, onNavigate }: { section: VentasSection; onNavigate
             })()}
 
             {/* Aviso: servicio SaaS con correo — confirma qué pasará al registrar la venta */}
-            {saleItemType === "service" && (() => {
+            {(() => {
               const s = services.find(x => x.id === selectedService);
               const contact = contacts.find(c => c.id === selectedContact);
               if (!s?.is_saas || !contact) return null;
@@ -949,49 +719,6 @@ const CrmVentas = ({ section, onNavigate }: { section: VentasSection; onNavigate
                     {hasAccount
                       ? "Este cliente ya tiene acceso SaaS — esta venta solo extenderá su vencimiento, sin reenviar invitación."
                       : `Esta venta activará el acceso SaaS de este cliente y enviará una invitación por email a ${contact.email}.`}
-                  </p>
-                </div>
-              );
-            })()}
-
-            {/* Aviso de recurrencia — plan de curso */}
-            {saleItemType === "course" && (() => {
-              const p = coursePlans.find(x => x.id === selectedCoursePlan);
-              if (!p?.is_recurring) return null;
-              const recLabel = p.recurring_label ? p.recurring_label.replace(/^[/\s]+/, "") : (p.recurring_interval ?? "mes");
-              return (
-                <div className="p-3 bg-secondary/40 rounded-xl border border-secondary">
-                  <p className="text-xs font-semibold text-foreground">
-                    {isRenewal ? "Registrando renovación — pago recurrente" : "Plan recurrente — se registra el pago inicial"}
-                  </p>
-                  <p className="text-[11px] text-muted-foreground mt-0.5">
-                    {isRenewal
-                      ? (p.recurring_price != null && <>{fmtSaleAmt(calcCoursePlanPrice(p, true), p.recurring_currency ?? p.currency)} / {recLabel}</>)
-                      : <>{fmtSaleAmt(calcCoursePlanPrice(p, false), p.currency)} ahora
-                          {p.recurring_price != null && <> · luego {fmtSaleAmt(calcCoursePlanPrice(p, true), p.recurring_currency ?? p.currency)} / {recLabel} (los cobros recurrentes se registran aparte)</>}
-                        </>}
-                  </p>
-                </div>
-              );
-            })()}
-
-            {/* Aviso de recurrencia — plan de producto digital */}
-            {saleItemType === "product" && selectedProductObj?.product_kind === "archivo" && (() => {
-              const p = productPlans.find(x => x.id === selectedProductPlan);
-              if (!p?.is_recurring) return null;
-              const recLabel = p.recurring_label ? p.recurring_label.replace(/^[/\s]+/, "") : (p.recurring_interval ?? "mes");
-              const recPrice = planFinalRecurringPrice(p);
-              return (
-                <div className="p-3 bg-secondary/40 rounded-xl border border-secondary">
-                  <p className="text-xs font-semibold text-foreground">
-                    {isRenewal ? "Registrando renovación — pago recurrente" : "Plan recurrente — se registra el pago inicial"}
-                  </p>
-                  <p className="text-[11px] text-muted-foreground mt-0.5">
-                    {isRenewal
-                      ? (recPrice != null && <>{fmtSaleAmt(recPrice, p.recurring_currency ?? p.currency)} / {recLabel}</>)
-                      : <>{fmtSaleAmt(planFinalPrice(p), p.currency)} ahora
-                          {recPrice != null && <> · luego {fmtSaleAmt(recPrice, p.recurring_currency ?? p.currency)} / {recLabel} (los cobros recurrentes se registran aparte)</>}
-                        </>}
                   </p>
                 </div>
               );
