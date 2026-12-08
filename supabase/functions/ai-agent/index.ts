@@ -134,22 +134,12 @@ function getCurrencyFromPhone(phone: string): string | null {
   // queda a la suerte en vez de ser explícitamente "no se sabe".
   if (isBsuid(phone)) return null;
   const cleaned = phone.replace(/[\s\-().]/g, "");
-  const prefixMap: [string, string][] = [
-    ["+593", "USD"], ["+591", "BOB"], ["+598", "USD"], ["+595", "USD"],
-    ["+599", "USD"], ["+596", "EUR"], ["+597", "USD"],
-    ["+58",  "VES"], ["+57",  "COP"], ["+56",  "CLP"],
-    ["+55",  "BRL"], ["+54",  "ARS"], ["+53",  "USD"],
-    ["+52",  "MXN"], ["+51",  "PEN"],
-    ["+1",   "USD"], ["+44",  "GBP"], ["+49",  "EUR"],
-    ["+34",  "EUR"], ["+33",  "EUR"],
-  ];
-  for (const [prefix, currency] of prefixMap) {
-    if (cleaned.startsWith(prefix)) return currency;
-  }
-  return null;
+  if (!cleaned.startsWith("+")) return null;
+  // En todo el CRM solo hay USD y BOB.
+  return cleaned.startsWith("+591") ? "BOB" : "USD";
 }
 
-// Países soportados para "Flujos" (secuencia por país) — mismo set que ALL_COUNTRY_OPTIONS
+// Países soportados para "Flujos" (secuencia por país) — mismo set que FLOW_COUNTRY_OPTIONS
 // en src/lib/countries.ts (duplicado aquí porque las edge functions no comparten bundle con el frontend).
 // "+1" es ambiguo entre EE.UU. y Canadá (mismo código de país) — sin parsear el area code (NANP)
 // no se puede distinguir, así que por defecto se resuelve a "US" (mercado predominante de este SaaS).

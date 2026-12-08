@@ -1,14 +1,13 @@
 import { useState, useMemo, useRef, useEffect } from "react";
 import {
   Plus, Loader2, X, Filter, CheckCircle2, DollarSign,
-  Upload, Bot, Check, XCircle, RefreshCcw, Search, AlertTriangle,
+  Upload, Bot, Check, XCircle, RefreshCcw, Search,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import {
   useContacts, useServices, useSales, useCreateSale, useUpdateSale, useDeleteSale,
-  useClientAccounts, useActivateSaasClient, useUpdateSaasAccess,
 } from "@/hooks/useCrmData";
 import { useStaffPermissions, useCurrentUser } from "@/hooks/useAuth";
 import type { CrmSale } from "@/lib/supabase";
@@ -22,8 +21,7 @@ import RenewalsPanel, { getOverdueRenewals, getUpcomingRenewals } from "@/compon
 import { addInterval } from "@/lib/recurrence";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
-import { CURRENCIES, formatAmount, getCurrencyFlag, getCurrencyFromPhone } from "@/lib/currencies";
-import { usePricesByEntity } from "@/hooks/useCrmData";
+import { CURRENCIES, formatAmount, getCurrencyFlag } from "@/lib/currencies";
 
 const fmtSaleAmt = (amount: number, currency?: string | null, decimals = 2) =>
   formatAmount(amount, currency, decimals);
@@ -132,7 +130,6 @@ const ProofUpload = ({ onUploaded }: { onUploaded: (path: string) => void }) => 
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 const CrmVentas = ({ section, onNavigate }: { section: VentasSection; onNavigate?: (view: "ventas_registrar") => void }) => {
-  const { user }      = useCurrentUser();
   const { can }       = useStaffPermissions();
   const canCreateSale = can("ventas_registrar", "create");
   const canEditSale   = can("ventas_reporte", "edit");
@@ -141,17 +138,9 @@ const CrmVentas = ({ section, onNavigate }: { section: VentasSection; onNavigate
   const { data: contacts = [] }                            = useContacts();
   const { data: services = [] }                            = useServices();
   const { data: salesData = [], isLoading: loadingSales }  = useSales();
-  const { data: clientAccounts = [] }                      = useClientAccounts();
   const createSale  = useCreateSale();
   const updateSale  = useUpdateSale();
   const deleteSale  = useDeleteSale();
-  const activateSaas = useActivateSaasClient();
-  const updateSaasAccess = useUpdateSaasAccess();
-
-  const accountByContact = useMemo(
-    () => Object.fromEntries(clientAccounts.map(a => [a.contact_id, a])),
-    [clientAccounts]
-  );
 
   // ─── Sale modal ───────────────────────────────────────────────────────────
   const [saleModal, setSaleModal] = useState<
@@ -210,22 +199,11 @@ const CrmVentas = ({ section, onNavigate }: { section: VentasSection; onNavigate
   const [recurrenceStartDate, setRecurrenceStartDate] = useState("");
   const [persistRenewalAmount, setPersistRenewalAmount] = useState(false);
 
-  // Multi-currency auto-select
-  const { data: servicePrices = [] } = usePricesByEntity("service", selectedService || null);
-
   // El servicio seleccionado en el formulario, si es recurrente — usado para mostrar la fecha de
   // inicio de recurrencia y el checkbox de monto persistente.
   const recurringSelection = services.find(x => x.id === selectedService);
   const isRecurringSelection = !!recurringSelection?.is_recurring;
 
-  // Aplicar precio por moneda cuando los precios llegan del servidor (los hooks son async y los handlers usan datos stale)
-  useEffect(() => {
-    if (!selectedService || !servicePrices.length) return;
-    const cur = getContactCurrency(selectedContact);
-    if (!cur) return;
-    const match = servicePrices.find(p => p.currency.toUpperCase() === cur.toUpperCase());
-    if (match) { setSaleAmount(match.price); setSaleCurrency(match.currency); }
-  }, [servicePrices]); // eslint-disable-line react-hooks/exhaustive-deps
   // Fecha de inicio de la recurrencia: si el contacto ya tiene una venta previa para este mismo
   // servicio, se hereda la fecha original de esa cadena; si no, se propone hoy (editable).
   useEffect(() => {
@@ -238,60 +216,14 @@ const CrmVentas = ({ section, onNavigate }: { section: VentasSection; onNavigate
     setRecurrenceStartDate(prior ? (prior.recurrence_start_date ?? prior.created_at.slice(0, 10)) : new Date().toISOString().slice(0, 10));
   }, [selectedContact, selectedService]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const getContactCurrency = (contactId: string) => {
-    const contact = contacts.find(c => c.id === contactId);
-    return contact?.phone ? getCurrencyFromPhone(contact.phone) : null;
-  };
-  const getPriceForCurrency = (
-    prices: { currency: string; price: number }[],
-    defaultPrice: number,
-    defaultCurrency: string,
-    currency: string | null
-  ) => {
-    if (!currency) return defaultPrice;
-    const cur = currency.toUpperCase();
-    const match = prices.find(p => p.currency.toUpperCase() === cur);
-    if (match) return match.price;
-    return defaultPrice;
-  };
-
-  const calcServicePrice = (svc: typeof services[0] & { discount_pct?: number }, useRecurring: boolean) => {
-    if (useRecurring && svc.recurring_price != null) {
-      const disc = svc.recurring_discount_pct ?? 0;
-      return disc > 0 ? +(svc.recurring_price * (1 - disc / 100)).toFixed(2) : svc.recurring_price;
-    }
-    const disc = svc.discount_pct ?? 0;
-    return disc > 0 ? +(svc.price * (1 - disc / 100)).toFixed(2) : svc.price;
-  };
-
-  const handleServiceChange = (sId: string) => {
-    setSelectedService(sId);
-    const s = services.find(x => x.id === sId);
-    if (!s) { setSaleAmount(""); return; }
-    const discountPct = s.discount_pct ?? 0;
-    const defaultAmt = discountPct > 0 ? +(s.price * (1 - discountPct / 100)).toFixed(2) : s.price;
-    setSaleAmount(defaultAmt);
-    setSaleCurrency(s.currency ?? "USD"); // moneda base inmediata; useEffect aplica override cuando precios cargan
-  };
-
-  const handleContactChange = (contactId: string) => {
-    setSelectedContact(contactId);
-    if (selectedService) {
-      const s = services.find(x => x.id === selectedService);
-      if (s) {
-        const discountPct = s.discount_pct ?? 0;
-        const defaultAmt = discountPct > 0 ? +(s.price * (1 - discountPct / 100)).toFixed(2) : s.price;
-        const cur = contactId ? getContactCurrency(contactId) : null;
-        const match = cur ? servicePrices.find(p => p.currency.toUpperCase() === cur.toUpperCase()) : null;
-        if (match) { setSaleAmount(match.price); setSaleCurrency(match.currency); }
-        else { setSaleAmount(getPriceForCurrency(servicePrices, defaultAmt, s.currency, cur)); setSaleCurrency(s.currency ?? "USD"); }
-      }
-    }
-  };
+  const calcServicePrice = (svc: typeof services[0], useRecurring: boolean) =>
+    useRecurring && svc.recurring_price != null ? svc.recurring_price : svc.price;
 
   const handleServicePick = (sId: string) => {
-    if (!sId) { setSelectedService(""); setSaleAmount(""); return; }
-    handleServiceChange(sId);
+    const s = services.find(x => x.id === sId);
+    setSelectedService(s ? sId : "");
+    setSaleAmount(s ? s.price : "");
+    if (s) setSaleCurrency(s.currency ?? "USD");
   };
 
   const resetSaleForm = () => {
@@ -349,42 +281,7 @@ const CrmVentas = ({ section, onNavigate }: { section: VentasSection; onNavigate
         type: isRenewalSale ? "recurring" : "initial", notes: finalNotes || null,
         ...renewal,
       });
-      if (service.is_saas && user) {
-        const existingAccount = accountByContact[contact.id];
-        if (!existingAccount && !contact.email) {
-          toast.success("Venta registrada");
-          toast.error("El contacto no tiene correo — no se pudo activar su acceso SaaS. Habilítalo desde Contactos (se puede solo con su número).");
-        } else {
-          try {
-            if (!existingAccount) {
-              const result = await activateSaas.mutateAsync({
-                contact_id: contact.id,
-                plan_id: service.id,
-                starts_at: new Date().toISOString().slice(0, 10),
-                expires_at: renewal.next_renewal_date ?? null,
-              });
-              toast.success(
-                result.is_new_user
-                  ? `Venta registrada · Email de invitación enviado a ${contact.email ?? contact.name}`
-                  : "Venta registrada · Acceso SaaS activado"
-              );
-            } else {
-              // Ya tiene cuenta — solo asegurar que el acceso quede activo (se estaba bloqueado o no)
-              // y extender el vencimiento hasta la nueva fecha de renovación.
-              await updateSaasAccess.mutateAsync({
-                contact_id: contact.id,
-                status: "active",
-                plan_id: service.id,
-                expires_at: renewal.next_renewal_date ?? null,
-              });
-              toast.success("Venta registrada · Acceso SaaS activo" + (renewal.next_renewal_date ? ` hasta ${renewal.next_renewal_date}` : ""));
-            }
-          } catch (err) {
-            toast.success("Venta registrada");
-            toast.error(err instanceof Error ? err.message : "No se pudo actualizar el acceso SaaS del cliente.");
-          }
-        }
-      } else { toast.success("Venta registrada"); }
+      toast.success("Venta registrada");
       resetSaleForm();
     } catch { toast.error("Error al registrar la venta"); }
   };
@@ -641,7 +538,7 @@ const CrmVentas = ({ section, onNavigate }: { section: VentasSection; onNavigate
             {/* Contacto */}
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Contacto</label>
-              <ContactPicker contacts={contacts} value={selectedContact} onChange={handleContactChange} />
+              <ContactPicker contacts={contacts} value={selectedContact} onChange={setSelectedContact} />
             </div>
 
             {/* Servicio */}
@@ -681,44 +578,10 @@ const CrmVentas = ({ section, onNavigate }: { section: VentasSection; onNavigate
                   </p>
                   <p className="text-[11px] text-muted-foreground mt-0.5">
                     {isRenewal
-                      ? (s.recurring_price != null && <>{fmtSaleAmt(calcServicePrice(s, true), s.currency)} / {recLabel}</>)
+                      ? (s.recurring_price != null && <>{fmtSaleAmt(calcServicePrice(s, true), s.recurring_currency ?? s.currency)} / {recLabel}</>)
                       : <>{fmtSaleAmt(calcServicePrice(s, false), s.currency)} ahora
-                          {s.recurring_price != null && <> · luego {fmtSaleAmt(calcServicePrice(s, true), s.currency)} / {recLabel} (los cobros recurrentes se registran aparte)</>}
+                          {s.recurring_price != null && <> · luego {fmtSaleAmt(calcServicePrice(s, true), s.recurring_currency ?? s.currency)} / {recLabel} (los cobros recurrentes se registran aparte)</>}
                         </>}
-                  </p>
-                </div>
-              );
-            })()}
-
-            {/* Aviso: servicio SaaS pero el contacto no tiene correo */}
-            {(() => {
-              const s = services.find(x => x.id === selectedService);
-              const contact = contacts.find(c => c.id === selectedContact);
-              if (!s?.is_saas || !selectedContact || contact?.email || accountByContact[selectedContact]) return null;
-              return (
-                <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl flex items-start gap-2">
-                  <AlertTriangle size={14} className="text-amber-600 shrink-0 mt-0.5" />
-                  <p className="text-xs text-amber-800">
-                    Este servicio activa acceso SaaS, pero el contacto no tiene correo. Antes de registrar la venta, habilita su SaaS desde Contactos (se puede solo con su número) o agrégale un correo.
-                  </p>
-                </div>
-              );
-            })()}
-
-            {/* Aviso: servicio SaaS con correo — confirma qué pasará al registrar la venta */}
-            {(() => {
-              const s = services.find(x => x.id === selectedService);
-              const contact = contacts.find(c => c.id === selectedContact);
-              if (!s?.is_saas || !contact) return null;
-              const hasAccount = !!accountByContact[contact.id];
-              if (!hasAccount && !contact.email) return null;
-              return (
-                <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl flex items-start gap-2">
-                  <CheckCircle2 size={14} className="text-emerald-600 shrink-0 mt-0.5" />
-                  <p className="text-xs text-emerald-800">
-                    {hasAccount
-                      ? "Este cliente ya tiene acceso SaaS — esta venta solo extenderá su vencimiento, sin reenviar invitación."
-                      : `Esta venta activará el acceso SaaS de este cliente y enviará una invitación por email a ${contact.email}.`}
                   </p>
                 </div>
               );

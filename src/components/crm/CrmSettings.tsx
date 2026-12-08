@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useRef, useCallback, Fragment } from "react";
 import { Activity, Loader2, Filter, Users, ChevronDown, ChevronRight, ChevronLeft, Search, X, Plus, Trash2, Mail, Pencil, ToggleLeft, ToggleRight, BellOff, CheckCircle2, AlertCircle, AlertTriangle, Clock, Send, UserCog, Bell, Bot } from "lucide-react";
-import { useLogs, useStaff, useCreateStaff, useUpdateStaff, useDeleteStaff, useInviteStaff, useReminderConfig, useUpsertReminderConfig, useReminders, useCalendars, useForms, useContacts, useServices, useAdminAlertHistory, useResolveAdminAlert, type AdminAlert } from "@/hooks/useCrmData";
+import { useLogs, useStaff, useCreateStaff, useUpdateStaff, useDeleteStaff, useInviteStaff, useReminderConfig, useUpsertReminderConfig, useReminders, useCalendars, useForms, useContacts, useAdminAlertHistory, useResolveAdminAlert, type AdminAlert } from "@/hooks/useCrmData";
 import { supabase } from "@/lib/supabase";
 import { useCurrentUser } from "@/hooks/useAuth";
 import type { CrmLog, CrmStaff, StaffPermission, StaffItemPermission, CrmReminder } from "@/lib/supabase";
@@ -379,12 +379,6 @@ const PERM_GROUPS: { label: string; sections: PermSectionDef[] }[] = [
     ],
   },
   {
-    label: "Servicios",
-    sections: [
-      { key: "perm_servicios", label: "Servicios", actions: ["read", "edit", "create", "delete"] },
-    ],
-  },
-  {
     label: "Ventas",
     sections: [
       { key: "perm_ventas_reporte",   label: "Reporte General e Historial",     actions: ["read", "edit", "delete"] },
@@ -438,7 +432,7 @@ const DEFAULT_PERMS = (): Pick<CrmStaff,
 
 type ItemPerms = Record<string, StaffItemPermission>
 
-const ITEM_SECTION_KEYS = new Set<PermKey>(["perm_calendarios", "perm_formularios", "perm_servicios"]);
+const ITEM_SECTION_KEYS = new Set<PermKey>(["perm_calendarios", "perm_formularios"]);
 
 type ItemSectionMode = "none" | "ver_todos" | "admin_todos" | "seleccionar";
 
@@ -654,7 +648,6 @@ const StaffDialog = ({
   const { data: calendars = [] }  = useCalendars();
   const { data: rawForms = [] }   = useForms();
   const { data: contacts = [] }   = useContacts();
-  const { data: services = [] }   = useServices();
 
   const [name, setName]        = useState(initial?.name ?? "");
   const [email, setEmail]      = useState(initial?.email ?? "");
@@ -682,18 +675,15 @@ const StaffDialog = ({
 
   const [calItems,  setCalItems]  = useState<ItemPerms | null>(initial?.perm_calendarios_items ?? null);
   const [formItems, setFormItems] = useState<ItemPerms | null>(initial?.perm_formularios_items ?? null);
-  const [servItems, setServItems] = useState<ItemPerms | null>(initial?.perm_servicios_items ?? null);
 
   const itemData: Record<ItemSection, { items: ItemPerms | null; available: { id: string; name: string }[] }> = {
     calendarios: { items: calItems,  available: calendars.map(c => ({ id: c.id, name: c.name ?? c.slug ?? c.id })) },
     formularios:  { items: formItems, available: rawForms.map(f => ({ id: f.id, name: f.name })) },
-    servicios:            { items: servItems,       available: services.map(s => ({ id: s.id, name: s.name })) },
   };
 
   const handleItemData = (section: ItemSection, items: ItemPerms | null) => {
     if (section === "calendarios") setCalItems(items);
-    else if (section === "formularios") setFormItems(items);
-    else setServItems(items);
+    else setFormItems(items);
   };
 
   const canSubmit = initial ? !!name.trim() && !!email.trim() : !!selectedContact && !!selectedContact.email;
@@ -709,7 +699,7 @@ const StaffDialog = ({
       ...perms,
       perm_calendarios_items: calItems,
       perm_formularios_items: formItems,
-      perm_servicios_items: servItems,
+      perm_servicios_items: initial?.perm_servicios_items ?? null,
     });
   };
 

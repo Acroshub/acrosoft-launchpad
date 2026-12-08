@@ -162,16 +162,8 @@ export type CrmService = {
   recurring_currency: string | null
   recurring_interval: 'semanal' | 'mensual' | 'trimestral' | 'semestral' | 'anual' | null
   recurring_label: string | null
-  delivery_time: string | null
-  benefits: string[] | null
-  is_recommended: boolean | null
   active: boolean
   sort_order?: number
-  is_saas: boolean
-  discount_pct: number
-  recurring_discount_pct: number
-  show_on_landing: boolean
-  images: string[]
 }
 
 export type CrmSale = {
@@ -210,32 +202,6 @@ export type CrmSale = {
   next_renewal_currency: string | null
   renewal_reminder_sent_at: string | null
   recurrence_start_date: string | null
-}
-
-export type CrmPrice = {
-  id: string
-  user_id: string
-  entity_type: 'product' | 'product_variant' | 'service' | 'course' | 'course_plan' | 'product_plan'
-  entity_id: string
-  currency: string
-  price: number
-  discount_pct: number | null
-  sort_order: number
-  created_at: string
-  kind: 'currency' | 'secondary'
-  title: string | null
-  description: string | null
-}
-
-export type CrmEntityFaq = {
-  id: string
-  user_id: string
-  entity_type: 'product' | 'product_variant' | 'service' | 'course'
-  entity_id: string
-  question: string
-  answer: string
-  sort_order: number
-  created_at: string
 }
 
 export type CrmContactNote = {
@@ -497,22 +463,6 @@ export type CrmAIAgentConfig = {
   agent_about: string | null
   // Imágenes de productos que el agente puede enviar
   products_with_images: string[]
-}
-
-// ─── Métodos de pago ──────────────────────────────────────────────────────────
-
-export type CrmPaymentMethod = {
-  id: string
-  created_at: string
-  user_id: string
-  entity_type: 'product' | 'product_variant' | 'service' | 'course' | 'course_plan' | 'product_plan'
-  entity_id: string
-  type: 'bank_transfer' | 'payment_link' | 'qr_code'
-  label: string | null
-  content: string
-  sort_order: number
-  price_id: string | null
-  currency: string | null
 }
 
 export type CrmWaLabel = {

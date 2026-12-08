@@ -14,7 +14,6 @@ import type { CrmStaff, StaffPermission, StaffItemPermission } from "@/lib/supab
 export type Section =
   | "mi_negocio_datos"
   | "mi_negocio_personal"
-  | "servicios"
   | "dashboard"
   | "ventas_reporte"
   | "ventas_registrar"
@@ -32,7 +31,6 @@ type PermKey = `perm_${Section}`;
 export const SECTION_TO_KEY: Record<Section, PermKey> = {
   mi_negocio_datos:     "perm_mi_negocio_datos",
   mi_negocio_personal:  "perm_mi_negocio_personal",
-  servicios:            "perm_servicios",
   dashboard:            "perm_dashboard",
   ventas_reporte:       "perm_ventas_reporte",
   ventas_registrar:     "perm_ventas_registrar",
@@ -59,13 +57,12 @@ export function buildPermChecker(staffRecord: CrmStaff | null) {
   };
 }
 
-export type ItemSection = "calendarios" | "formularios" | "servicios"
+export type ItemSection = "calendarios" | "formularios"
 type ItemKey = `perm_${ItemSection}_items`
 
 const ITEM_KEY: Record<ItemSection, ItemKey> = {
   calendarios: "perm_calendarios_items",
   formularios:  "perm_formularios_items",
-  servicios: "perm_servicios_items",
 }
 
 /**
@@ -117,7 +114,6 @@ export function visibleNavItems(staffRecord: CrmStaff | null): Set<string> {
   if (can("dashboard",        "read")) visible.add("overview");
   if (can("mi_negocio_datos", "read") || can("mi_negocio_personal", "read"))
     visible.add("business");
-  if (can("servicios", "read")) visible.add("servicios");
   if (can("calendarios",  "read")) visible.add("calendar");
   if (can("formularios",  "read")) visible.add("forms");
   if (can("contactos",     "read")) visible.add("contacts");

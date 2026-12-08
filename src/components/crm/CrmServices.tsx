@@ -1,21 +1,26 @@
 import { useState, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Plus, Trash2, ArrowLeft, Settings, Briefcase, DollarSign, Loader2, Tag, CreditCard, Check, Image as ImageIcon, Info, Wallet, SlidersHorizontal, ChevronRight, ChevronLeft } from "lucide-react";
-import { useServices, useCreateService, useUpdateService, useDeleteService, usePricesByEntity, useUpsertPrices, useFaqsByEntity, useUpsertFaqs, useUpsertPaymentMethod } from "@/hooks/useCrmData";
-import { supabase } from "@/lib/supabase";
-import { useCurrentUser, useStaffPermissions } from "@/hooks/useAuth";
-import type { CrmService, CrmPaymentMethod } from "@/lib/supabase";
-import PriceListEditor, { type PriceEntry } from "@/components/crm/PriceListEditor";
-import FaqEditor, { type FaqEntry } from "@/components/crm/FaqEditor";
+import { Plus, Trash2, ArrowLeft, Settings, Briefcase, DollarSign, Loader2, Check, Info, Wallet, SlidersHorizontal, ChevronRight, ChevronLeft } from "lucide-react";
+import { useServices, useCreateService, useUpdateService, useDeleteService } from "@/hooks/useCrmData";
+import type { CrmService } from "@/lib/supabase";
 import { toast } from "sonner";
 import DeleteConfirmDialog from "@/components/shared/DeleteConfirmDialog";
-import PaymentMethodsEditor, { PaymentMethodsDraftEditor } from "@/components/shared/PaymentMethodsEditor";
 
 import { CURRENCIES, formatAmount } from "@/lib/currencies";
 import { CharCounter } from "@/components/ui/char-counter";
 import { DESCRIPTION_MAX_CHARS } from "@/lib/limits";
 const fmtSvc = (amount: number, currency?: string | null) => formatAmount(amount, currency);
+
+const CurrencySelect = ({ value, onChange }: { value: string; onChange: (v: string) => void }) => (
+  <select
+    value={value}
+    onChange={e => onChange(e.target.value)}
+    className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-base md:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+  >
+    {CURRENCIES.map(c => <option key={c.code} value={c.code}>{c.flag} {c.code} — {c.name.split(" (")[0]}</option>)}
+  </select>
+);
 
 const INTERVAL_OPTIONS = [
   { value: "semanal",    label: "Semanal" },
@@ -26,7 +31,7 @@ const INTERVAL_OPTIONS = [
 ] as const;
 const INTERVAL_LABELS: Record<string, string> = Object.fromEntries(INTERVAL_OPTIONS.map(o => [o.value, o.label]));
 
-const WIZARD_STEPS = ["Información", "Precio", "Recurrente", "FAQs", "Métodos de pago"] as const;
+const WIZARD_STEPS = ["Información", "Precio", "Recurrente"] as const;
 const NEW_SERVICE_DRAFT_KEY = "crm_new_service_draft";
 const readNewServiceDraft = () => { try { return JSON.parse(sessionStorage.getItem(NEW_SERVICE_DRAFT_KEY) ?? "null"); } catch { return null; } };
 const clearNewServiceDraft = () => sessionStorage.removeItem(NEW_SERVICE_DRAFT_KEY);
@@ -34,25 +39,20 @@ const clearNewServiceDraft = () => sessionStorage.removeItem(NEW_SERVICE_DRAFT_K
 // ─── Service Editor ──────────────────────────────────────────────────
 // Maneja dos modos: nuevo servicio (wizard, solo se guarda en el último paso)
 // y servicio existente (formulario completo con autoguardado), reusando las
-// mismas secciones para evitar duplicar la lógica de precios/recurrencia/FAQs.
+// mismas secciones para evitar duplicar la lógica de precio y recurrencia.
 const ServiceEditor = ({
   service,
-  isSuperAdmin,
-  canDelete = true,
   onBack,
   onCreate,
   onCreated,
   onUpdate,
 }: {
   service: CrmService | null;
-  isSuperAdmin: boolean;
-  canDelete?: boolean;
   onBack: () => void;
   onCreate: (payload: Partial<CrmService>) => Promise<CrmService>;
   onCreated: (id: string) => void;
   onUpdate: (s: Partial<CrmService>) => Promise<void>;
 }) => {
-  const { user } = useCurrentUser();
   const isNew = !service;
   const _d = useRef(isNew ? readNewServiceDraft() : null);
   const d = _d.current;
@@ -62,137 +62,40 @@ const ServiceEditor = ({
   const [confirmDelete, setConfirmDelete]   = useState(false);
   const deleteService = useDeleteService();
 
-  const [wizardStep, setWizardStep]         = useState(d?.wizardStep ?? (isNew ? 0 : -1));
+  const [wizardStep, setWizardStep]         = useState(Math.min(d?.wizardStep ?? (isNew ? 0 : -1), WIZARD_STEPS.length - 1));
   const [name, setName]                     = useState(d?.name ?? service?.name ?? "");
   const [description, setDescription]       = useState(d?.description ?? service?.description ?? "");
-  const [images, setImages]                 = useState<string[]>(d?.images ?? service?.images ?? []);
-  const [uploadingImage, setUploadingImage] = useState(false);
-  const imageInputRef = useRef<HTMLInputElement>(null);
   const [price, setPrice]                   = useState(d?.price ?? service?.price ?? 0);
   const [currency, setCurrency]             = useState(d?.currency ?? service?.currency ?? "USD");
-  const [discountPct, setDiscountPct]       = useState(d?.discountPct ?? service?.discount_pct ?? 0);
   const [isRecurring, setIsRecurring]       = useState(d?.isRecurring ?? service?.is_recurring ?? false);
-  const [recurringCurrency, setRecurringCurrency] = useState(d?.recurringCurrency ?? service?.recurring_currency ?? service?.currency ?? currency);
+  // null = todavía no se eligió: el cobro recurrente sigue a la moneda del precio base.
+  const [recurringCurrencyChoice, setRecurringCurrency] = useState<string | null>(d?.recurringCurrency ?? service?.recurring_currency ?? null);
+  const recurringCurrency = recurringCurrencyChoice ?? currency;
   const [recurringPrice, setRecurringPrice] = useState(d?.recurringPrice ?? service?.recurring_price ?? 0);
-  const [recurringDiscountPct, setRecurringDiscountPct] = useState(d?.recurringDiscountPct ?? service?.recurring_discount_pct ?? 0);
   const [recurringInterval, setRecurringInterval] = useState<CrmService["recurring_interval"]>(d?.recurringInterval ?? service?.recurring_interval ?? "mensual");
   const [active, setActive]                 = useState(service?.active ?? true);
-  const [isSaas, setIsSaas]                 = useState(service?.is_saas ?? false);
   const [saving, setSaving]                 = useState(false);
   const [autoSaveStatus, setAutoSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
 
-  // Precios multi-moneda
-  const upsertPrices = useUpsertPrices();
-  const { data: existingPrices = [] } = usePricesByEntity("service", service?.id ?? null);
-  const [prices, setPrices] = useState<PriceEntry[]>(d?.prices ?? []);
-  const pricesRef            = useRef(prices);
-  const pricesSaveTimer      = useRef<ReturnType<typeof setTimeout>>();
-  useEffect(() => {
-    if (isNew) return;
-    setPrices(existingPrices.map(p => ({ currency: p.currency, price: p.price, discount_pct: p.discount_pct ?? null })));
-  }, [existingPrices, isNew]);
-  const handlePricesChange = (next: PriceEntry[]) => {
-    setPrices(next);
-    pricesRef.current = next;
-    if (isNew) return; // en modo wizard se persiste junto con la creación
-    clearTimeout(pricesSaveTimer.current);
-    pricesSaveTimer.current = setTimeout(() => {
-      upsertPrices.mutate(
-        { entityType: "service", entityId: service!.id, prices: pricesRef.current },
-        { onError: () => toast.error("Error al guardar los precios adicionales") }
-      );
-    }, 800);
-  };
-  useEffect(() => () => clearTimeout(pricesSaveTimer.current), []);
-
-  // FAQs
-  const upsertFaqs = useUpsertFaqs();
-  const { data: existingFaqs = [] } = useFaqsByEntity("service", service?.id ?? null);
-  const [faqs, setFaqs] = useState<FaqEntry[]>(d?.faqs ?? []);
-  const faqsRef          = useRef(faqs);
-  const faqsSaveTimer    = useRef<ReturnType<typeof setTimeout>>();
-  useEffect(() => {
-    if (isNew) return;
-    setFaqs(existingFaqs.map(f => ({ question: f.question, answer: f.answer })));
-  }, [existingFaqs, isNew]);
-  const handleFaqsChange = (next: FaqEntry[]) => {
-    setFaqs(next);
-    faqsRef.current = next;
-    if (isNew) return;
-    clearTimeout(faqsSaveTimer.current);
-    faqsSaveTimer.current = setTimeout(() => {
-      upsertFaqs.mutate(
-        { entityType: "service", entityId: service!.id, faqs: faqsRef.current },
-        { onError: () => toast.error("Error al guardar las FAQs") }
-      );
-    }, 800);
-  };
-  useEffect(() => () => clearTimeout(faqsSaveTimer.current), []);
-
-  // Métodos de pago — en modo wizard se acumulan en memoria (sin entityId real todavía)
-  // y se crean todos junto con el servicio; en edición usan el editor en vivo de siempre.
-  const upsertPaymentMethod = useUpsertPaymentMethod();
-  const [draftPaymentMethods, setDraftPaymentMethods] = useState<Partial<CrmPaymentMethod>[]>(d?.paymentMethods ?? []);
-
-  // Opciones de "precio guardado" disponibles para basar la recurrencia — el base + cada moneda adicional
-  const priceOptions = [
-    { currency, price, discount_pct: discountPct },
-    ...prices.filter(p => p.currency !== currency),
-  ];
-
-  // Si la moneda elegida para la recurrencia deja de existir (se borró de la lista), volver al precio base
-  useEffect(() => {
-    if (!isRecurring) return;
-    if (!priceOptions.some(o => o.currency === recurringCurrency)) {
-      setRecurringCurrency(currency);
-      setRecurringPrice(price);
-      setRecurringDiscountPct(discountPct);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isRecurring, priceOptions.map(o => o.currency).join(",")]);
-
-  const handleRecurringCurrencyChange = (cur: string) => {
-    const opt = priceOptions.find(o => o.currency === cur);
-    setRecurringCurrency(cur);
-    if (opt) {
-      setRecurringPrice(opt.price);
-      setRecurringDiscountPct(opt.discount_pct ?? 0);
-    }
-  };
-
-  const handleImageUpload = async (file: File) => {
-    if (!user) return;
-    setUploadingImage(true);
-    try {
-      const ext = file.name.split(".").pop() ?? "jpg";
-      const path = `${user.id}/services/${service?.id ?? "new"}/${Date.now()}.${ext}`;
-      const { error } = await supabase.storage.from("product-images").upload(path, file, { upsert: true });
-      if (error) throw error;
-      const { data } = supabase.storage.from("product-images").getPublicUrl(path);
-      setImages([data.publicUrl]);
-    } catch (e) {
-      const message = e instanceof Error ? e.message.slice(0, 80) : "Error al subir imagen";
-      toast.error(message);
-    } finally {
-      setUploadingImage(false);
-    }
-  };
-
-  const discountedPrice          = discountPct > 0 ? price * (1 - discountPct / 100) : null;
-  const discountedRecurringPrice = recurringPrice > 0 && recurringDiscountPct > 0
-    ? recurringPrice * (1 - recurringDiscountPct / 100) : null;
+  const payload = (): Partial<CrmService> => ({
+    name: name.trim(),
+    description: description || null,
+    price,
+    currency,
+    is_recurring: isRecurring,
+    recurring_price: isRecurring ? recurringPrice : null,
+    recurring_currency: isRecurring ? recurringCurrency : null,
+    recurring_interval: isRecurring ? recurringInterval : null,
+  });
 
   // Draft en sessionStorage — solo mientras el servicio no existe (modo wizard)
   useEffect(() => {
     if (!isNew) return;
     sessionStorage.setItem(NEW_SERVICE_DRAFT_KEY, JSON.stringify({
-      wizardStep, name, description, images, price, currency, discountPct,
-      isRecurring, recurringCurrency, recurringPrice, recurringDiscountPct, recurringInterval,
-      prices, faqs, paymentMethods: draftPaymentMethods,
+      wizardStep, name, description, price, currency,
+      isRecurring, recurringCurrency: recurringCurrencyChoice, recurringPrice, recurringInterval,
     }));
-  }, [isNew, wizardStep, name, description, images, price, currency, discountPct,
-      isRecurring, recurringCurrency, recurringPrice, recurringDiscountPct, recurringInterval,
-      prices, faqs, draftPaymentMethods]);
+  }, [isNew, wizardStep, name, description, price, currency, isRecurring, recurringCurrencyChoice, recurringPrice, recurringInterval]);
 
   // Autoguardado — solo para servicios existentes
   const isFirstRender = useRef(true);
@@ -204,24 +107,11 @@ const ServiceEditor = ({
     if (isNew) return;
     if (isFirstRender.current) { isFirstRender.current = false; return; }
     clearTimeout(saveTimer.current);
+    if (!name.trim()) { setAutoSaveStatus("idle"); return; }
     setAutoSaveStatus("saving");
     saveTimer.current = setTimeout(async () => {
       try {
-        await onUpdateRef.current({
-          name,
-          description: description || null,
-          images,
-          price,
-          currency,
-          discount_pct: discountPct,
-          is_recurring: isRecurring,
-          recurring_price: isRecurring ? recurringPrice : null,
-          recurring_currency: isRecurring ? recurringCurrency : null,
-          recurring_interval: isRecurring ? recurringInterval : null,
-          recurring_discount_pct: isRecurring ? recurringDiscountPct : 0,
-          active,
-          is_saas: isSaas,
-        });
+        await onUpdateRef.current({ ...payload(), active });
         setAutoSaveStatus("saved");
         setTimeout(() => setAutoSaveStatus("idle"), 2000);
       } catch {
@@ -229,41 +119,14 @@ const ServiceEditor = ({
       }
     }, 800);
     return () => clearTimeout(saveTimer.current);
-  }, [isNew, name, description, images, price, currency, discountPct, isRecurring, recurringCurrency, recurringPrice, recurringDiscountPct, recurringInterval, active, isSaas]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isNew, name, description, price, currency, isRecurring, recurringCurrency, recurringPrice, recurringInterval, active]);
 
   const handleCreate = async () => {
     if (!name.trim()) { toast.error("El nombre es obligatorio"); return; }
     setSaving(true);
     try {
-      const created = await onCreate({
-        name: name.trim(),
-        description: description || null,
-        images,
-        price,
-        currency,
-        discount_pct: discountPct,
-        is_recurring: isRecurring,
-        recurring_price: isRecurring ? recurringPrice : null,
-        recurring_currency: isRecurring ? recurringCurrency : null,
-        recurring_interval: isRecurring ? recurringInterval : null,
-        recurring_discount_pct: isRecurring ? recurringDiscountPct : 0,
-        active: true,
-        is_saas: false,
-      });
-      await Promise.all([
-        upsertPrices.mutateAsync({ entityType: "service", entityId: created.id, prices }),
-        upsertFaqs.mutateAsync({ entityType: "service", entityId: created.id, faqs }),
-        ...draftPaymentMethods.map((pm, idx) => upsertPaymentMethod.mutateAsync({
-          entity_type: "service",
-          entity_id: created.id,
-          type: pm.type ?? "bank_transfer",
-          label: pm.label ?? null,
-          content: pm.content ?? "",
-          sort_order: idx,
-          price_id: null,
-          currency: pm.currency ?? null,
-        })),
-      ]);
+      const created = await onCreate({ ...payload(), active: true });
       clearNewServiceDraft();
       toast.success("Servicio creado");
       onCreated(created.id);
@@ -274,54 +137,8 @@ const ServiceEditor = ({
   };
 
   // ── Secciones reutilizables (wizard y edición completa) ──────────────────
-  const ImageSection = () => (
-    <div className="flex items-center gap-3">
-      <div className="relative w-20 h-20 rounded-xl overflow-hidden bg-secondary/40 border shrink-0 group/thumb">
-        {images[0] ? (
-          <img src={images[0]} alt="" className="w-full h-full object-cover" />
-        ) : (
-          <div className="w-full h-full flex items-center justify-center">
-            <ImageIcon size={18} className="text-muted-foreground/30" />
-          </div>
-        )}
-        <div className={`absolute inset-0 bg-black/50 flex items-center justify-center transition-opacity ${uploadingImage ? "opacity-100" : "opacity-0 group-hover/thumb:opacity-100"}`}>
-          {uploadingImage ? <Loader2 size={16} className="text-white animate-spin" /> : <ImageIcon size={16} className="text-white" />}
-        </div>
-      </div>
-      <div className="flex-1 space-y-1">
-        <p className="text-xs font-semibold text-muted-foreground">Imagen del servicio</p>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => !uploadingImage && imageInputRef.current?.click()}
-            className="text-[11px] text-primary hover:text-primary/80 font-medium transition-colors"
-          >
-            {images[0] ? "Cambiar imagen" : "Subir imagen"}
-          </button>
-          {images[0] && (
-            <button
-              type="button"
-              onClick={() => setImages([])}
-              className="text-[11px] text-muted-foreground hover:text-destructive transition-colors"
-            >
-              Quitar
-            </button>
-          )}
-        </div>
-      </div>
-      <input
-        ref={imageInputRef}
-        type="file"
-        accept="image/jpeg,image/png,image/webp"
-        className="hidden"
-        onChange={e => { const f = e.target.files?.[0]; if (f) handleImageUpload(f); e.target.value = ""; }}
-      />
-    </div>
-  );
-
   const InfoSection = () => (
     <div className="space-y-4">
-      {ImageSection()}
       <div className="space-y-1.5">
         <label className="text-xs font-medium text-muted-foreground">Nombre del servicio</label>
         <Input
@@ -353,59 +170,23 @@ const ServiceEditor = ({
   );
 
   const PriceSection = () => (
-    <div className="space-y-4">
-      <div className="grid grid-cols-3 gap-4">
-        <div className="space-y-1.5">
-          <label className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
-            <DollarSign size={12} />
-            Precio base
-          </label>
-          <Input
-            type="number"
-            value={price}
-            onChange={(e) => setPrice(Number(e.target.value))}
-            className="h-10 text-base md:text-sm"
-            min={0}
-          />
-        </div>
-        <div className="space-y-1.5">
-          <label className="text-xs font-medium text-muted-foreground">Moneda</label>
-          <select
-            value={currency}
-            onChange={e => setCurrency(e.target.value)}
-            className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-base md:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {CURRENCIES.map(c => <option key={c.code} value={c.code}>{c.flag} {c.code} — {c.name.split(" (")[0]}</option>)}
-          </select>
-        </div>
-        <div className="space-y-1.5">
-          <label className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
-            <Tag size={12} />
-            Descuento (%)
-          </label>
-          <div className="relative">
-            <Input
-              type="number"
-              value={discountPct}
-              onChange={(e) => setDiscountPct(Math.max(0, Math.min(100, Number(e.target.value))))}
-              className="h-10 text-base md:text-sm pr-8"
-              min={0}
-              max={100}
-              placeholder="0"
-            />
-            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">%</span>
-          </div>
-          {discountedPrice !== null && (
-            <p className="text-xs text-primary font-medium">
-              Precio con descuento: {fmtSvc(discountedPrice, currency)}
-            </p>
-          )}
-        </div>
-      </div>
-
+    <div className="grid grid-cols-2 gap-4">
       <div className="space-y-1.5">
-        <label className="text-xs font-medium text-muted-foreground">Precio en otra moneda (opcional)</label>
-        <PriceListEditor value={prices} onChange={handlePricesChange} baseCurrency={currency} />
+        <label className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
+          <DollarSign size={12} />
+          Precio base
+        </label>
+        <Input
+          type="number"
+          value={price}
+          onChange={(e) => setPrice(Number(e.target.value))}
+          className="h-10 text-base md:text-sm"
+          min={0}
+        />
+      </div>
+      <div className="space-y-1.5">
+        <label className="text-xs font-medium text-muted-foreground">Moneda</label>
+        <CurrencySelect value={currency} onChange={setCurrency} />
       </div>
     </div>
   );
@@ -423,81 +204,32 @@ const ServiceEditor = ({
       </label>
 
       {isRecurring && (
-        <div className="space-y-3 pl-1">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pl-1">
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-muted-foreground">Basado en el precio de</label>
+            <label className="text-xs font-medium text-muted-foreground">Moneda</label>
+            <CurrencySelect value={recurringCurrency} onChange={setRecurringCurrency} />
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-muted-foreground">Monto</label>
+            <Input
+              type="number"
+              value={recurringPrice}
+              onChange={(e) => setRecurringPrice(Number(e.target.value))}
+              className="h-10 text-base md:text-sm"
+              min={0}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-muted-foreground">Intervalo</label>
             <select
-              value={recurringCurrency}
-              onChange={e => handleRecurringCurrencyChange(e.target.value)}
-              className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-base md:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              value={recurringInterval ?? "mensual"}
+              onChange={e => setRecurringInterval(e.target.value as CrmService["recurring_interval"])}
+              className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-base md:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              {priceOptions.map(o => (
-                <option key={o.currency} value={o.currency}>
-                  {o.currency}{o.currency === currency ? " (precio base)" : ""} — {fmtSvc(o.price, o.currency)}
-                </option>
-              ))}
+              {INTERVAL_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <span className="text-[10px] text-muted-foreground/70">Monto ({recurringCurrency})</span>
-              <Input
-                type="number"
-                value={recurringPrice}
-                onChange={(e) => setRecurringPrice(Number(e.target.value))}
-                className="h-9 text-base md:text-sm"
-                min={0}
-              />
-            </div>
-            <div className="space-y-1">
-              <span className="text-[10px] text-muted-foreground/70">Intervalo</span>
-              <select
-                value={recurringInterval ?? "mensual"}
-                onChange={e => setRecurringInterval(e.target.value as CrmService["recurring_interval"])}
-                className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-base md:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                {INTERVAL_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
-            </div>
-          </div>
-          <div className="space-y-1">
-            <span className="text-[10px] text-muted-foreground/70">Descuento recurrente (%)</span>
-            <div className="relative">
-              <Input
-                type="number"
-                value={recurringDiscountPct}
-                onChange={(e) => setRecurringDiscountPct(Math.max(0, Math.min(100, Number(e.target.value))))}
-                className="h-9 text-base md:text-sm pr-8"
-                min={0}
-                max={100}
-                placeholder="0"
-              />
-              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">%</span>
-            </div>
-            {discountedRecurringPrice !== null && (
-              <p className="text-xs text-primary font-medium">
-                Precio con descuento: {fmtSvc(discountedRecurringPrice, recurringCurrency)}
-              </p>
-            )}
-          </div>
         </div>
-      )}
-    </div>
-  );
-
-  const FaqSection = () => (
-    <FaqEditor value={faqs} onChange={handleFaqsChange} />
-  );
-
-  const PaymentsSection = () => (
-    <div className="space-y-3">
-      <p className="text-xs text-muted-foreground/70">
-        El Agente IA usará estos métodos para cerrar ventas. Si no hay ninguno, transferirá a modo Manual.
-      </p>
-      {isNew ? (
-        <PaymentMethodsDraftEditor value={draftPaymentMethods} onChange={setDraftPaymentMethods} baseCurrency={currency} />
-      ) : (
-        <PaymentMethodsEditor entityType="service" entityId={service!.id} prices={existingPrices} baseCurrency={currency} />
       )}
     </div>
   );
@@ -506,8 +238,8 @@ const ServiceEditor = ({
     // ── Edición completa (servicio existente) — mismo patrón de menú con tabs
     // que Ajustes/CrmBusiness: pill tabs en desktop, drill-down estilo iOS en mobile.
     const TABS = [
-      { id: "info" as const,    label: "Información General", description: "Nombre, descripción, imagen y FAQs", icon: Info },
-      { id: "precios" as const, label: "Precios",              description: "Precio base, recurrencia y pagos",   icon: Wallet },
+      { id: "info" as const,    label: "Información General", description: "Nombre y descripción", icon: Info },
+      { id: "precios" as const, label: "Precios",              description: "Precio base y cobro recurrente",  icon: Wallet },
       { id: "ajustes" as const, label: "Ajustes",               description: "Estado y eliminar servicio",         icon: SlidersHorizontal },
     ];
     const activeTabDef = TABS.find(t => t.id === activeTab) ?? TABS[0];
@@ -529,27 +261,6 @@ const ServiceEditor = ({
               {InfoSection()}
             </div>
 
-            <div className="bg-card border rounded-2xl p-6 space-y-4">
-              <h2 className="text-sm font-semibold">FAQs</h2>
-              {FaqSection()}
-            </div>
-
-            {isSuperAdmin && (
-              <div className="bg-card border rounded-2xl p-6">
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={isSaas}
-                    onChange={(e) => setIsSaas(e.target.checked)}
-                    className="rounded border-input h-4 w-4 accent-primary"
-                  />
-                  <span className="text-sm font-medium">
-                    Servicio SaaS{" "}
-                    <span className="text-xs text-muted-foreground">(activa CRM para el cliente al venderlo)</span>
-                  </span>
-                </label>
-              </div>
-            )}
           </div>
         )}
 
@@ -571,14 +282,6 @@ const ServiceEditor = ({
               {RecurringSection()}
             </div>
 
-            <div className="bg-card border rounded-2xl p-6 space-y-4">
-              <div className="flex items-center gap-2">
-                <CreditCard size={15} className="text-muted-foreground" />
-                <h2 className="text-sm font-semibold">Métodos de pago</h2>
-                <span className="text-xs text-muted-foreground/60 ml-1">— opcional</span>
-              </div>
-              {PaymentsSection()}
-            </div>
           </div>
         )}
 
@@ -598,19 +301,17 @@ const ServiceEditor = ({
               <p className="text-xs text-muted-foreground/70">Los servicios inactivos no se muestran a tus clientes.</p>
             </div>
 
-            {canDelete && (
-              <div className="bg-card border border-destructive/20 rounded-2xl p-6 space-y-3">
-                <h2 className="text-sm font-semibold text-destructive">Eliminar servicio</h2>
-                <p className="text-xs text-muted-foreground">Se eliminará permanentemente. Esta acción no se puede deshacer.</p>
-                <Button
-                  variant="outline"
-                  onClick={() => setConfirmDelete(true)}
-                  className="text-destructive hover:bg-destructive/10 border-destructive/30"
-                >
-                  <Trash2 size={13} className="mr-1.5" /> Eliminar servicio
-                </Button>
-              </div>
-            )}
+            <div className="bg-card border border-destructive/20 rounded-2xl p-6 space-y-3">
+              <h2 className="text-sm font-semibold text-destructive">Eliminar servicio</h2>
+              <p className="text-xs text-muted-foreground">Se eliminará permanentemente. Esta acción no se puede deshacer.</p>
+              <Button
+                variant="outline"
+                onClick={() => setConfirmDelete(true)}
+                className="text-destructive hover:bg-destructive/10 border-destructive/30"
+              >
+                <Trash2 size={13} className="mr-1.5" /> Eliminar servicio
+              </Button>
+            </div>
           </div>
         )}
       </>
@@ -662,7 +363,7 @@ const ServiceEditor = ({
         <div className="lg:hidden">
           {!showMobileContent ? (
             <div className="space-y-6">
-              <HeaderBlock />
+              {HeaderBlock()}
               <div className="bg-card border rounded-2xl overflow-hidden divide-y divide-border/50">
                 {TABS.map(t => (
                   <button
@@ -702,7 +403,7 @@ const ServiceEditor = ({
 
         {/* ── Desktop ── */}
         <div className="hidden lg:block space-y-6">
-          <HeaderBlock />
+          {HeaderBlock()}
 
           {/* Tab bar — same style as CrmSettings/CrmBusiness */}
           <div className="overflow-x-auto" style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}>
@@ -768,8 +469,6 @@ const ServiceEditor = ({
         {wizardStep === 0 && InfoSection()}
         {wizardStep === 1 && PriceSection()}
         {wizardStep === 2 && RecurringSection()}
-        {wizardStep === 3 && FaqSection()}
-        {wizardStep === 4 && PaymentsSection()}
       </div>
 
       <div className="flex gap-2 justify-between">
@@ -799,24 +498,16 @@ const ServiceEditor = ({
 const ServiceGridCard = ({
   svc,
   handleEdit,
-  canEdit,
 }: {
   svc: CrmService;
   handleEdit: (id: string) => void;
-  canEdit: boolean;
 }) => {
-  const finalPrice = svc.discount_pct > 0
-    ? svc.price * (1 - svc.discount_pct / 100)
-    : svc.price;
-
   const recurringCurrency = svc.recurring_currency ?? svc.currency;
 
   return (
     <div
-      className={`group bg-card border rounded-2xl overflow-hidden transition-all duration-200 flex flex-col ${
-        canEdit ? "cursor-pointer hover:border-primary/40 hover:shadow-md" : "cursor-default"
-      } ${!svc.active ? "opacity-60" : ""}`}
-      onClick={() => canEdit && handleEdit(svc.id)}
+      className={`group bg-card border rounded-2xl overflow-hidden transition-all duration-200 flex flex-col cursor-pointer hover:border-primary/40 hover:shadow-md ${!svc.active ? "opacity-60" : ""}`}
+      onClick={() => handleEdit(svc.id)}
     >
       {/* Banner */}
       <div className="relative h-24 bg-gradient-to-br from-primary/5 to-primary/10 flex items-center justify-center shrink-0">
@@ -832,38 +523,19 @@ const ServiceGridCard = ({
         </p>
 
         <div className="pt-1.5 border-t border-border/60">
-          {svc.discount_pct > 0 ? (
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-[11px] line-through text-muted-foreground/60">{fmtSvc(svc.price, svc.currency)}</span>
-              <span className="text-sm font-bold text-primary">{fmtSvc(finalPrice, svc.currency)}</span>
-            </div>
-          ) : (
-            <span className="text-sm font-bold text-foreground">{fmtSvc(svc.price, svc.currency)}</span>
-          )}
+          <span className="text-sm font-bold text-foreground">{fmtSvc(svc.price, svc.currency)}</span>
           {svc.is_recurring && svc.recurring_price != null && svc.recurring_price > 0 && (
             <p className="text-[10px] text-muted-foreground mt-0.5">
-              +{fmtSvc(
-                (svc.recurring_discount_pct ?? 0) > 0
-                  ? svc.recurring_price * (1 - (svc.recurring_discount_pct ?? 0) / 100)
-                  : svc.recurring_price,
-                recurringCurrency
-              )}{svc.recurring_interval ? ` / ${INTERVAL_LABELS[svc.recurring_interval] ?? svc.recurring_interval}` : ""}
+              +{fmtSvc(svc.recurring_price, recurringCurrency)}{svc.recurring_interval ? ` / ${INTERVAL_LABELS[svc.recurring_interval] ?? svc.recurring_interval}` : ""}
             </p>
           )}
         </div>
 
-        {(!svc.active || svc.is_saas) && (
-          <div className="flex items-center gap-1.5 flex-wrap">
-            {!svc.active && (
-              <span className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground bg-secondary px-2 py-0.5 rounded-full">
-                Inactivo
-              </span>
-            )}
-            {svc.is_saas && (
-              <span className="text-[9px] font-bold uppercase tracking-wider text-primary bg-primary/10 px-2 py-0.5 rounded-full">
-                SaaS
-              </span>
-            )}
+        {!svc.active && (
+          <div>
+            <span className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground bg-secondary px-2 py-0.5 rounded-full">
+              Inactivo
+            </span>
           </div>
         )}
       </div>
@@ -872,23 +544,8 @@ const ServiceGridCard = ({
 };
 
 // ─── Main: Services Library ─────────────────────────────────────────
-const CrmServices = ({
-  isSuperAdmin = false,
-  canEdit = true,
-  canCreate = true,
-  canDelete = true,
-}: {
-  isSuperAdmin?: boolean;
-  canEdit?: boolean;
-  canCreate?: boolean;
-  canDelete?: boolean;
-}) => {
-  const { data: allServices = [], isLoading } = useServices();
-  const { allowedIds } = useStaffPermissions();
-  const allowedServiceIds = allowedIds("servicios");
-  const services = allowedServiceIds
-    ? allServices.filter((s) => allowedServiceIds.includes(s.id))
-    : allServices;
+const CrmServices = () => {
+  const { data: services = [], isLoading } = useServices();
   const createService = useCreateService();
   const updateService = useUpdateService();
 
@@ -908,8 +565,6 @@ const CrmServices = ({
     return (
       <ServiceEditor
         service={null}
-        isSuperAdmin={isSuperAdmin}
-        canDelete={canDelete}
         onBack={() => setView("list")}
         onCreate={(payload) => createService.mutateAsync(payload)}
         onCreated={(id) => { setSelectedId(id); setView("editor"); }}
@@ -922,8 +577,6 @@ const CrmServices = ({
     return (
       <ServiceEditor
         service={selected}
-        isSuperAdmin={isSuperAdmin}
-        canDelete={canDelete}
         onBack={() => setView("list")}
         onCreate={(payload) => createService.mutateAsync(payload)}
         onCreated={() => {}}
@@ -952,15 +605,13 @@ const CrmServices = ({
                 : "Define los servicios que ofreces a tus clientes"}
             </p>
           </div>
-          {canCreate && (
-            <Button
-              onClick={handleCreateNew}
-              className="h-9 rounded-2xl text-sm font-semibold px-4 gap-2 shrink-0"
-            >
-              <Plus size={14} />
-              Nuevo servicio
-            </Button>
-          )}
+          <Button
+            onClick={handleCreateNew}
+            className="h-9 rounded-2xl text-sm font-semibold px-4 gap-2 shrink-0"
+          >
+            <Plus size={14} />
+            Nuevo servicio
+          </Button>
         </div>
 
         {/* List */}
@@ -977,11 +628,9 @@ const CrmServices = ({
               <p className="text-sm font-semibold">Sin servicios todavía</p>
               <p className="text-xs text-muted-foreground mt-1">Crea tu primer servicio para mostrarlo en tus propuestas y cotizaciones</p>
             </div>
-            {canCreate && (
-              <Button onClick={handleCreateNew} size="sm" className="gap-1.5 rounded-2xl">
-                <Plus size={13} /> Crear servicio
-              </Button>
-            )}
+            <Button onClick={handleCreateNew} size="sm" className="gap-1.5 rounded-2xl">
+              <Plus size={13} /> Crear servicio
+            </Button>
           </div>
         ) : (
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -990,7 +639,6 @@ const CrmServices = ({
                 key={svc.id}
                 svc={svc}
                 handleEdit={handleEdit}
-                canEdit={canEdit}
               />
             ))}
           </div>

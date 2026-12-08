@@ -952,8 +952,6 @@ function newDraftFlow(): DraftFlow {
   return { name: "", trigger_text: "", sequence_id: null, final_action: "nothing", is_active: true, trigger_once: true, flow_trigger_type: "new_conversation", country_sequences: [], product_id: null, status: "draft", draft_step: 1 };
 }
 
-// COUNTRY_OPTIONS es ahora dinámico vía useSupportedCountries() — ver hook abajo
-
 // ─── Settings Panel (slide-over) ──────────────────────────────────────────────
 const LABEL_COLORS = [
   "#6366f1","#8b5cf6","#ec4899","#ef4444","#f97316",

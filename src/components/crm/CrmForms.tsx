@@ -124,7 +124,7 @@ const ServicesFieldConfig = ({
 }) => {
   const { data: services = [] } = useServices();
   if (services.length === 0) return (
-    <p className="text-[11px] text-muted-foreground">No hay servicios creados aún. Ve a Mi Negocio → Servicios.</p>
+    <p className="text-[11px] text-muted-foreground">No hay servicios creados aún. Créalos en Servicios.</p>
   );
   const selected = allowedServiceIds ?? [];
   const toggle = (id: string) => {
@@ -211,6 +211,9 @@ const FieldRow = ({
   onDelete: () => void;
   isExistingForm?: boolean;
 }) => {
+  // Los servicios son solo del superadmin: nadie más puede poner ese campo en un formulario.
+  const { user } = useCurrentUser();
+  const canUseServices = user?.email === SUPER_ADMIN_EMAIL;
   const Icon = typeIcon(field.type);
   const [pendingDelete, setPendingDelete] = useState(false);
   const [showDocKey, setShowDocKey] = useState(false);
@@ -242,7 +245,7 @@ const FieldRow = ({
             disabled={field.locked}
             className={`h-9 rounded-lg border bg-background text-base md:text-xs pl-3 pr-8 appearance-none focus:outline-none focus:ring-1 focus:ring-primary ${field.locked ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}
           >
-            {FIELD_TYPES.map((t) => (
+            {FIELD_TYPES.filter((t) => t.value !== "services" || canUseServices || field.type === "services").map((t) => (
               <option key={t.value} value={t.value}>{t.label}</option>
             ))}
           </select>

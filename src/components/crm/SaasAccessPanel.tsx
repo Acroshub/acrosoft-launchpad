@@ -58,7 +58,7 @@ const SaasAccessPanel = ({
   hasAccount,
   hasOnboardingSchedule,
   timezoneGuess,
-  saasServices,
+  planServices,
   isSuperAdmin,
   onAccessCrm,
   accessingCrm,
@@ -75,7 +75,7 @@ const SaasAccessPanel = ({
   hasOnboardingSchedule: boolean;
   /** Zona horaria según la ubicación de su onboarding; null = hay que elegirla. */
   timezoneGuess: TimezoneGuess | null;
-  saasServices: CrmService[];
+  planServices: CrmService[];
   isSuperAdmin: boolean;
   onAccessCrm: (contactId: string) => void;
   accessingCrm: string | null;
@@ -275,7 +275,7 @@ const SaasAccessPanel = ({
         open={modalOpen}
         onOpenChange={setModalOpen}
         contactName={contactName}
-        saasServices={saasServices}
+        planServices={planServices}
         planId={planId} setPlanId={setPlanId}
         startsAt={startsAt} setStartsAt={setStartsAt}
         noExpiry={noExpiry} setNoExpiry={setNoExpiry}
@@ -295,7 +295,7 @@ const SaasAccessPanel = ({
 
 const SaasActivationModal = ({
   isEditing = false,
-  open, onOpenChange, contactName, saasServices,
+  open, onOpenChange, contactName, planServices,
   planId, setPlanId, startsAt, setStartsAt,
   noExpiry, setNoExpiry, expiresAt, setExpiresAt,
   notes, setNotes, onConfirm, isPending, access,
@@ -304,7 +304,7 @@ const SaasActivationModal = ({
   open: boolean;
   onOpenChange: (v: boolean) => void;
   contactName: string;
-  saasServices: CrmService[];
+  planServices: CrmService[];
   planId: string; setPlanId: (v: string) => void;
   startsAt: string; setStartsAt: (v: string) => void;
   noExpiry: boolean; setNoExpiry: (v: boolean) => void;
@@ -384,7 +384,7 @@ const SaasActivationModal = ({
             className="w-full h-9 rounded-xl border bg-background px-3 text-base md:text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
           >
             <option value="">Sin plan específico</option>
-            {saasServices.map((s) => (
+            {planServices.map((s) => (
               <option key={s.id} value={s.id}>{s.name}</option>
             ))}
           </select>

@@ -16,7 +16,7 @@ const supabase = createClient(
  *
  * Body:
  *   contact_id  string   — ID del contacto en crm_contacts
- *   plan_id     string?  — ID del servicio SaaS (crm_services.is_saas = true)
+ *   plan_id     string?  — ID del servicio que se le asigna como plan (crm_services)
  *   starts_at   string?  — Fecha inicio YYYY-MM-DD (default: hoy)
  *   expires_at  string?  — Fecha vencimiento YYYY-MM-DD (null = sin vencimiento)
  *   notes       string?  — Notas internas

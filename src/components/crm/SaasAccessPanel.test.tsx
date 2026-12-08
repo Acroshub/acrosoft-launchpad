@@ -16,7 +16,7 @@ const renderPanel = (props: Partial<Parameters<typeof SaasAccessPanel>[0]> = {})
   render(
     <SaasAccessPanel
       contactId="c1" contactName="Ramírez Tree Service" contactEmail={null} contactPhone="+1 713 555 0101"
-      hasAccount={false} hasOnboardingSchedule timezoneGuess={PACIFIC} saasServices={[]} isSuperAdmin onAccessCrm={vi.fn()} accessingCrm={null}
+      hasAccount={false} hasOnboardingSchedule timezoneGuess={PACIFIC} planServices={[]} isSuperAdmin onAccessCrm={vi.fn()} accessingCrm={null}
       {...props}
     />,
   );

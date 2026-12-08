@@ -56,9 +56,6 @@ const toUrl = (v: unknown): string | null => {
 /** Lo que el contacto escribió en «Onboarding Acros», si lo llenó, ya con la forma de las tablas del CRM. */
 export function onboardingSeed(customFields: unknown) {
   const form = (customFields as Record<string, unknown> | null)?.[ONBOARDING_FORM_ID] as Record<string, unknown> | undefined;
-  const rows = Array.isArray(form?.["ob-services"]) ? (form!["ob-services"] as unknown[]) : [];
-  const services = rows.map((row) => text((row as { name?: unknown } | null)?.name)).filter(Boolean);
-
   // El horario solo sirve si tiene la forma de crm_calendar_config.availability: un objeto por día con sus franjas.
   const raw = form?.["ob-schedule"] as Record<string, { slots?: unknown }> | undefined;
   const isSchedule = !!raw && typeof raw === "object" && "Lun" in raw && Object.values(raw).every((d) => Array.isArray(d?.slots));
@@ -76,7 +73,6 @@ export function onboardingSeed(customFields: unknown) {
 
   return {
     businessName: text(form?.["ob-name"]) || null,
-    services,
     schedule: isSchedule ? (raw as Record<string, unknown>) : null,
     profile,
   };
@@ -113,8 +109,8 @@ export async function findOnboardingFields(supabase: Supabase, contact: SaasCont
 export type SeededBusiness = { businessName: string; schedule: Record<string, unknown> | null };
 
 /**
- * Perfil del negocio y servicios de una cuenta nueva. No pisa un perfil ni servicios que ya existan
- * (solo completa el número de acceso si faltaba).
+ * Perfil del negocio de una cuenta nueva. No pisa un perfil que ya exista (solo completa el número de acceso
+ * si faltaba). No crea servicios: son solo del superadmin.
  */
 export async function seedBusiness(
   supabase: Supabase,
@@ -148,20 +144,6 @@ export async function seedBusiness(
   } else if (fields.contact_phone && !profile.contact_phone) {
     const { error } = await supabase.from("crm_business_profile").update({ contact_phone: fields.contact_phone }).eq("id", profile.id);
     if (error) throw error;
-  }
-
-  if (seed.services.length) {
-    try {
-      const { count } = await supabase.from("crm_services").select("id", { count: "exact", head: true }).eq("user_id", userId);
-      if (!count) {
-        const { error } = await supabase.from("crm_services").insert(
-          seed.services.map((name, i) => ({ user_id: userId, name, active: true, sort_order: i })),
-        );
-        if (error) throw error;
-      }
-    } catch (e) {
-      console.error("Services seed (non-fatal):", e);
-    }
   }
 
   return { businessName, schedule: seed.schedule };

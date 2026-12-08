@@ -4,6 +4,7 @@ import type { WidgetLang } from "@/hooks/useLangWidget";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import type { CrmForm, CrmService } from "@/lib/supabase";
+import { formatAmount } from "@/lib/currencies";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -261,58 +262,22 @@ const ServicesField = ({
                 className={`text-left border-2 rounded-2xl p-6 transition-all relative ${
                   isSelected
                     ? "border-primary bg-primary/5 shadow-md ring-2 ring-primary/20"
-                    : svc.is_recommended
-                    ? "border-amber-400/60 bg-card hover:border-primary/40"
                     : "border-border bg-card hover:border-border/80"
                 }`}
               >
-                {svc.is_recommended && (
-                  <Badge className="absolute -top-3 left-6 px-3 py-0.5 bg-amber-500 text-white text-[10px] font-bold uppercase tracking-widest shadow-sm">
-                    Recomendado
-                  </Badge>
-                )}
-                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-6">
-                  <div className="shrink-0">
-                    <h3 className="font-semibold text-base text-foreground">{svc.name}</h3>
-                    <div className="flex items-baseline gap-1.5 mt-2 flex-wrap">
-                      {svc.discount_pct > 0 ? (
-                        <>
-                          <span className="text-base font-bold text-muted-foreground/50 line-through">${svc.price}</span>
-                          <span className="text-2xl font-bold text-primary">${(svc.price * (1 - svc.discount_pct / 100)).toFixed(0)}</span>
-                        </>
-                      ) : (
-                        <span className="text-2xl font-bold text-foreground">${svc.price}</span>
-                      )}
-                      <span className="text-xs text-muted-foreground uppercase tracking-tight">
-                        {svc.is_recurring && svc.recurring_price ? "setup" : svc.is_recurring ? `/ ${svc.recurring_label ? svc.recurring_label.replace(/^[/\s]+/, "") : (svc.recurring_interval ?? "mes")}` : "pago único"}
-                      </span>
-                    </div>
-                    {svc.recurring_price && (
-                      <span className="text-sm text-muted-foreground">
-                        {(svc.recurring_discount_pct ?? 0) > 0 ? (
-                          <>
-                            <span className="line-through opacity-60">${svc.recurring_price}</span>
-                            {" "}${Math.round(svc.recurring_price * (1 - (svc.recurring_discount_pct ?? 0) / 100))}
-                          </>
-                        ) : (
-                          `$${svc.recurring_price}`
-                        )} / {svc.recurring_label ? svc.recurring_label.replace(/^[/\s]+/, "") : (svc.recurring_interval ?? "mes")}
-                      </span>
-                    )}
-                    {svc.delivery_time && (
-                      <p className="text-[11px] text-muted-foreground/60 mt-1">{svc.delivery_time}</p>
-                    )}
-                  </div>
-                  {!!svc.benefits?.length && (
-                    <ul className="grid gap-1.5 sm:max-w-xs">
-                      {svc.benefits.map((b, i) => (
-                        <li key={i} className="flex items-start gap-2 text-xs text-muted-foreground">
-                          <Check size={13} className="text-primary shrink-0 mt-0.5" /> {b}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
+                <h3 className="font-semibold text-base text-foreground">{svc.name}</h3>
+                {svc.description && <p className="text-xs text-muted-foreground mt-1">{svc.description}</p>}
+                <div className="flex items-baseline gap-1.5 mt-2 flex-wrap">
+                  <span className="text-2xl font-bold text-foreground">{formatAmount(svc.price, svc.currency, 0)}</span>
+                  <span className="text-xs text-muted-foreground uppercase tracking-tight">
+                    {svc.is_recurring && svc.recurring_price ? "setup" : svc.is_recurring ? `/ ${svc.recurring_interval ?? "mensual"}` : "pago único"}
+                  </span>
                 </div>
+                {!!svc.recurring_price && (
+                  <span className="text-sm text-muted-foreground">
+                    {formatAmount(svc.recurring_price, svc.recurring_currency ?? svc.currency, 0)} / {svc.recurring_interval ?? "mensual"}
+                  </span>
+                )}
                 {isSelected && (
                   <div className="absolute top-4 right-4 w-6 h-6 rounded-full bg-primary flex items-center justify-center">
                     <Check size={13} className="text-primary-foreground" />

@@ -1,7 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase, supabasePublic } from "@/lib/supabase";
 import { patchWaConversation, removeWaConversation } from "@/lib/waCache";
-import { ALL_COUNTRY_OPTIONS, COUNTRIES_BY_CURRENCY, type CountryOption } from "@/lib/countries";
 import type {
   CrmContact,
   CrmAppointment,
@@ -34,7 +33,6 @@ import type {
   WaLastMessage,
   CrmWaFlow,
   CrmWaFlowFinalAction,
-  CrmPaymentMethod,
   CrmGoogleEvent,
   CrmSaasAccess,
   
@@ -42,8 +40,6 @@ import type {
   
   
   
-  CrmPrice,
-  CrmEntityFaq,
   CrmWaTemplate,
   WaTemplateContext,
   WaTemplateButton,
@@ -1819,70 +1815,6 @@ export const useToggleConversationLabel = () => {
   });
 };
 
-// ─── Payment Methods ──────────────────────────────────────────────────────────
-
-export const usePaymentMethods = (entityType: string, entityId: string | null) => {
-  return useQuery({
-    queryKey: ["payment_methods", entityType, entityId],
-    queryFn: async () => {
-      if (!entityId) return [] as CrmPaymentMethod[];
-      const { data, error } = await supabase
-        .from("crm_payment_methods")
-        .select("*")
-        .eq("entity_type", entityType)
-        .eq("entity_id", entityId)
-        .order("sort_order");
-      if (error) throw error;
-      return (data ?? []) as CrmPaymentMethod[];
-    },
-    enabled: !!entityId,
-  });
-};
-
-export const useUpsertPaymentMethod = () => {
-  const { user } = useCurrentUser();
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (pm: Omit<CrmPaymentMethod, "id" | "created_at" | "user_id"> & { id?: string }) => {
-      if (pm.id) {
-        const { data, error } = await supabase
-          .from("crm_payment_methods")
-          .update({ type: pm.type, label: pm.label, content: pm.content, sort_order: pm.sort_order, price_id: pm.price_id ?? null, currency: pm.currency ?? null })
-          .eq("id", pm.id)
-          .select()
-          .single();
-        if (error) throw error;
-        return data as CrmPaymentMethod;
-      } else {
-        const { data, error } = await supabase
-          .from("crm_payment_methods")
-          .insert({ ...pm, user_id: user!.id })
-          .select()
-          .single();
-        if (error) throw error;
-        return data as CrmPaymentMethod;
-      }
-    },
-    onSuccess: (_d, vars) => {
-      qc.invalidateQueries({ queryKey: ["payment_methods", vars.entity_type, vars.entity_id] });
-    },
-  });
-};
-
-export const useDeletePaymentMethod = () => {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async ({ id, entityType, entityId }: { id: string; entityType: string; entityId: string }) => {
-      const { error } = await supabase.from("crm_payment_methods").delete().eq("id", id);
-      if (error) throw error;
-      return { entityType, entityId };
-    },
-    onSuccess: (_d, vars) => {
-      qc.invalidateQueries({ queryKey: ["payment_methods", vars.entityType, vars.entityId] });
-    },
-  });
-};
-
 export const useSearchWaMessages = (query: string) => {
   return useQuery({
     queryKey: ["wa_message_search", query],
@@ -2224,132 +2156,6 @@ export const useToggleWaFlow = () => {
       if (error) throw error;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["wa_flows"] }),
-  });
-};
-
-// ─── Multi-currency prices ────────────────────────────────────────────────────
-
-export const usePricesByEntity = (
-  entityType: CrmPrice["entity_type"],
-  entityId: string | null | undefined,
-  kind: CrmPrice["kind"] = "currency",
-) => {
-  const { user } = useCurrentUser();
-  const { ownerUserId } = useStaffPermissions();
-  const uid = ownerUserId ?? user?.id;
-  return useQuery({
-    queryKey: ["crm_prices", entityType, entityId, kind],
-    enabled: !!(uid && entityId),
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("crm_prices")
-        .select("*")
-        .eq("entity_type", entityType)
-        .eq("entity_id", entityId!)
-        .eq("kind", kind)
-        .order("sort_order", { ascending: true });
-      if (error) throw error;
-      return (data ?? []) as CrmPrice[];
-    },
-  });
-};
-
-export const useUpsertPrices = () => {
-  const qc = useQueryClient();
-  const { user } = useCurrentUser();
-  return useMutation({
-    mutationFn: async ({
-      entityType,
-      entityId,
-      prices,
-      kind = "currency",
-    }: {
-      entityType: CrmPrice["entity_type"];
-      entityId: string;
-      prices: { currency: string; price: number; discount_pct?: number | null; title?: string | null; description?: string | null }[];
-      kind?: CrmPrice["kind"];
-    }) => {
-      if (!user?.id) throw new Error("No user");
-      // Delete existing prices of this kind for this entity, then insert fresh
-      // (scoped by `kind` so saving the currency list never touches secondary-price rows, and vice versa)
-      await supabase.from("crm_prices").delete().eq("entity_id", entityId).eq("entity_type", entityType).eq("kind", kind);
-      if (prices.length === 0) return;
-      const { error } = await supabase.from("crm_prices").insert(
-        prices.map((p, i) => ({
-          user_id: user.id,
-          entity_type: entityType,
-          entity_id: entityId,
-          kind,
-          currency: p.currency,
-          price: p.price,
-          discount_pct: p.discount_pct ?? null,
-          title: p.title ?? null,
-          description: p.description ?? null,
-          sort_order: i,
-        }))
-      );
-      if (error) throw error;
-    },
-    onSuccess: (_d, vars) => {
-      qc.invalidateQueries({ queryKey: ["crm_prices", vars.entityType, vars.entityId, vars.kind ?? "currency"] });
-    },
-  });
-};
-
-// ─── Precios secundarios (mismo currency que el base, con título/descripción
-// ─── Entity FAQs ─────────────────────────────────────────────────────────────
-
-export const useFaqsByEntity = (entityType: CrmEntityFaq["entity_type"], entityId: string | null | undefined) => {
-  const { user } = useCurrentUser();
-  const { ownerUserId } = useStaffPermissions();
-  const uid = ownerUserId ?? user?.id;
-  return useQuery({
-    queryKey: ["crm_entity_faqs", entityType, entityId],
-    enabled: !!(uid && entityId),
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("crm_entity_faqs")
-        .select("*")
-        .eq("entity_type", entityType)
-        .eq("entity_id", entityId!)
-        .order("sort_order", { ascending: true });
-      if (error) throw error;
-      return (data ?? []) as CrmEntityFaq[];
-    },
-  });
-};
-
-export const useUpsertFaqs = () => {
-  const qc = useQueryClient();
-  const { user } = useCurrentUser();
-  return useMutation({
-    mutationFn: async ({
-      entityType,
-      entityId,
-      faqs,
-    }: {
-      entityType: CrmEntityFaq["entity_type"];
-      entityId: string;
-      faqs: { question: string; answer: string }[];
-    }) => {
-      if (!user?.id) throw new Error("No user");
-      await supabase.from("crm_entity_faqs").delete().eq("entity_id", entityId).eq("entity_type", entityType);
-      if (faqs.length === 0) return;
-      const { error } = await supabase.from("crm_entity_faqs").insert(
-        faqs.map((f, i) => ({
-          user_id: user.id,
-          entity_type: entityType,
-          entity_id: entityId,
-          question: f.question,
-          answer: f.answer,
-          sort_order: i,
-        }))
-      );
-      if (error) throw error;
-    },
-    onSuccess: (_d, vars) => {
-      qc.invalidateQueries({ queryKey: ["crm_entity_faqs", vars.entityType, vars.entityId] });
-    },
   });
 };
 
@@ -2873,36 +2679,6 @@ export const useConversationMedia = (conversationId: string | null) => {
     },
     enabled: !!user && !!conversationId,
     select: (msgs) => msgs.filter(m => !!m.media_url && (m.media_type === "image" || m.media_type === "document")),
-  });
-};
-
-// ─── Países soportados ────────────────────────────────────────────────────────
-// Derivados de las monedas registradas en crm_prices del usuario.
-// Incluye también la moneda principal de productos y servicios.
-// Es la fuente canónica para todos los selectores de país del sistema.
-export const useSupportedCountries = () => {
-  const { user } = useCurrentUser();
-  const { ownerUserId } = useStaffPermissions();
-  const uid = ownerUserId ?? user?.id;
-  return useQuery({
-    queryKey: ["supported_countries", uid],
-    enabled: !!uid,
-    queryFn: async () => {
-      const currencies = new Set<string>();
-
-      // Monedas explícitas en crm_prices (multi-moneda en servicios)
-      const { data: prices } = await supabase
-        .from("crm_prices")
-        .select("currency")
-        .eq("user_id", uid!);
-      (prices ?? []).forEach((r: { currency: string }) => currencies.add(r.currency));
-
-      // Moneda base de los servicios
-      const { data: services } = await supabase.from("crm_services").select("currency").eq("user_id", uid!);
-      (services ?? []).forEach((r: { currency: string | null }) => r.currency && currencies.add(r.currency));
-
-      return ALL_COUNTRY_OPTIONS.filter(c => currencies.has(c.currency)) as CountryOption[];
-    },
   });
 };
 

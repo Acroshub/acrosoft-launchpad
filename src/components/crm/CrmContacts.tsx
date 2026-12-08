@@ -1186,11 +1186,11 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
 
   const contactServices = useMemo(() => {
     const svcMap = new Map(services.map((s) => [s.id, s]));
-    const map = new Map<string, { serviceName: string; isSaas: boolean }[]>();
+    const map = new Map<string, { serviceName: string }[]>();
     for (const sale of sales) {
       if (!sale.contact_id || !sale.service_id) continue;
       const svc = svcMap.get(sale.service_id);
-      const entry = { serviceName: sale.service_name ?? svc?.name ?? "Servicio", isSaas: svc?.is_saas ?? false };
+      const entry = { serviceName: sale.service_name ?? svc?.name ?? "Servicio" };
       if (!map.has(sale.contact_id)) map.set(sale.contact_id, []);
       const list = map.get(sale.contact_id)!;
       if (!list.some((e) => e.serviceName === entry.serviceName)) list.push(entry);
@@ -1511,7 +1511,7 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
                   hasAccount={!!accountByContact[detail.id]}
                   hasOnboardingSchedule={hasOnboardingSchedule(detail, contacts)}
                   timezoneGuess={guessUsTimezone(onboardingLocation(detail, contacts))}
-                  saasServices={services.filter((s) => s.is_saas)}
+                  planServices={services}
                   isSuperAdmin={isSuperAdmin}
                   onAccessCrm={handleAccessCrm}
                   accessingCrm={accessingCrm}
@@ -1807,7 +1807,7 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
                       hasAccount={!!accountByContact[detail.id]}
                       hasOnboardingSchedule={hasOnboardingSchedule(detail, contacts)}
                       timezoneGuess={guessUsTimezone(onboardingLocation(detail, contacts))}
-                      saasServices={services.filter((s) => s.is_saas)}
+                      planServices={services}
                       isSuperAdmin={isSuperAdmin}
                       onAccessCrm={handleAccessCrm}
                       accessingCrm={accessingCrm}

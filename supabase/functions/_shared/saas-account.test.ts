@@ -37,7 +37,7 @@ function fakeSupabase(opts: { logins?: (string | null)[]; existingUserId?: strin
     from: (table: string) => {
       const result = table === "crm_client_accounts"
         ? { data: opts.linked ?? [], error: null }
-        : table === "crm_services" ? { count: 0, error: null } : { data: opts.profile ?? null, error: null };
+        : { data: opts.profile ?? null, error: null };
       // deno-lint-ignore no-explicit-any
       const query: any = {
         select: () => query,
@@ -67,10 +67,10 @@ Deno.test("el email interno sale del nombre y el número", () => {
 });
 
 Deno.test("onboardingSeed tolera contactos sin formulario", () => {
-  assertEquals(onboardingSeed(null), { businessName: null, services: [], schedule: null, profile: {} });
+  assertEquals(onboardingSeed(null), { businessName: null, schedule: null, profile: {} });
 });
 
-Deno.test("crea la cuenta sin invitación, con el número en el perfil y los servicios del onboarding", async () => {
+Deno.test("crea la cuenta sin invitación, con el número en el perfil y sin crear servicios", async () => {
   const { client, writes, users } = fakeSupabase();
   const result = await createPhoneAccount(client, { contact, adminUserId: "admin" });
 
@@ -83,7 +83,7 @@ Deno.test("crea la cuenta sin invitación, con el número en el perfil y los ser
   assertEquals(profile.contact_phone, "+1 713 555 0101");
   assertEquals(profile.business_name, "Ramírez Trees LLC");
   assertEquals(profile.contact_email, undefined);
-  assertEquals((writes.find((w) => w.table === "crm_services")!.value as Row[]).map((s) => s.name), ["Poda", "Remoción"]);
+  assertEquals(writes.some((w) => w.table === "crm_services"), false);
 });
 
 Deno.test("no crea nada si el número ya abre otra cuenta", async () => {

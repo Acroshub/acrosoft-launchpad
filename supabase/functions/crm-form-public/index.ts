@@ -58,95 +58,19 @@ function extractContact(fields: any[], data: Record<string, any>) {
   return { name, email, phone };
 }
 
-function buildDocKeyMap(fields: any[], data: Record<string, any>): Record<string, any> {
-  const map: Record<string, any> = {};
-  for (const field of fields) {
-    if (field.doc_key) map[field.doc_key] = data[field.id];
-  }
-  return map;
-}
-
-function slugify(text: string): string {
-  return text
-    .toLowerCase()
-    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9\s-]/g, "")
-    .replace(/\s+/g, "-")
-    .replace(/-+/g, "-")
-    .trim();
-}
-
-async function createSaasCalendar(
-  userId: string,
-  contactId: string,
-  docKeyMap: Record<string, any>,
-): Promise<void> {
-  try {
-    const { data: existing } = await supabase
-      .from("crm_calendar_config")
-      .select("id")
-      .eq("contact_id", contactId)
-      .maybeSingle();
-    if (existing) return;
-
-    const businessName = String(docKeyMap?.["business_name"] ?? "").trim() || "Mi Negocio";
-    const availability = docKeyMap?.["schedule"] ?? {};
-    const slug = `${slugify(businessName)}-${Date.now()}`;
-
-    const { data: calendar, error } = await supabase
-      .from("crm_calendar_config")
-      .insert({
-        user_id: userId,
-        contact_id: contactId,
-        name: businessName,
-        slug,
-        availability,
-        duration_min: 60,
-        buffer_min: 0,
-        min_advance_hours: 1,
-        max_future_days: 30,
-        schedule_interval: 60,
-      })
-      .select("id")
-      .single();
-
-    if (error || !calendar) {
-      console.error("createSaasCalendar — insert failed:", error);
-      return;
-    }
-
-    const { data: contact } = await supabase
-      .from("crm_contacts")
-      .select("custom_fields")
-      .eq("id", contactId)
-      .single();
-
-    const existingCf = (contact?.custom_fields as object) ?? {};
-    await supabase
-      .from("crm_contacts")
-      .update({ custom_fields: { ...existingCf, _saas_calendar_id: calendar.id } })
-      .eq("id", contactId);
-  } catch (e) {
-    console.error("createSaasCalendar (non-fatal):", e);
-  }
-}
-
 /**
  * Registers a sale when a `services` field is submitted.
- * If the service has is_saas = true, creates a SaaS calendar and client account.
  */
 async function handleServicesField(
   userId: string,
   contactId: string,
   contactName: string,
   serviceId: string,
-  siteUrl: string,
-  docKeyMap: Record<string, any>,
 ): Promise<void> {
   try {
     const { data: service, error } = await supabase
       .from("crm_services")
-      .select("id, name, price, recurring_price, currency, is_saas, is_recurring, discount_pct, recurring_discount_pct")
+      .select("id, name, price, currency")
       .eq("id", serviceId)
       .eq("user_id", userId)
       .single();
@@ -168,87 +92,17 @@ async function handleServicesField(
 
     if (existingSale) return;
 
-    // ── Register the sale (apply setup discount) ─────────────────────────────
-    const discountPct = (service as any).discount_pct ?? 0;
-    const finalAmount = discountPct > 0
-      ? service.price * (1 - discountPct / 100)
-      : service.price;
-
     await supabase.from("crm_sales").insert({
       user_id:        userId,
       contact_id:     contactId,
       contact_name:   contactName,
       service_id:     service.id,
       service_name:   service.name,
-      amount:         finalAmount,
+      amount:         service.price,
       currency:       service.currency ?? "USD",
       type:           "initial",
       notes:          "[Venta automática via formulario]",
     });
-
-    // ── If SaaS service, create calendar + client account ──────────────────
-    if (service.is_saas) {
-      await createSaasCalendar(userId, contactId, docKeyMap);
-
-      // Verify no existing account first
-      const { data: existing } = await supabase
-        .from("crm_client_accounts")
-        .select("id, status")
-        .eq("contact_id", contactId)
-        .maybeSingle();
-
-      if (!existing) {
-        // Load contact for invite + business profile seed
-        const { data: contact } = await supabase
-          .from("crm_contacts")
-          .select("email, custom_fields")
-          .eq("id", contactId)
-          .single();
-
-        if (contact?.email) {
-          const { data: inviteData, error: inviteErr } = await supabase.auth.admin.inviteUserByEmail(
-            contact.email,
-            {
-              redirectTo: `${siteUrl}/crm-setup`,
-              data: { full_name: contactName, account_type: "saas_client", admin_user_id: userId },
-            }
-          );
-          if (!inviteErr && inviteData) {
-            await supabase.from("crm_client_accounts").insert({
-              admin_user_id: userId,
-              contact_id: contactId,
-              client_user_id: inviteData.user.id,
-              client_email: contact.email,
-              status: "pending",
-            });
-
-            // Seed business profile for the new SaaS client
-            try {
-              const cf = (contact.custom_fields as Record<string, any>) ?? {};
-              const logoUrl: string | null = typeof cf._logo_url === "string" ? cf._logo_url : null;
-              const { data: existingProfile } = await supabase
-                .from("crm_business_profile")
-                .select("id")
-                .eq("user_id", inviteData.user.id)
-                .maybeSingle();
-              if (!existingProfile) {
-                await supabase.from("crm_business_profile").insert({
-                  user_id: inviteData.user.id,
-                  business_name: contactName,
-                  contact_email: contact.email,
-                  logo_url: logoUrl,
-                  color_primary: "#2563EB",
-                  color_secondary: "#1E40AF",
-                  color_accent: "#DBEAFE",
-                });
-              }
-            } catch (e) {
-              console.error("Business profile seed from form (non-fatal):", e);
-            }
-          }
-        }
-      }
-    }
   } catch (e) {
     console.error("handleServicesField (non-fatal):", e);
   }
@@ -283,7 +137,7 @@ async function handleLogoField(
 
     if (!logoUrl) return; // no real upload happened (only filenames or empty)
 
-    // Persist on the contact so create-saas-client / handleServicesField can read it later
+    // Persist on the contact so create-saas-client can read it later
     const { data: contact } = await supabase
       .from("crm_contacts")
       .select("custom_fields")
@@ -361,7 +215,7 @@ Deno.serve(async (req) => {
         .maybeSingle(),
       supabase
         .from("crm_services")
-        .select("id, name, description, price, currency, is_recurring, recurring_price, recurring_interval, recurring_label, recurring_currency, delivery_time, benefits, is_recommended, sort_order, discount_pct, recurring_discount_pct, images, active")
+        .select("id, name, description, price, currency, is_recurring, recurring_price, recurring_interval, recurring_currency, sort_order, active")
         .eq("user_id", form.user_id)
         .eq("active", true)
         .order("sort_order", { ascending: true }),
@@ -467,9 +321,7 @@ Deno.serve(async (req) => {
       if (servicesField) {
         const selectedServiceId = data?.[servicesField.id];
         if (selectedServiceId && isValidUUID(selectedServiceId)) {
-          const siteUrl = Deno.env.get("SITE_URL") ?? "http://localhost:5173";
-          const docKeyMap = buildDocKeyMap(allFields, data ?? {});
-          await handleServicesField(form.user_id, contactId, contactName || name || "Sin nombre", selectedServiceId, siteUrl, docKeyMap);
+          await handleServicesField(form.user_id, contactId, contactName || name || "Sin nombre", selectedServiceId);
         }
       }
     }

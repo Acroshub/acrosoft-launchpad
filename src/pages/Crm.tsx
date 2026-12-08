@@ -200,14 +200,8 @@ const Crm = () => {
       case "overview":  return <CrmOverview onNavigate={navigateTo} isSuperAdmin={effectiveIsAdmin} />;
       case "mi_cuenta": return <CrmMyAccount />;
       case "business":  return (!isStaff || can("mi_negocio_datos","read")) ? <CrmBusiness /> : null;
-      case "servicios": return (!isStaff || can("servicios","read")) ? (
-        <CrmServices
-          isSuperAdmin={effectiveIsAdmin}
-          canEdit={!isStaff || can("servicios","edit")}
-          canCreate={!isStaff || can("servicios","create")}
-          canDelete={!isStaff || can("servicios","delete")}
-        />
-      ) : null;
+      // Solo el superadmin. Si otra cuenta tenía guardada esta vista, cae en Inicio.
+      case "servicios": return effectiveIsAdmin ? <CrmServices /> : <CrmOverview onNavigate={navigateTo} />;
       case "calendar":  return can("calendarios","read")    ? <CrmCalendar onNavigateToContact={handleNavigateToContact} />  : null;
       case "forms":     return can("formularios","read")    ? <CrmForms />     : null;
       case "contacts":  return can("contactos","read")      ? <CrmContacts isSuperAdmin={effectiveIsAdmin} initialContactId={pendingContactId} /> : null;
@@ -258,6 +252,7 @@ const Crm = () => {
                 return visibleChildren.length ? { ...n, children: visibleChildren } : null;
               }
               if (!allowedNavItems.has(n.id)) return null;
+              if (n.id === "servicios" && !effectiveIsAdmin) return null;
               return n;
             })
             .filter((n): n is NavItem => n !== null);
