@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import OnboardingAcros from "./OnboardingAcros";
 
-vi.mock("@/lib/piscinasFunnel", () => ({ addNoindex: vi.fn(() => () => {}) }));
+vi.mock("@/lib/noindex", () => ({ addNoindex: vi.fn(() => () => {}) }));
 vi.setConfig({ testTimeout: 20000 });
 
 // Réplica reducida de la estructura real guardada en crm_forms (slug onboarding-acros): una pestaña por sección, un radio con campo condicional y un repetible obligatorio.

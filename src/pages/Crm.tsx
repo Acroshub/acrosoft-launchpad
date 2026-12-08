@@ -4,7 +4,7 @@ import {
   LayoutDashboard, CalendarDays, Users, LogOut, ClipboardList, User,
   Store, Settings, DollarSign, ShieldOff, Loader2,
   PlayCircle, Sparkles, GraduationCap, Menu, X, ChevronRight, ShoppingBag, BookOpen, Briefcase,
-  TrendingUp, Plus, History, RefreshCcw, Mail, CreditCard, Bell,
+  TrendingUp, Plus, History, RefreshCcw, Mail, Bell,
 } from "lucide-react";
 import AcrosoftLogo from "@/components/shared/AcrosoftLogo";
 import WhatsAppIcon from "@/components/shared/WhatsAppIcon";
@@ -20,7 +20,6 @@ import CrmSettings from "@/components/crm/CrmSettings";
 import CrmVentas from "@/components/crm/CrmVentas";
 import CrmAgentIA from "@/components/crm/CrmAgentIA";
 import CrmComunicaciones from "@/components/crm/CrmComunicaciones";
-import CrmStripe from "@/components/crm/CrmStripe";
 import CrmServices from "@/components/crm/CrmServices";
 import CrmProductosDigitales from "@/components/crm/CrmProductosDigitales";
 import CrmPushNotifications from "@/components/crm/CrmPushNotifications";
@@ -28,7 +27,7 @@ import { useBusinessProfile, useMyClientAccount, useMyAccessBlocked, useSales, u
 
 const SUPER_ADMIN_EMAIL = "e.daniel.acero.r@gmail.com";
 
-export type View = "overview" | "mi_cuenta" | "business" | "servicios" | "productos_digitales" | "calendar" | "forms" | "contacts" | "ventas_reporte" | "ventas_registrar" | "ventas_historial" | "ventas_renovaciones" | "ventas_stripe" | "settings" | "agente_ia" | "comunicaciones" | "push_notificaciones";
+export type View = "overview" | "mi_cuenta" | "business" | "servicios" | "productos_digitales" | "calendar" | "forms" | "contacts" | "ventas_reporte" | "ventas_registrar" | "ventas_historial" | "ventas_renovaciones" | "settings" | "agente_ia" | "comunicaciones" | "push_notificaciones";
 
 type NavChild = { id: View; label: string; icon: React.ElementType };
 type NavItem = { id: string; label: string; icon: React.ElementType; group: string; children?: NavChild[] };
@@ -50,7 +49,6 @@ const VENTAS_CHILDREN: NavChild[] = [
   { id: "ventas_historial",    label: "Historial",        icon: History    },
   { id: "ventas_registrar",    label: "Registrar Manual", icon: Plus       },
   { id: "ventas_renovaciones", label: "Renovaciones",     icon: RefreshCcw },
-  { id: "ventas_stripe",       label: "Stripe",           icon: CreditCard },
 ];
 
 const CRM_CHILDREN: NavChild[] = [
@@ -77,7 +75,6 @@ const navItems: NavItem[] = [
 const EXTRA_CHILD_VISIBILITY: Partial<Record<View, (ctx: { effectiveIsAdmin: boolean; isSaasClient: boolean }) => boolean>> = {
   // En desarrollo — visible solo para el admin de Acrosoft, no para clientes SaaS ni staff.
   comunicaciones: ({ effectiveIsAdmin }) => effectiveIsAdmin,
-  ventas_stripe: ({ effectiveIsAdmin }) => effectiveIsAdmin,
   push_notificaciones: ({ effectiveIsAdmin }) => effectiveIsAdmin,
 };
 
@@ -104,7 +101,7 @@ const Crm = () => {
   const brandLogo    = isBranded ? (businessProfile?.logo_url ?? null) : null;
   const brandPrimary = isBranded ? (businessProfile?.color_primary ?? null) : null;
 
-  const VALID_VIEWS: View[] = ["overview","mi_cuenta","business","servicios","productos_digitales","calendar","forms","contacts","ventas_reporte","ventas_registrar","ventas_historial","ventas_renovaciones","ventas_stripe","settings","agente_ia","comunicaciones","push_notificaciones"];
+  const VALID_VIEWS: View[] = ["overview","mi_cuenta","business","servicios","productos_digitales","calendar","forms","contacts","ventas_reporte","ventas_registrar","ventas_historial","ventas_renovaciones","settings","agente_ia","comunicaciones","push_notificaciones"];
   const [view, setViewRaw]                         = useState<View>(() => {
     const saved = localStorage.getItem("crm_view") as View | null;
     return saved && VALID_VIEWS.includes(saved) ? saved : "overview";
@@ -227,7 +224,6 @@ const Crm = () => {
       case "ventas_historial":    return can("ventas_reporte","read")   ? <CrmVentas section="historial" onNavigate={navigateTo} />    : null;
       case "ventas_registrar":    return can("ventas_registrar","read") ? <CrmVentas section="registrar" onNavigate={navigateTo} />    : null;
       case "ventas_renovaciones": return can("ventas_registrar","read") ? <CrmVentas section="renovaciones" onNavigate={navigateTo} /> : null;
-      case "ventas_stripe": return effectiveIsAdmin ? <CrmStripe /> : null;
       case "settings":  return !isStaff                     ? <CrmSettings isSuperAdmin={effectiveIsAdmin} isSaasClient={isSaasClient} /> : null;
       case "agente_ia":    return <CrmAgentIA
         isSuperAdmin={effectiveIsAdmin}

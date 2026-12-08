@@ -11,7 +11,7 @@ import {
 
 export const CONSULTORIA_TREE_PATH = "/consultoria-mkt-tree";
 
-/** Clave del producto para `data-product` y para identificar esta landing en eventos. No es un producto de Stripe: la consultoría es gratis. */
+/** Clave del producto para `data-product` y para identificar esta landing en eventos. La consultoría es gratis. */
 export const CONSULTORIA_TREE_SLUG = "consultoria-mkt-tree";
 
 /** El MISMO calendario de /estimados-ty (único calendario del CRM de la cuenta admin: 30 min, aviso mínimo de 6 h, la ventana de reserva la define el calendario en el CRM). */

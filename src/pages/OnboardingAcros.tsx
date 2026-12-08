@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import AcrosoftLogo from "@/components/shared/AcrosoftLogo";
 import FormRenderer from "@/components/crm/FormRenderer";
-import { addNoindex } from "@/lib/piscinasFunnel";
+import { addNoindex } from "@/lib/noindex";
 import { isEstimadosPreview } from "@/lib/estimadosPreview";
 import { ONBOARDING_FORM_ID } from "@/lib/onboardingDoc";
 

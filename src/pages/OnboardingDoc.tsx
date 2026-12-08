@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { useParams } from "react-router-dom";
 import { AlertTriangle, Check, FileX, Loader2 } from "lucide-react";
 import AcrosoftLogo from "@/components/shared/AcrosoftLogo";
-import { addNoindex } from "@/lib/piscinasFunnel";
+import { addNoindex } from "@/lib/noindex";
 import { ONBOARDING_DOC_MAX_CHARS, sanitizeDocHtml } from "@/lib/onboardingDoc";
 
 // /onboarding-google/:token — documento público y editable («como un Google Docs») con la copia del onboarding de un cliente. Cualquiera con el

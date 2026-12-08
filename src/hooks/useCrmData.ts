@@ -899,56 +899,6 @@ export const useDeleteEmailTemplate = () => {
   });
 };
 
-// ─── Stripe (conexión — Milestone 1) ──────────────────────────────────────────
-export type StripeConnectionStatus = {
-  connected: boolean;
-  mode?: "test" | "live";
-  publishable_key?: string | null;
-  account_email?: string | null;
-  last_verified_at?: string | null;
-  has_webhook_secret?: boolean;
-};
-
-export const useStripeConnectionStatus = () => {
-  const { user } = useCurrentUser();
-  return useQuery({
-    queryKey: ["stripe_connection_status", user?.id],
-    queryFn: async () => {
-      const { data, error } = await supabase.functions.invoke("stripe-connection-status");
-      if (error) throw error;
-      if (data?.error) throw new Error(data.error);
-      return data as StripeConnectionStatus;
-    },
-    enabled: !!user,
-  });
-};
-
-export const useSaveStripeKeys = () => {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (payload: { mode?: "test" | "live"; secret_key?: string; publishable_key?: string; webhook_secret?: string }) => {
-      const { data, error } = await supabase.functions.invoke("stripe-save-keys", { body: payload });
-      if (error) throw error;
-      if (data?.error) throw new Error(data.error);
-      return data as { success: true };
-    },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["stripe_connection_status"] }),
-  });
-};
-
-export const useDisconnectStripe = () => {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async () => {
-      const { data, error } = await supabase.functions.invoke("stripe-disconnect");
-      if (error) throw error;
-      if (data?.error) throw new Error(data.error);
-      return data as { success: true };
-    },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["stripe_connection_status"] }),
-  });
-};
-
 // ─── PUBLIC HOOKS (no auth required) ──────────────────────────────────────────
 
 export const usePublicServices = (userId?: string | null, allowedIds?: string[]) =>

@@ -6,7 +6,7 @@ import type { ComponentType } from "react";
 
 const px = vi.hoisted(() => ({ init: vi.fn(), track: vi.fn() }));
 vi.mock("@/lib/metaPixel", () => ({ initMetaPixel: px.init, trackMetaEvent: px.track }));
-vi.mock("@/lib/piscinasFunnel", () => ({ addNoindex: vi.fn(() => () => {}) }));
+vi.mock("@/lib/noindex", () => ({ addNoindex: vi.fn(() => () => {}) }));
 vi.setConfig({ testTimeout: 20000 });
 
 const VISITOR = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";

@@ -26,22 +26,9 @@ const CourseAccess = lazy(() => import("./pages/CourseAccess.tsx"));
 const CoursePlayer = lazy(() => import("./pages/CoursePlayer.tsx"));
 const WebsitesCatalog = lazy(() => import("./pages/websites/WebsitesCatalog.tsx"));
 const WebsiteViewer = lazy(() => import("./pages/websites/WebsiteViewer.tsx"));
-const Toefl = lazy(() => import("./pages/Toefl.tsx"));
-const TyToefl = lazy(() => import("./pages/TyToefl.tsx"));
 const ToeflPlataforma = lazy(() => import("./pages/ToeflPlataforma.tsx"));
 const PrimerosAuxiliosBebeApp = lazy(() => import("./pages/PrimerosAuxiliosBebeApp.tsx"));
-const AuxiliosLp = lazy(() => import("./pages/AuxiliosLp.tsx"));
-const AuxiliosTy = lazy(() => import("./pages/AuxiliosTy.tsx"));
-const PiscinasLp = lazy(() => import("./pages/PiscinasLp.tsx"));
-const PiscinasLp2 = lazy(() => import("./pages/PiscinasLp2.tsx"));
-const PiscinasLp3 = lazy(() => import("./pages/PiscinasLp3.tsx"));
-const PiscinasLp4 = lazy(() => import("./pages/PiscinasLp4.tsx"));
-const PiscinasUp1 = lazy(() => import("./pages/PiscinasUp1.tsx"));
-const PiscinasUp2 = lazy(() => import("./pages/PiscinasUp2.tsx"));
-const PiscinasTy = lazy(() => import("./pages/PiscinasTy.tsx"));
-const EstimadosLp = lazy(() => import("./pages/EstimadosLp.tsx"));
-const EstimadosTy = lazy(() => import("./pages/EstimadosTy.tsx"));
-const EstimadosGracias = lazy(() => import("./pages/EstimadosGracias.tsx"));
+const SoporteCompra = lazy(() => import("./pages/SoporteCompra.tsx"));
 const ConsultoriaMktTree = lazy(() => import("./pages/ConsultoriaMktTree.tsx"));
 const WebsiteHvac = lazy(() => import("./pages/WebsiteHvac.tsx"));
 const WebsiteTreeSplit = lazy(() => import("./pages/WebsiteTreeSplit.tsx"));
@@ -85,26 +72,13 @@ const App = () => (
             <Route path="/terms-and-conditions" element={<TermsAndConditions />} />
             <Route path="/sms-reminders" element={<SmsReminders />} />
             <Route path="/oauth/google-calendar" element={<GoogleCalendarCallback />} />
-            <Route path="/toefl" element={<Toefl />} />
-            <Route path="/toefl-ty" element={<TyToefl />} />
+            {/* Antiguas páginas de venta y de descarga: llevan a soporte para quien ya compró */}
+            {["/toefl", "/toefl-ty", "/auxilios-lp", "/auxilios-ty", "/piscinas-lp", "/piscinas-lp2", "/piscinas-lp3", "/piscinas-lp4", "/piscinas-up1", "/piscinas-up2", "/piscinas-ty", "/estimados-lp", "/estimados-ty", "/estimados-gracias", "/frances", "/ty-frances"].map((path) => (
+              <Route key={path} path={path} element={<SoporteCompra />} />
+            ))}
             {/* Bono 1 del ebook TOEFL: webapp con contraseña compartida; maneja sus propias sub-rutas */}
             <Route path="/toefl-plataforma/*" element={<ToeflPlataforma />} />
             <Route path="/primeros-auxilios-bebe-app/*" element={<PrimerosAuxiliosBebeApp />} />
-            <Route path="/auxilios-lp" element={<AuxiliosLp />} />
-            <Route path="/auxilios-ty" element={<AuxiliosTy />} />
-            {/* Embudo «Kit Llena tu Calendario de Piscinas»: landing, upsell 1 (campaña), upsell 2 (gestión) y thank-you con la descarga */}
-            <Route path="/piscinas-lp" element={<PiscinasLp />} />
-            <Route path="/piscinas-lp2" element={<PiscinasLp2 />} />
-            <Route path="/piscinas-lp3" element={<PiscinasLp3 />} />
-            <Route path="/piscinas-lp4" element={<PiscinasLp4 />} />
-            <Route path="/piscinas-up1" element={<PiscinasUp1 />} />
-            <Route path="/piscinas-up2" element={<PiscinasUp2 />} />
-            <Route path="/piscinas-ty" element={<PiscinasTy />} />
-            {/* Landing «+50 Anuncios Virales - Mega Pack para Negocios de Tree Services» (nace con noindex) y su página post-compra: regalo de llamada de consultoría + descarga */}
-            <Route path="/estimados-lp" element={<EstimadosLp />} />
-            <Route path="/estimados-ty" element={<EstimadosTy />} />
-            {/* Página FINAL del embudo (tras agendar la llamada): barra al 100 % con confeti, cómo descargar el kit, resumen de la cita, ayuda. Aquí sale el evento Lead. */}
-            <Route path="/estimados-gracias" element={<EstimadosGracias />} />
             {/* Landing de agendamiento «Consultoría de marketing gratis para Tree Services»: VSL + el mismo calendario de /estimados-ty (nace con noindex) */}
             <Route path="/consultoria-mkt-tree" element={<ConsultoriaMktTree />} />
             <Route path="/website-hvac" element={<WebsiteHvac />} />

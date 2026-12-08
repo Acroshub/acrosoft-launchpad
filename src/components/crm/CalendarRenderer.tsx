@@ -152,7 +152,7 @@ const inputCls =
 
 
 /**
- * Datos que la página que incrusta el calendario ya conoce (p. ej. el nombre y el correo de una compra en Stripe). Esos campos no
+ * Datos que la página que incrusta el calendario ya conoce (p. ej. el nombre y el correo de una compra). Esos campos no
  * se vuelven a pedir, pero SÍ viajan con la reserva: el CRM recibe el contacto completo. Sin esto el formulario es el de siempre.
  */
 export interface BookingPrefill {

@@ -135,53 +135,6 @@ verify_jwt = false
 [functions.marketing-tree-request]
 verify_jwt = false
 
-# ── Ebooks (fuera del CRM multi-tenant) ──────────────────────────────────────
-# stripe-webhook lo llama Stripe directo, sin JWT — se protege verificando la
-# firma Stripe-Signature contra STRIPE_WEBHOOK_SECRET.
-
-[functions.stripe-webhook]
-verify_jwt = false
-
-# toefl-get-order: pública (la usa /toefl-ty sin sesión de usuario), protegida por el
-# session_id de Stripe (aleatorio, solo lo tiene quien acaba de pagar). Devuelve el
-# resumen de la compra y el acceso a la plataforma TOEFL Audio Lab.
-[functions.toefl-get-order]
-verify_jwt = false
-
-# auxilios-get-order: pública (la usa /auxilios-ty sin sesión de usuario), protegida por el
-# session_id de Stripe. Devuelve el resumen de la compra y el acceso a la webapp de
-# Primeros Auxilios del Bebé (sin descarga).
-[functions.auxilios-get-order]
-verify_jwt = false
-
-# piscinas-get-order: pública (la usa /piscinas-ty sin sesión de usuario), protegida por el
-# session_id de Stripe. Devuelve el resumen de la compra del kit y la URL de descarga del ZIP.
-[functions.piscinas-get-order]
-verify_jwt = false
-
-# estimados-get-order: pública (la usa /estimados-ty sin sesión de usuario), protegida por el
-# session_id de Stripe. Devuelve nombre y correo del comprador (para precargar el calendario de la
-# llamada de regalo) y la URL de descarga del ZIP.
-[functions.estimados-get-order]
-verify_jwt = false
-
-# product-track-event: pública (la llaman las landings /<palabra>-lp sin sesión). UNA función para todos los
-# productos: reenvía ViewContent e InitiateCheckout a la API de Conversiones usando pixel, token, precio y
-# landing del catálogo (ebook-catalog.ts, bloque `tracking`). Se protege con lista de eventos, producto del
-# catálogo, origen permitido y límite por IP.
-[functions.product-track-event]
-verify_jwt = false
-
-# piscinas-create-checkout: pública (la llaman las landings /piscinas-lp… sin sesión). Crea la Checkout Session del
-# kit que guarda la tarjeta para el cobro en un clic de los upsells. Valida origen y limita por IP.
-[functions.piscinas-create-checkout]
-verify_jwt = false
-
-# piscinas-upsell-charge: pública (la llaman /piscinas-up1 y /piscinas-up2). Cobra el upsell con la tarjeta guardada
-# del kit; el "token" es el session_id de Stripe de esa compra. Idempotente.
-[functions.piscinas-upsell-charge]
-verify_jwt = false
-
 # login-with-phone: pública (la llama /login sin sesión). Resuelve número → cuenta en el servidor y hace el
 # signInWithPassword; devuelve solo la sesión (nunca el email). Límite por IP y por número vía check_rate_limit.
 [functions.login-with-phone]

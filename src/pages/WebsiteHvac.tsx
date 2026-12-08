@@ -18,7 +18,7 @@ import {
 import type { WebsiteHvacConfirmId, WebsiteHvacForm } from "@/lib/websiteHvacConfig";
 import { isEstimadosPreview } from "@/lib/estimadosPreview";
 import { initMetaPixel, trackMetaEvent } from "@/lib/metaPixel";
-import { addNoindex } from "@/lib/piscinasFunnel";
+import { addNoindex } from "@/lib/noindex";
 import { uuid } from "@/lib/uuid";
 
 // /website-hvac — landing de CAPTACIÓN: se regala el diseño y la creación de un website profesional a dueños de negocios de HVAC en EE.UU. (solo pagan

@@ -111,7 +111,7 @@ export function canAccessItem(
  */
 export function visibleNavItems(staffRecord: CrmStaff | null): Set<string> {
   if (!staffRecord) {
-    return new Set(["overview", "servicios", "productos_digitales", "business", "calendar", "forms", "contacts", "ventas_reporte", "ventas_registrar", "ventas_historial", "ventas_renovaciones", "ventas_stripe", "settings", "agente_ia", "comunicaciones", "push_notificaciones"]);
+    return new Set(["overview", "servicios", "productos_digitales", "business", "calendar", "forms", "contacts", "ventas_reporte", "ventas_registrar", "ventas_historial", "ventas_renovaciones", "settings", "agente_ia", "comunicaciones", "push_notificaciones"]);
   }
 
   const can = buildPermChecker(staffRecord);
@@ -129,7 +129,7 @@ export function visibleNavItems(staffRecord: CrmStaff | null): Set<string> {
   if (can("ventas_reporte",   "read")) { visible.add("ventas_reporte"); visible.add("ventas_historial"); }
   if (can("ventas_registrar", "read")) { visible.add("ventas_registrar"); visible.add("ventas_renovaciones"); }
   if (can("agente_ia",    "read")) visible.add("agente_ia");
-  // Comunicaciones, Stripe y Notificaciones Push: solo el admin de Acrosoft (filtrado adicional en Crm.tsx) — staff no accede
+  // Comunicaciones y Notificaciones Push: solo el admin de Acrosoft (filtrado adicional en Crm.tsx) — staff no accede
 
   return visible;
 }

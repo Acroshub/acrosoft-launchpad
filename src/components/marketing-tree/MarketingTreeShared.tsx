@@ -8,7 +8,7 @@ import { MARKETING_TREE_PIXEL_ID, marketingTreeEventParams } from "@/lib/marketi
 import type { MarketingTreeVariant } from "@/lib/marketingTreeConfig";
 import { isEstimadosPreview } from "@/lib/estimadosPreview";
 import { initMetaPixel, trackMetaEvent } from "@/lib/metaPixel";
-import { addNoindex } from "@/lib/piscinasFunnel";
+import { addNoindex } from "@/lib/noindex";
 import { uuid } from "@/lib/uuid";
 
 // Piezas comunes a las dos versiones de /marketing-tree (split test): la de una sola pantalla y la de pasos.

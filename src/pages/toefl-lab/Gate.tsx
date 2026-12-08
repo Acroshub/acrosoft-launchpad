@@ -1,5 +1,6 @@
 import { Eye, EyeOff, Loader2, Lock } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import { soporteComprasUrl } from "@/lib/soporteCompras";
 import { LabError, loginWithPassword } from "./lab-client";
 import type { LabContent } from "./types";
 import { Brand } from "./ui";
@@ -65,6 +66,12 @@ export function Gate({ onUnlock, notice }: { onUnlock: (content: LabContent) => 
         <button type="submit" className="tl-btn tl-btn-amber tl-btn-block" disabled={busy || !password.trim()}>
           {busy ? <><Loader2 className="tl-spin" aria-hidden="true" /> Verificando…</> : "Entrar"}
         </button>
+        <p className="tl-gate-help" style={{ marginTop: 16 }}>
+          ¿Perdiste tu contraseña?{" "}
+          <a href={soporteComprasUrl("Hola, compré la guía TOEFL y necesito recuperar mi acceso.")} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "underline" }}>
+            Escríbenos por WhatsApp
+          </a>
+        </p>
       </form>
     </main>
   );

@@ -1,5 +1,6 @@
 import { Eye, EyeOff, HeartPulse, Loader2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import { soporteComprasUrl } from "@/lib/soporteCompras";
 import { PackError, loginWithPassword } from "./client";
 import { DISCLAIMER } from "./constants";
 import type { PackContent } from "./types";
@@ -63,6 +64,12 @@ export function Gate({ onUnlock, notice }: { onUnlock: (content: PackContent) =>
         <button type="submit" className="pab-btn pab-btn-primary pab-btn-block" disabled={busy || !password.trim()}>
           {busy ? <><Loader2 className="pab-spin" aria-hidden="true" /> Verificando…</> : "Entrar"}
         </button>
+        <p className="pab-fine">
+          ¿Perdiste tu contraseña?{" "}
+          <a href={soporteComprasUrl("Hola, compré Primeros Auxilios del Bebé y necesito recuperar mi acceso.")} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "underline" }}>
+            Escríbenos por WhatsApp
+          </a>
+        </p>
         <p className="pab-fine">{DISCLAIMER}</p>
       </form>
     </main>

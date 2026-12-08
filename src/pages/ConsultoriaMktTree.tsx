@@ -24,7 +24,7 @@ import {
 import { ESTIMADOS_IMG as IMG } from "@/lib/estimadosConfig";
 import { isEstimadosPreview } from "@/lib/estimadosPreview";
 import { initMetaPixel, trackMetaEvent } from "@/lib/metaPixel";
-import { addNoindex } from "@/lib/piscinasFunnel";
+import { addNoindex } from "@/lib/noindex";
 import { formatBookingSummary } from "@/lib/slotTime";
 import { uuid } from "@/lib/uuid";
 

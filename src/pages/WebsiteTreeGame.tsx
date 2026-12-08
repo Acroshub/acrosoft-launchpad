@@ -19,7 +19,7 @@ import {
 import type { WebsiteTreeConfirmId, WebsiteTreeForm } from "@/lib/websiteTreeConfig";
 import { isEstimadosPreview } from "@/lib/estimadosPreview";
 import { initMetaPixel, trackMetaEvent } from "@/lib/metaPixel";
-import { addNoindex } from "@/lib/piscinasFunnel";
+import { addNoindex } from "@/lib/noindex";
 import { uuid } from "@/lib/uuid";
 import type { WebsiteTreeSplit } from "@/lib/websiteTreeSplit";
 

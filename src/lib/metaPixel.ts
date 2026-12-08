@@ -77,7 +77,7 @@ export function initMetaPixel(pixelId?: string): void {
 
 /**
  * eventId es opcional pero clave para Purchase: si el mismo evento también se
- * manda por Conversions API (server-side, ver stripe-webhook), Meta necesita
+ * manda por Conversions API (server-side), Meta necesita
  * el mismo event_id de los dos lados para deduplicar y no contar la compra
  * dos veces.
  *

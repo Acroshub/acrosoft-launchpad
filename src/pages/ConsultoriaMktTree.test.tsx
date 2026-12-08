@@ -14,7 +14,7 @@ vi.mock("@/lib/consultoriaTreeConfig", async (importOriginal) => {
   };
 });
 vi.mock("@/lib/metaPixel", () => ({ initMetaPixel: vi.fn(), trackMetaEvent: vi.fn() }));
-vi.mock("@/lib/piscinasFunnel", () => ({ addNoindex: vi.fn(() => () => {}) }));
+vi.mock("@/lib/noindex", () => ({ addNoindex: vi.fn(() => () => {}) }));
 
 const calendar = vi.hoisted(() => ({
   props: null as null | Record<string, unknown>,
@@ -36,7 +36,7 @@ vi.mock("@/components/crm/CalendarRenderer", async () => {
 
 import ConsultoriaMktTree from "./ConsultoriaMktTree";
 import { initMetaPixel, trackMetaEvent } from "@/lib/metaPixel";
-import { addNoindex } from "@/lib/piscinasFunnel";
+import { addNoindex } from "@/lib/noindex";
 
 const tracked = () => (trackMetaEvent as unknown as ReturnType<typeof vi.fn>).mock.calls;
 const follows = (a: Node, b: Node) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
