@@ -79,40 +79,10 @@ const FilterSelect = ({ value, onChange, children }: {
   </div>
 );
 
-const SalesTrendCard = ({ sales, className = "" }: { sales: CrmSale[]; className?: string }) => {
-  const [filterProduct, setFilterProduct] = useState("all");
-  const [filterCurrency, setFilterCurrency] = useState("all");
-  const [filterRange, setFilterRange] = useState<DateRange>(getDefaultSalesRange);
-
-  const confirmedSales = useMemo(
-    () => sales.filter(s => s.status !== "pending_review" && s.status !== "rejected"),
-    [sales]
-  );
-
-  const productOptions = useMemo(() => {
-    const set = new Set<string>();
-    for (const s of confirmedSales) set.add(s.course_name ?? s.service_name ?? s.product_name ?? "Venta");
-    return [...set].sort((a, b) => a.localeCompare(b));
-  }, [confirmedSales]);
-
-  const currencyOptions = useMemo(
-    () => [...new Set(confirmedSales.map(s => s.currency ?? "USD"))],
-    [confirmedSales]
-  );
-
-  const filteredSales = useMemo(() => {
-    return confirmedSales.filter(s => {
-      const created = new Date(s.created_at);
-      if (created < filterRange.from || created > filterRange.to) return false;
-      if (filterCurrency !== "all" && (s.currency ?? "USD") !== filterCurrency) return false;
-      if (filterProduct !== "all") {
-        const label = s.course_name ?? s.service_name ?? s.product_name ?? "Venta";
-        if (label !== filterProduct) return false;
-      }
-      return true;
-    });
-  }, [confirmedSales, filterRange, filterCurrency, filterProduct]);
-
+/** Totales y gráfica de las ventas que se le pasen (ya filtradas y confirmadas). La usan Inicio y Ventas. */
+export const SalesSummary = ({ sales: filteredSales, rangeLabel, metricsClassName = "grid-cols-2" }: {
+  sales: CrmSale[]; rangeLabel: string; metricsClassName?: string;
+}) => {
   const totalPorMoneda = useMemo(() => {
     const map = new Map<string, number>();
     for (const s of filteredSales) { const c = s.currency ?? "USD"; map.set(c, (map.get(c) ?? 0) + s.amount); }
@@ -146,52 +116,16 @@ const SalesTrendCard = ({ sales, className = "" }: { sales: CrmSale[]; className
   }, [filteredSales]);
 
   return (
-    <div className={`bg-card border rounded-2xl ${className}`}>
-      <div className="px-5 py-4 border-b flex items-center gap-2.5">
-        <div className="w-7 h-7 rounded-lg bg-primary/10 flex items-center justify-center">
-          <TrendingUp size={13} className="text-primary" />
-        </div>
-        <h2 className="text-sm font-semibold">Ventas</h2>
-      </div>
-
-      {/* Filtros */}
-      <div className="px-5 py-4 border-b">
-        <div className="flex items-center gap-1.5 mb-2.5">
-          <Filter size={11} className="text-muted-foreground/40" />
-          <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground/40">Filtros</p>
-        </div>
-        <div className="flex flex-wrap gap-3">
-          <div className="min-w-[130px] flex-1">
-            <p className="text-[10px] text-muted-foreground/60 mb-1">Producto</p>
-            <FilterSelect value={filterProduct} onChange={setFilterProduct}>
-              <option value="all">Todos los productos</option>
-              {productOptions.map(p => <option key={p} value={p}>{p}</option>)}
-            </FilterSelect>
-          </div>
-          <div className="min-w-[130px] flex-1">
-            <p className="text-[10px] text-muted-foreground/60 mb-1">Moneda</p>
-            <FilterSelect value={filterCurrency} onChange={setFilterCurrency}>
-              <option value="all">Todas las monedas</option>
-              {currencyOptions.map(c => <option key={c} value={c}>{c}</option>)}
-            </FilterSelect>
-          </div>
-          <div className="min-w-[230px] flex-1">
-            <p className="text-[10px] text-muted-foreground/60 mb-1">Periodo</p>
-            <DateRangePicker value={filterRange} onChange={setFilterRange} />
-          </div>
-        </div>
-      </div>
-
-      <div className="p-5 space-y-4">
+    <div className="space-y-4">
 
         {/* Métricas rápidas */}
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className={`grid gap-2.5 ${metricsClassName}`}>
           <div className="bg-card border rounded-xl p-3">
             <div className="w-7 h-7 rounded-lg bg-primary/10 flex items-center justify-center mb-2">
               <CheckCircle size={13} className="text-primary" />
             </div>
             <p className="text-xl font-bold text-foreground leading-tight">{filteredSales.length}</p>
-            <p className="text-[11px] text-muted-foreground mt-0.5 leading-tight">Ventas · {fmtRangeLabel(filterRange)}</p>
+            <p className="text-[11px] text-muted-foreground mt-0.5 leading-tight">Ventas · {rangeLabel}</p>
           </div>
 
           {(totalPorMoneda.length > 0 ? totalPorMoneda : ([["USD", 0]] as [string, number][])).map(([cur, total]) => (
@@ -203,7 +137,7 @@ const SalesTrendCard = ({ sales, className = "" }: { sales: CrmSale[]; className
                 <span className="text-sm leading-none">{getCurrencyFlag(cur)}</span>
                 <p className="text-xl font-bold text-foreground leading-tight">{fmtSaleAmt(total, cur, 0)}</p>
               </div>
-              <p className="text-[11px] text-muted-foreground mt-0.5 leading-tight">Total {cur} · {fmtRangeLabel(filterRange)}</p>
+              <p className="text-[11px] text-muted-foreground mt-0.5 leading-tight">Total {cur} · {rangeLabel}</p>
             </div>
           ))}
         </div>
@@ -266,6 +200,83 @@ const SalesTrendCard = ({ sales, className = "" }: { sales: CrmSale[]; className
             )}
           </div>
         )}
+    </div>
+  );
+};
+
+const SalesTrendCard = ({ sales, className = "" }: { sales: CrmSale[]; className?: string }) => {
+  const [filterProduct, setFilterProduct] = useState("all");
+  const [filterCurrency, setFilterCurrency] = useState("all");
+  const [filterRange, setFilterRange] = useState<DateRange>(getDefaultSalesRange);
+
+  const confirmedSales = useMemo(
+    () => sales.filter(s => s.status !== "pending_review" && s.status !== "rejected"),
+    [sales]
+  );
+
+  const productOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const s of confirmedSales) set.add(s.course_name ?? s.service_name ?? s.product_name ?? "Venta");
+    return [...set].sort((a, b) => a.localeCompare(b));
+  }, [confirmedSales]);
+
+  const currencyOptions = useMemo(
+    () => [...new Set(confirmedSales.map(s => s.currency ?? "USD"))],
+    [confirmedSales]
+  );
+
+  const filteredSales = useMemo(() => {
+    return confirmedSales.filter(s => {
+      const created = new Date(s.created_at);
+      if (created < filterRange.from || created > filterRange.to) return false;
+      if (filterCurrency !== "all" && (s.currency ?? "USD") !== filterCurrency) return false;
+      if (filterProduct !== "all") {
+        const label = s.course_name ?? s.service_name ?? s.product_name ?? "Venta";
+        if (label !== filterProduct) return false;
+      }
+      return true;
+    });
+  }, [confirmedSales, filterRange, filterCurrency, filterProduct]);
+
+  return (
+    <div className={`bg-card border rounded-2xl ${className}`}>
+      <div className="px-5 py-4 border-b flex items-center gap-2.5">
+        <div className="w-7 h-7 rounded-lg bg-primary/10 flex items-center justify-center">
+          <TrendingUp size={13} className="text-primary" />
+        </div>
+        <h2 className="text-sm font-semibold">Ventas</h2>
+      </div>
+
+      {/* Filtros */}
+      <div className="px-5 py-4 border-b">
+        <div className="flex items-center gap-1.5 mb-2.5">
+          <Filter size={11} className="text-muted-foreground/40" />
+          <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground/40">Filtros</p>
+        </div>
+        <div className="flex flex-wrap gap-3">
+          <div className="min-w-[130px] flex-1">
+            <p className="text-[10px] text-muted-foreground/60 mb-1">Producto</p>
+            <FilterSelect value={filterProduct} onChange={setFilterProduct}>
+              <option value="all">Todos los productos</option>
+              {productOptions.map(p => <option key={p} value={p}>{p}</option>)}
+            </FilterSelect>
+          </div>
+          <div className="min-w-[130px] flex-1">
+            <p className="text-[10px] text-muted-foreground/60 mb-1">Moneda</p>
+            <FilterSelect value={filterCurrency} onChange={setFilterCurrency}>
+              <option value="all">Todas las monedas</option>
+              {currencyOptions.map(c => <option key={c} value={c}>{c}</option>)}
+            </FilterSelect>
+          </div>
+          <div className="min-w-[230px] flex-1">
+            <p className="text-[10px] text-muted-foreground/60 mb-1">Periodo</p>
+            <DateRangePicker value={filterRange} onChange={setFilterRange} />
+          </div>
+        </div>
+      </div>
+
+      <div className="p-5">
+        <SalesSummary sales={filteredSales} rangeLabel={fmtRangeLabel(filterRange)} />
       </div>
     </div>
   );

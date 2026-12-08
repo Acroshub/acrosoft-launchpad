@@ -69,10 +69,6 @@ verify_jwt = false
 # Interna (pg_cron cada 5 min)
 verify_jwt = false
 
-[functions.send-renewal-reminders]
-# Interna (pg_cron diario)
-verify_jwt = false
-
 [functions.update-fx-rate]
 # Interna (pg_cron diario)
 verify_jwt = false

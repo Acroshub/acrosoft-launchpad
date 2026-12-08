@@ -39,7 +39,6 @@ dueño edita la plantilla hoy, las citas ya agendadas siguen con el texto viejo.
 | `request-course-access` | `Tu código de acceso: {code}` | cliente final |
 | `send-course-invitation` | `Tienes acceso al curso: {title}` | cliente final |
 | `send-deliverable` | entregable de producto digital | cliente final |
-| `send-renewal-reminders` | recordatorio de renovación | cliente final |
 | `invite-staff-user` | invitación de staff | staff del negocio |
 | `activate-saas-client` / `generate-magic-link` | acceso al CRM | cliente SaaS |
 | `reset-password` | `Restablece tu contraseña — Acrosoft` | cualquiera |

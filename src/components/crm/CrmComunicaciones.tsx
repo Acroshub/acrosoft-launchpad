@@ -93,15 +93,8 @@ const CATEGORIES: CommsCategory[] = [
     id: "ventas",
     label: "Ventas",
     icon: DollarSign,
-    description: "Renovaciones y acceso SaaS",
+    description: "Acceso SaaS",
     emails: [
-      {
-        key: "ventas_recordatorio_renovacion",
-        name: "Recordatorio de renovación",
-        recipient: "Negocio y cliente final",
-        subject: "Tu renovación con {{business.name}} vence pronto",
-        body: "Hola {{contact.name}}, tu servicio vence el {{next_renewal_date}}. Realiza tu pago para mantener el acceso activo.",
-      },
       {
         key: "ventas_invitacion_saas_manual",
         name: "Invitación de acceso SaaS (activación manual)",
@@ -115,13 +108,6 @@ const CATEGORIES: CommsCategory[] = [
         recipient: "Cliente final",
         subject: "Bienvenido — activa tu cuenta",
         body: "Hola {{contact.name}}, te damos la bienvenida. Activa tu cuenta haciendo clic en el enlace de invitación.",
-      },
-      {
-        key: "ventas_invitacion_saas_formulario",
-        name: "Invitación SaaS automática al elegir plan en un formulario",
-        recipient: "Cliente final",
-        subject: "Tu acceso está listo",
-        body: "Gracias por elegir tu plan. Te hemos enviado un enlace para activar tu acceso.",
       },
     ],
   },
