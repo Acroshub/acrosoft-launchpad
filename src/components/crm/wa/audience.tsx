@@ -99,7 +99,6 @@ export function filterLabel(f: WaAudienceFilter): string {
     case "has_sale_product":       return `Compró: ${f.productName}`;
     case "has_sale_course":        return `Compró el curso: ${f.courseName}`;
     case "has_sale_digital":       return "Compró algo digital (producto o curso)";
-    case "has_sale_physical":      return "Compró un producto físico";
     case "has_sale_service":       return `Compró servicio: ${f.serviceName}`;
     case "no_sale":                return "Sin compras registradas";
     case "has_appointment_ever":   return "Agendó alguna vez";
@@ -118,7 +117,7 @@ export function filterLabel(f: WaAudienceFilter): string {
 export const FILTER_SOURCE: Record<WaAudienceFilter["type"], "crm" | "wa" | "any"> = {
   tag: "crm", has_sale_any: "crm", has_sale_product: "crm", has_sale_service: "crm",
   no_sale: "crm", has_appointment_ever: "crm", has_appointment_recent: "crm",
-  has_sale_course: "crm", has_sale_digital: "crm", has_sale_physical: "crm",
+  has_sale_course: "crm", has_sale_digital: "crm",
   wa_label: "wa", has_wa_conversation: "wa",
   country: "any",
 };
@@ -178,7 +177,6 @@ export type AudienceContext = {
   /** contact_id de quien compró algo de cada tipo */
   saleAny: Set<string>;
   saleDigital: Set<string>;
-  salePhysical: Set<string>;
   saleByProduct: Map<string, Set<string>>;
   saleByCourse: Map<string, Set<string>>;
   saleByService: Map<string, Set<string>>;
@@ -198,7 +196,6 @@ export function matchesFilter(m: AudienceMember, f: WaAudienceFilter, ctx: Audie
     case "wa_label":               return !!m.conversationId && !!ctx.convByLabel.get(f.labelId)?.has(m.conversationId);
     case "has_sale_any":           return !!cid && ctx.saleAny.has(cid);
     case "has_sale_digital":       return !!cid && ctx.saleDigital.has(cid);
-    case "has_sale_physical":      return !!cid && ctx.salePhysical.has(cid);
     case "has_sale_product":       return !!cid && !!ctx.saleByProduct.get(f.productId)?.has(cid);
     case "has_sale_course":        return !!cid && !!ctx.saleByCourse.get(f.courseId)?.has(cid);
     case "has_sale_service":       return !!cid && !!ctx.saleByService.get(f.serviceId)?.has(cid);
@@ -238,7 +235,6 @@ export const FILTER_TYPE_LABELS: Record<FilterType, string> = {
   tag: "Etiqueta del contacto", wa_label: "Etiqueta del Agente IA",
   has_sale_any: "Compró cualquier cosa",
   has_sale_digital: "Compró algo digital (producto o curso)",
-  has_sale_physical: "Compró un producto físico",
   has_sale_product: "Compró un producto concreto",
   has_sale_course: "Compró un curso concreto",
   has_sale_service: "Compró un servicio",
@@ -381,7 +377,7 @@ export function FilterBuilder({ filters, onChange, match, onMatchChange }: {
             <select value={addProductId || products[0]?.id} onChange={e => setAddProductId(e.target.value)} className="w-full h-9 px-2 rounded-lg border border-border bg-background text-base md:text-xs outline-none focus:ring-2 focus:ring-primary/30">
               {products.map((p: any) => (
                 <option key={p.id} value={p.id}>
-                  {p.name} {p.product_kind === "fisico" ? "· físico" : "· digital"}
+                  {p.name}
                 </option>
               ))}
             </select>
@@ -393,11 +389,9 @@ export function FilterBuilder({ filters, onChange, match, onMatchChange }: {
               : <p className="text-[11px] text-muted-foreground">No tienes cursos creados.</p>
           )}
 
-          {(addType === "has_sale_digital" || addType === "has_sale_physical") && (
+          {addType === "has_sale_digital" && (
             <p className="text-[11px] text-muted-foreground">
-              {addType === "has_sale_digital"
-                ? "Cuenta cualquier producto de tipo archivo y cualquier curso."
-                : "Cuenta cualquier producto que se envía físicamente."}
+              Cuenta cualquier producto de tipo archivo y cualquier curso.
             </p>
           )}
 
@@ -555,11 +549,9 @@ export function useAudienceData(windowHours: number) {
 
   const ctx = useMemo<AudienceContext>(() => {
     const digitalProductIds  = new Set(allProducts.filter((p: any) => p.product_kind === "archivo").map((p: any) => p.id));
-    const physicalProductIds = new Set(allProducts.filter((p: any) => p.product_kind === "fisico").map((p: any) => p.id));
 
     const saleAny = new Set<string>();
     const saleDigital = new Set<string>();
-    const salePhysical = new Set<string>();
     const saleByProduct = new Map<string, Set<string>>();
     const saleByCourse  = new Map<string, Set<string>>();
     const saleByService = new Map<string, Set<string>>();
@@ -574,7 +566,6 @@ export function useAudienceData(windowHours: number) {
       const cid = sale.contact_id;
       saleAny.add(cid);
       if (sale.course_id || (sale.product_id && digitalProductIds.has(sale.product_id))) saleDigital.add(cid);
-      if (sale.product_id && physicalProductIds.has(sale.product_id)) salePhysical.add(cid);
       push(saleByProduct, sale.product_id, cid);
       push(saleByCourse,  sale.course_id,  cid);
       push(saleByService, sale.service_id, cid);
@@ -595,7 +586,7 @@ export function useAudienceData(windowHours: number) {
       convByLabel.get(l.label_id)!.add(l.conversation_id);
     }
 
-    return { activeKeys, saleAny, saleDigital, salePhysical, saleByProduct, saleByCourse, saleByService, apptEver, apptLatest, convByLabel };
+    return { activeKeys, saleAny, saleDigital, saleByProduct, saleByCourse, saleByService, apptEver, apptLatest, convByLabel };
   }, [sales, appointments, labelLinks, allProducts, activeKeys]);
 
   return { base, phoneless, ctx, activeKeys };

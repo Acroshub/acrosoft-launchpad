@@ -2,8 +2,8 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   LayoutDashboard, CalendarDays, Users, LogOut, ClipboardList, User,
-  Store, Settings, DollarSign, ShieldOff, Loader2, MessageCircle,
-  PlayCircle, Sparkles, GraduationCap, Menu, X, ChevronRight, ShoppingBag, BookOpen, Briefcase, Video,
+  Store, Settings, DollarSign, ShieldOff, Loader2,
+  PlayCircle, Sparkles, GraduationCap, Menu, X, ChevronRight, ShoppingBag, BookOpen, Briefcase,
   TrendingUp, Plus, History, RefreshCcw, Mail, CreditCard, Bell,
 } from "lucide-react";
 import AcrosoftLogo from "@/components/shared/AcrosoftLogo";
@@ -18,21 +18,17 @@ import CrmBusiness from "@/components/crm/CrmBusiness";
 import CrmMyAccount from "@/components/crm/CrmMyAccount";
 import CrmSettings from "@/components/crm/CrmSettings";
 import CrmVentas from "@/components/crm/CrmVentas";
-import CrmSupport from "@/components/crm/CrmSupport";
-import CrmSupportAdmin from "@/components/crm/CrmSupportAdmin";
-import CrmVideos from "@/components/crm/CrmVideos";
 import CrmAgentIA from "@/components/crm/CrmAgentIA";
 import CrmComunicaciones from "@/components/crm/CrmComunicaciones";
 import CrmStripe from "@/components/crm/CrmStripe";
 import CrmServices from "@/components/crm/CrmServices";
-import CrmProductos from "@/components/crm/CrmProductos";
 import CrmProductosDigitales from "@/components/crm/CrmProductosDigitales";
 import CrmPushNotifications from "@/components/crm/CrmPushNotifications";
-import { useBusinessProfile, useMyClientAccount, useMyAccessBlocked, useSupportUnreadCount, useAdminUnreadCount, useSales, useAiPendingSales } from "@/hooks/useCrmData";
+import { useBusinessProfile, useMyClientAccount, useMyAccessBlocked, useSales, useAiPendingSales } from "@/hooks/useCrmData";
 
 const SUPER_ADMIN_EMAIL = "e.daniel.acero.r@gmail.com";
 
-export type View = "overview" | "mi_cuenta" | "business" | "servicios" | "productos_fisicos" | "productos_digitales" | "calendar" | "forms" | "contacts" | "ventas_reporte" | "ventas_registrar" | "ventas_historial" | "ventas_renovaciones" | "ventas_stripe" | "settings" | "soporte" | "tutoriales" | "agente_ia" | "comunicaciones" | "push_notificaciones";
+export type View = "overview" | "mi_cuenta" | "business" | "servicios" | "productos_digitales" | "calendar" | "forms" | "contacts" | "ventas_reporte" | "ventas_registrar" | "ventas_historial" | "ventas_renovaciones" | "ventas_stripe" | "settings" | "agente_ia" | "comunicaciones" | "push_notificaciones";
 
 type NavChild = { id: View; label: string; icon: React.ElementType };
 type NavItem = { id: string; label: string; icon: React.ElementType; group: string; children?: NavChild[] };
@@ -46,7 +42,6 @@ const ACCOUNT_MENU_VIEW_META: Partial<Record<View, { label: string; icon: React.
 
 const PRODUCTOS_CHILDREN: NavChild[] = [
   { id: "servicios",           label: "Servicios",           icon: Briefcase   },
-  { id: "productos_fisicos",   label: "Productos Físicos",   icon: ShoppingBag },
   { id: "productos_digitales", label: "Productos Digitales", icon: BookOpen    },
 ];
 
@@ -70,23 +65,16 @@ const IA_CHILDREN: NavChild[] = [
   { id: "agente_ia", label: "WhatsApp IA", icon: WhatsAppIcon },
 ];
 
-const SOPORTE_CHILDREN: NavChild[] = [
-  { id: "tutoriales", label: "Tutoriales", icon: Video         },
-  { id: "soporte",    label: "Soporte",    icon: MessageCircle },
-];
-
 const navItems: NavItem[] = [
   { id: "overview",         label: "Inicio",        icon: LayoutDashboard, group: "Principal", },
   { id: "productos_menu",   label: "Productos",     icon: ShoppingBag,     group: "Principal", children: PRODUCTOS_CHILDREN },
   { id: "ventas_menu",      label: "Ventas",        icon: DollarSign,      group: "Principal", children: VENTAS_CHILDREN },
   { id: "crm_menu",         label: "CRM",           icon: Users,           group: "Principal", children: CRM_CHILDREN },
   { id: "ia_menu",          label: "IA",            icon: Sparkles,        group: "Principal", children: IA_CHILDREN },
-  { id: "soporte_menu",     label: "Soporte",       icon: MessageCircle,   group: "Principal", children: SOPORTE_CHILDREN },
 ];
 
 // Condiciones extra de visibilidad para items hijos, más allá del permiso base del staff.
 const EXTRA_CHILD_VISIBILITY: Partial<Record<View, (ctx: { effectiveIsAdmin: boolean; isSaasClient: boolean }) => boolean>> = {
-  tutoriales: ({ effectiveIsAdmin, isSaasClient }) => effectiveIsAdmin || isSaasClient,
   // En desarrollo — visible solo para el admin de Acrosoft, no para clientes SaaS ni staff.
   comunicaciones: ({ effectiveIsAdmin }) => effectiveIsAdmin,
   ventas_stripe: ({ effectiveIsAdmin }) => effectiveIsAdmin,
@@ -116,7 +104,7 @@ const Crm = () => {
   const brandLogo    = isBranded ? (businessProfile?.logo_url ?? null) : null;
   const brandPrimary = isBranded ? (businessProfile?.color_primary ?? null) : null;
 
-  const VALID_VIEWS: View[] = ["overview","mi_cuenta","business","servicios","productos_fisicos","productos_digitales","calendar","forms","contacts","ventas_reporte","ventas_registrar","ventas_historial","ventas_renovaciones","ventas_stripe","settings","soporte","tutoriales","agente_ia","comunicaciones","push_notificaciones"];
+  const VALID_VIEWS: View[] = ["overview","mi_cuenta","business","servicios","productos_digitales","calendar","forms","contacts","ventas_reporte","ventas_registrar","ventas_historial","ventas_renovaciones","ventas_stripe","settings","agente_ia","comunicaciones","push_notificaciones"];
   const [view, setViewRaw]                         = useState<View>(() => {
     const saved = localStorage.getItem("crm_view") as View | null;
     return saved && VALID_VIEWS.includes(saved) ? saved : "overview";
@@ -158,10 +146,6 @@ const Crm = () => {
   const isSuperAdmin     = user?.email === SUPER_ADMIN_EMAIL;
   const effectiveIsAdmin = isSuperAdmin && !isStaff;
   const isSaasClient     = user?.user_metadata?.account_type === "saas_client";
-
-  const { data: supportUnread = 0 } = useSupportUnreadCount();
-  const { data: adminUnread   = 0 } = useAdminUnreadCount();
-  const soporteBadge = effectiveIsAdmin ? adminUnread : supportUnread;
 
   const { data: salesForRenewals = [] } = useSales();
   const renewalsBadge = getOverdueRenewals(salesForRenewals).length + getUpcomingRenewals(salesForRenewals).length;
@@ -233,14 +217,6 @@ const Crm = () => {
           canDelete={!isStaff || can("servicios","delete")}
         />
       ) : null;
-      case "productos_fisicos": return (!isStaff || can("productos_fisicos","read")) ? (
-        <CrmProductos
-          kind="fisico"
-          canEdit={!isStaff || can("productos_fisicos","edit")}
-          canCreate={!isStaff || can("productos_fisicos","create")}
-          canDelete={!isStaff || can("productos_fisicos","delete")}
-        />
-      ) : null;
       case "productos_digitales": return (!isStaff || can("productos_digitales","read")) ? (
         <CrmProductosDigitales isSuperAdmin={effectiveIsAdmin} isSaasClient={isSaasClient} />
       ) : null;
@@ -253,8 +229,6 @@ const Crm = () => {
       case "ventas_renovaciones": return can("ventas_registrar","read") ? <CrmVentas section="renovaciones" onNavigate={navigateTo} /> : null;
       case "ventas_stripe": return effectiveIsAdmin ? <CrmStripe /> : null;
       case "settings":  return !isStaff                     ? <CrmSettings isSuperAdmin={effectiveIsAdmin} isSaasClient={isSaasClient} /> : null;
-      case "soporte":   return effectiveIsAdmin ? <CrmSupportAdmin /> : <CrmSupport />;
-      case "tutoriales": return (effectiveIsAdmin || isSaasClient) ? <CrmVideos isAdmin={effectiveIsAdmin} /> : null;
       case "agente_ia":    return <CrmAgentIA
         isSuperAdmin={effectiveIsAdmin}
         isSaasClient={isSaasClient}
@@ -315,7 +289,6 @@ const Crm = () => {
                     const hasActiveChild = item.children.some(c => c.id === view);
                     const isPaymentsItem = item.children.some(c => c.id === "agente_ia");
                     const showCollapsedBadge = !isOpen && (
-                      (item.children.some(c => c.id === "soporte") && soporteBadge > 0) ||
                       (item.children.some(c => c.id === "ventas_renovaciones") && renewalsBadge > 0) ||
                       (isPaymentsItem && pendingPaymentsBadge > 0)
                     );
@@ -352,7 +325,7 @@ const Crm = () => {
                                 >
                                   <ChildIcon size={14} className="shrink-0" />
                                   <span className="flex-1 text-left truncate">{child.label}</span>
-                                  {((child.id === "soporte" && soporteBadge > 0) || (child.id === "ventas_renovaciones" && renewalsBadge > 0) || (child.id === "agente_ia" && pendingPaymentsBadge > 0)) && (
+                                  {((child.id === "ventas_renovaciones" && renewalsBadge > 0) || (child.id === "agente_ia" && pendingPaymentsBadge > 0)) && (
                                     <span className={`w-2 h-2 rounded-full shrink-0 animate-pulse ${child.id === "agente_ia" ? "bg-amber-500" : "bg-blue-500"}`} />
                                   )}
                                 </button>

@@ -115,13 +115,6 @@ verify_jwt = false
 # Pública — revoca la sesión del propio token que se presenta
 verify_jwt = false
 
-[functions.send-support-email]
-# verify_jwt = false porque la anon key también es un JWT válido y no distinguiría
-# nada. La autorización real es interna: exige un JWT de usuario resuelto con
-# auth.getUser() y comprueba que sea el dueño del ticket (o el admin, para el
-# trigger 'admin_reply').
-verify_jwt = false
-
 # ── Widgets públicos embebibles ─────────────────────────────────────────────
 # Los visitantes anónimos no mandan Authorization, solo apikey. Con verify_jwt =
 # true responden UNAUTHORIZED_NO_AUTH_HEADER y el formulario/calendario queda en

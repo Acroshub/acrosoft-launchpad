@@ -23,7 +23,6 @@ const CrmProductosDigitales = ({
 
   if (panel === "archivos" && canRead) return (
     <CrmProductos
-      kind="archivo"
       canEdit={!isStaff || can("productos_digitales", "edit")}
       canCreate={!isStaff || can("productos_digitales", "create")}
       canDelete={!isStaff || can("productos_digitales", "delete")}

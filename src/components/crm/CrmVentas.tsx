@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import {
-  useContacts, useServices, useProducts, useProductVariants, useProductPlans, useCourses, useCoursePlans, useSales, useCreateSale, useUpdateSale, useDeleteSale,
+  useContacts, useServices, useProducts, useProductPlans, useCourses, useCoursePlans, useSales, useCreateSale, useUpdateSale, useDeleteSale,
   useClientAccounts, useActivateSaasClient, useUpdateSaasAccess,
 } from "@/hooks/useCrmData";
 import { useStaffPermissions, useCurrentUser } from "@/hooks/useAuth";
@@ -208,7 +208,6 @@ const CrmVentas = ({ section, onNavigate }: { section: VentasSection; onNavigate
   const [saleItemType, setSaleItemType]       = useState<"service" | "product" | "course">("service");
   const [selectedService, setSelectedService] = useState("");
   const [selectedProduct, setSelectedProduct] = useState("");
-  const [selectedVariant, setSelectedVariant] = useState("");
   const [selectedProductPlan, setSelectedProductPlan] = useState("");
   const [selectedCourse, setSelectedCourse]   = useState("");
   const [selectedCoursePlan, setSelectedCoursePlan] = useState("");
@@ -220,16 +219,11 @@ const CrmVentas = ({ section, onNavigate }: { section: VentasSection; onNavigate
   const [recurrenceStartDate, setRecurrenceStartDate] = useState("");
   const [persistRenewalAmount, setPersistRenewalAmount] = useState(false);
 
-  const { data: productVariants = [] } = useProductVariants(
-    saleItemType === "product" && selectedProduct ? selectedProduct : null
-  );
   const selectedProductObj = useMemo(() => activeProducts.find(p => p.id === selectedProduct), [activeProducts, selectedProduct]);
-  const fisicoProducts  = useMemo(() => activeProducts.filter(p => p.product_kind === "fisico"),  [activeProducts]);
   const digitalProducts = useMemo(() => activeProducts.filter(p => p.product_kind === "archivo"), [activeProducts]);
 
   // Multi-currency auto-select
   const { data: servicePrices = [] } = usePricesByEntity("service", selectedService || null);
-  const { data: productPrices = [] } = usePricesByEntity("product", selectedProduct || null);
   const { data: coursePlans = [] }   = useCoursePlans(selectedCourse || null);
   const { data: productPlans = [] } = useProductPlans(
     saleItemType === "product" && selectedProduct && selectedProductObj?.product_kind === "archivo" ? selectedProduct : null
@@ -252,14 +246,6 @@ const CrmVentas = ({ section, onNavigate }: { section: VentasSection; onNavigate
     const match = servicePrices.find(p => p.currency.toUpperCase() === cur.toUpperCase());
     if (match) { setSaleAmount(match.price); setSaleCurrency(match.currency); }
   }, [servicePrices]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (saleItemType !== "product" || !selectedProduct || !selectedProductObj || selectedProductObj.product_kind !== "fisico" || selectedProductObj.has_variants || !productPrices.length) return;
-    const cur = getContactCurrency(selectedContact);
-    if (!cur) return;
-    const match = productPrices.find(p => p.currency.toUpperCase() === cur.toUpperCase());
-    if (match) { setSaleAmount(match.price); setSaleCurrency(match.currency); }
-  }, [productPrices]); // eslint-disable-line react-hooks/exhaustive-deps
-
   // Fecha de inicio de la recurrencia: si el contacto ya tiene una venta previa para este mismo
   // servicio/plan, se hereda la fecha original de esa cadena; si no, se propone hoy (editable).
   useEffect(() => {
@@ -296,16 +282,6 @@ const CrmVentas = ({ section, onNavigate }: { section: VentasSection; onNavigate
     return defaultPrice;
   };
 
-  const calcProductPrice = (prod: typeof activeProducts[0], variant?: typeof productVariants[0]) => {
-    if (variant) {
-      const base = variant.price_override != null ? variant.price_override : prod.price;
-      const disc = (variant.discount_pct ?? 0) > 0 ? variant.discount_pct : (variant.price_override == null ? prod.discount_pct ?? 0 : 0);
-      return disc > 0 ? +(base * (1 - disc / 100)).toFixed(2) : base;
-    }
-    const disc = prod.discount_pct ?? 0;
-    return disc > 0 ? +(prod.price * (1 - disc / 100)).toFixed(2) : prod.price;
-  };
-
   const calcCoursePlanPrice = (plan: typeof coursePlans[0], useRecurring: boolean) => {
     if (useRecurring && plan.recurring_price != null) {
       const disc = plan.recurring_discount_pct ?? 0;
@@ -335,13 +311,10 @@ const CrmVentas = ({ section, onNavigate }: { section: VentasSection; onNavigate
   };
 
   const handleProductChange = (pId: string) => {
-    setSelectedProduct(pId); setSelectedVariant(""); setSelectedProductPlan(""); setSaleAmount("");
+    setSelectedProduct(pId); setSelectedProductPlan(""); setSaleAmount("");
     const p = activeProducts.find(x => x.id === pId);
     if (!p) return;
     setSaleCurrency(p.currency ?? "USD");
-    if (p.product_kind === "fisico" && !p.has_variants) {
-      setSaleAmount(calcProductPrice(p));
-    }
   };
 
   const handleProductPlanChange = (planId: string) => {
@@ -364,11 +337,6 @@ const CrmVentas = ({ section, onNavigate }: { section: VentasSection; onNavigate
         if (match) { setSaleAmount(match.price); setSaleCurrency(match.currency); }
         else { setSaleAmount(getPriceForCurrency(servicePrices, defaultAmt, s.currency, cur)); setSaleCurrency(s.currency ?? "USD"); }
       }
-    } else if (saleItemType === "product" && selectedProduct && selectedProductObj?.product_kind === "fisico" && !selectedProductObj.has_variants) {
-      const cur = contactId ? getContactCurrency(contactId) : null;
-      const match = cur ? productPrices.find(p => p.currency.toUpperCase() === cur.toUpperCase()) : null;
-      if (match) { setSaleAmount(match.price); setSaleCurrency(match.currency); }
-      else { setSaleAmount(getPriceForCurrency(productPrices, calcProductPrice(selectedProductObj), selectedProductObj.currency, cur)); setSaleCurrency(selectedProductObj.currency ?? "USD"); }
     } else if (saleItemType === "course" && selectedCoursePlan) {
       const p = coursePlans.find(x => x.id === selectedCoursePlan);
       if (p) {
@@ -376,13 +344,6 @@ const CrmVentas = ({ section, onNavigate }: { section: VentasSection; onNavigate
         setSaleCurrency(p.currency ?? "USD");
       }
     }
-  };
-
-  const handleVariantChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const vId = e.target.value; setSelectedVariant(vId);
-    if (!vId || !selectedProductObj) { setSaleAmount(""); return; }
-    const v = productVariants.find(x => x.id === vId);
-    if (v) setSaleAmount(calcProductPrice(selectedProductObj, v));
   };
 
   const handleCourseChange = (cId: string) => {
@@ -405,7 +366,7 @@ const CrmVentas = ({ section, onNavigate }: { section: VentasSection; onNavigate
     "";
 
   const handleProductPick = (raw: string) => {
-    setSelectedVariant(""); setSelectedCoursePlan(""); setSelectedProductPlan("");
+    setSelectedCoursePlan(""); setSelectedProductPlan("");
     if (!raw) {
       setSelectedService(""); setSelectedProduct(""); setSelectedCourse("");
       setSaleAmount("");
@@ -428,7 +389,7 @@ const CrmVentas = ({ section, onNavigate }: { section: VentasSection; onNavigate
 
   const resetSaleForm = () => {
     setSelectedContact(""); setSelectedService(""); setSelectedProduct("");
-    setSelectedVariant(""); setSelectedProductPlan("");
+    setSelectedProductPlan("");
     setSelectedCourse(""); setSelectedCoursePlan("");
     setSaleNotes(""); setSaleAmount(""); setSaleCurrency("USD"); setIsRenewal(false);
     setRecurrenceStartDate(""); setPersistRenewalAmount(false);
@@ -548,12 +509,9 @@ const CrmVentas = ({ section, onNavigate }: { section: VentasSection; onNavigate
           ...nextRenewalFields(plan, plan ? planFinalRecurringPrice(plan) : null, persistRenewalAmount ? Number(saleAmount) : null),
         };
       } else {
-        const selectedVariantObj = selectedVariant ? productVariants.find(v => v.id === selectedVariant) : undefined;
-        const variantName = selectedVariantObj ? ` (${selectedVariantObj.name})` : "";
         payload = {
           contact_id: contact.id, contact_name: contact.name,
-          product_id: product.id, product_name: product.name + variantName,
-          ...(selectedVariant ? { product_variant_id: selectedVariant } : {}),
+          product_id: product.id, product_name: product.name,
           amount: Number(saleAmount), currency: saleCurrency,
           type: "initial", notes: saleNotes || null,
         };
@@ -720,7 +678,7 @@ const CrmVentas = ({ section, onNavigate }: { section: VentasSection; onNavigate
 
   const isFormValid = selectedContact && (
     saleItemType === "service" ? !!selectedService :
-    saleItemType === "product" ? !!selectedProduct && (!selectedProductObj?.has_variants || !productVariants.length || !!selectedVariant) :
+    saleItemType === "product" ? !!selectedProduct :
     !!selectedCourse
   ) && saleAmount !== "";
 
@@ -881,19 +839,6 @@ const CrmVentas = ({ section, onNavigate }: { section: VentasSection; onNavigate
                       ))}
                     </optgroup>
                   )}
-                  {fisicoProducts.length > 0 && (
-                    <optgroup label="Productos Físicos">
-                      {fisicoProducts.map(p => {
-                        const disc = p.discount_pct ?? 0;
-                        const displayPrice = disc > 0 ? +(p.price * (1 - disc / 100)).toFixed(2) : p.price;
-                        return (
-                          <option key={`product:${p.id}`} value={`product:${p.id}`}>
-                            {p.name} — {fmtSaleAmt(displayPrice, p.currency)}{disc > 0 ? ` (-${disc}%)` : ""}
-                          </option>
-                        );
-                      })}
-                    </optgroup>
-                  )}
                   {digitalProducts.length > 0 && (
                     <optgroup label="Productos Digitales">
                       {digitalProducts.map(p => (
@@ -939,24 +884,6 @@ const CrmVentas = ({ section, onNavigate }: { section: VentasSection; onNavigate
                     {productPlans.map(p => (
                       <option key={p.id} value={p.id}>{p.name} — {fmtSaleAmt(planFinalPrice(p), p.currency)}</option>
                     ))}
-                  </select>
-                  <Chevron />
-                </div>
-              </div>
-            )}
-
-            {/* Variante */}
-            {saleItemType === "product" && selectedProductObj?.has_variants && productVariants.length > 0 && (
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Variante</label>
-                <div className="relative">
-                  <select className={SELECT_CLS} value={selectedVariant} onChange={handleVariantChange}>
-                    <option value="">Seleccionar variante...</option>
-                    {productVariants.map(v => {
-                      const price = calcProductPrice(selectedProductObj, v);
-                      const base  = v.price_override != null ? v.price_override : selectedProductObj.price;
-                      return <option key={v.id} value={v.id}>{v.name} — {fmtSaleAmt(price, selectedProductObj.currency)}{price < base ? ` (-${v.discount_pct ?? selectedProductObj.discount_pct ?? 0}%)` : ""}</option>;
-                    })}
                   </select>
                   <Chevron />
                 </div>

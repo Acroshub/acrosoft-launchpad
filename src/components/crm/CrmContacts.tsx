@@ -296,7 +296,7 @@ const ContactNotesThread = ({ contactId, canEdit }: { contactId: string; canEdit
 
 const APP_URL_CONTACTS = import.meta.env.VITE_APP_URL ?? "https://acrosoftlabs.com";
 
-// ─── Contact Products Panel (productos físicos/digitales + cursos comprados) ──
+// ─── Contact Products Panel (productos digitales + cursos comprados) ──
 // Reemplaza al antiguo panel de "Cursos con acceso" (basado en crm_course_access):
 // ahora todo lo comprado — productos y cursos — se refleja aquí a partir de crm_sales.
 const fmtShortDate = (d: string | null) =>

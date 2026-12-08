@@ -483,27 +483,6 @@ export type CrmSaasAccess = {
   plan?: { id: string; name: string; price: number; currency: string } | null
 }
 
-export type SupportTicket = {
-  id: string
-  created_at: string
-  updated_at: string
-  user_id: string
-  type: 'ticket' | 'suggestion'
-  subject: string
-  status: 'open' | 'in_progress' | 'resolved' | 'read'
-  client_last_seen_at: string | null
-}
-
-export type SupportMessage = {
-  id: string
-  created_at: string
-  ticket_id: string
-  sender_id: string | null
-  sender_role: 'client' | 'admin'
-  content: string
-  attachments: string[]
-}
-
 export type StaffPermission = {
   read: boolean
   edit?: boolean
@@ -528,7 +507,6 @@ export type CrmStaff = {
   perm_mi_negocio_personal: StaffPermission
   perm_servicios: StaffPermission
   perm_productos: StaffPermission
-  perm_productos_fisicos: StaffPermission
   perm_productos_digitales: StaffPermission
   perm_dashboard: StaffPermission
   perm_ventas_reporte: StaffPermission
@@ -542,7 +520,6 @@ export type CrmStaff = {
   perm_calendarios_items: Record<string, StaffItemPermission> | null
   perm_formularios_items: Record<string, StaffItemPermission> | null
   perm_servicios_items: Record<string, StaffItemPermission> | null
-  perm_productos_fisicos_items: Record<string, StaffItemPermission> | null
   perm_productos_digitales_items: Record<string, StaffItemPermission> | null
 }
 
@@ -555,13 +532,6 @@ export type CrmLog = {
   entity_id: string | null
   description: string | null
   performed_by_user_id: string | null
-}
-
-export type SupportNotificationRecipient = {
-  id: string
-  email: string
-  active: boolean
-  created_at: string
 }
 
 export type CrmAIAgentConfig = {
@@ -646,7 +616,7 @@ export type CrmProduct = {
   stock: number | null
   images: string[]
   has_variants: boolean
-  product_kind: 'fisico' | 'archivo'
+  product_kind: 'archivo'
   deliverable_type: 'file' | 'text' | null
   deliverable_url: string | null
   deliverable_files: { url: string; filename: string }[]
@@ -686,25 +656,6 @@ export type CrmPaymentMethod = {
   sort_order: number
   price_id: string | null
   currency: string | null
-}
-
-export type CrmCatalog = {
-  id: string
-  created_at: string
-  user_id: string
-  name: string
-  description: string | null
-  slug: string
-  cover_image: string | null
-  is_active: boolean
-  whatsapp_number: string | null
-  catalog_kind: 'fisico' | 'digital'
-}
-
-export type CrmCatalogProduct = {
-  catalog_id: string
-  product_id: string
-  sort_order: number
 }
 
 export type CrmWaLabel = {
@@ -910,7 +861,6 @@ export type WaAudienceFilter =
   | { type: "has_sale_course";        courseId: string;   courseName: string }
   | { type: "has_sale_service";       serviceId: string;  serviceName: string }
   | { type: "has_sale_digital" }
-  | { type: "has_sale_physical" }
   | { type: "no_sale" }
   | { type: "has_appointment_ever" }
   | { type: "has_appointment_recent"; days: number }

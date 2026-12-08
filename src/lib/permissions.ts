@@ -15,7 +15,6 @@ export type Section =
   | "mi_negocio_datos"
   | "mi_negocio_personal"
   | "servicios"
-  | "productos_fisicos"
   | "productos_digitales"
   | "dashboard"
   | "ventas_reporte"
@@ -35,7 +34,6 @@ export const SECTION_TO_KEY: Record<Section, PermKey> = {
   mi_negocio_datos:     "perm_mi_negocio_datos",
   mi_negocio_personal:  "perm_mi_negocio_personal",
   servicios:            "perm_servicios",
-  productos_fisicos:    "perm_productos_fisicos",
   productos_digitales:  "perm_productos_digitales",
   dashboard:            "perm_dashboard",
   ventas_reporte:       "perm_ventas_reporte",
@@ -63,14 +61,13 @@ export function buildPermChecker(staffRecord: CrmStaff | null) {
   };
 }
 
-export type ItemSection = "calendarios" | "formularios" | "servicios" | "productos_fisicos" | "productos_digitales"
+export type ItemSection = "calendarios" | "formularios" | "servicios" | "productos_digitales"
 type ItemKey = `perm_${ItemSection}_items`
 
 const ITEM_KEY: Record<ItemSection, ItemKey> = {
   calendarios: "perm_calendarios_items",
   formularios:  "perm_formularios_items",
   servicios: "perm_servicios_items",
-  productos_fisicos: "perm_productos_fisicos_items",
   productos_digitales: "perm_productos_digitales_items",
 }
 
@@ -114,7 +111,7 @@ export function canAccessItem(
  */
 export function visibleNavItems(staffRecord: CrmStaff | null): Set<string> {
   if (!staffRecord) {
-    return new Set(["overview", "servicios", "productos_fisicos", "productos_digitales", "business", "calendar", "forms", "contacts", "ventas_reporte", "ventas_registrar", "ventas_historial", "ventas_renovaciones", "ventas_stripe", "settings", "soporte", "tutoriales", "agente_ia", "comunicaciones", "push_notificaciones"]);
+    return new Set(["overview", "servicios", "productos_digitales", "business", "calendar", "forms", "contacts", "ventas_reporte", "ventas_registrar", "ventas_historial", "ventas_renovaciones", "ventas_stripe", "settings", "agente_ia", "comunicaciones", "push_notificaciones"]);
   }
 
   const can = buildPermChecker(staffRecord);
@@ -124,7 +121,6 @@ export function visibleNavItems(staffRecord: CrmStaff | null): Set<string> {
   if (can("mi_negocio_datos", "read") || can("mi_negocio_personal", "read"))
     visible.add("business");
   if (can("servicios", "read")) visible.add("servicios");
-  if (can("productos_fisicos", "read")) visible.add("productos_fisicos");
   if (can("productos_digitales", "read")) visible.add("productos_digitales");
   // Cursos: solo el principal lo ve (filtrado adicional al entrar al hub de Productos Digitales) — staff no accede
   if (can("calendarios",  "read")) visible.add("calendar");
@@ -133,9 +129,6 @@ export function visibleNavItems(staffRecord: CrmStaff | null): Set<string> {
   if (can("ventas_reporte",   "read")) { visible.add("ventas_reporte"); visible.add("ventas_historial"); }
   if (can("ventas_registrar", "read")) { visible.add("ventas_registrar"); visible.add("ventas_renovaciones"); }
   if (can("agente_ia",    "read")) visible.add("agente_ia");
-  // Soporte es visible para todo el staff (sin permiso específico requerido)
-  visible.add("soporte");
-  // Videos: solo el principal lo ve (filtrado adicional en Crm.tsx por isSaasClient)
   // Comunicaciones, Stripe y Notificaciones Push: solo el admin de Acrosoft (filtrado adicional en Crm.tsx) — staff no accede
 
   return visible;

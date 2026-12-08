@@ -25,7 +25,6 @@ import {
   useSearchWaMessages,
   useBusinessProfile,
   useProducts, useServices,
-  useCatalogs, useCatalogProductsMap,
   useCalendars,
   useAiPendingSales, useUpdateSale,
   useAppointments, useContacts,
@@ -230,8 +229,6 @@ const SetupWizard = ({ onComplete }: { onComplete: () => void }) => {
   const subscribePush = useSubscribeToPush();
   const { data: allProducts = [] } = useProducts();
   const { data: allServices = [] } = useServices();
-  const { data: catalogs = [] } = useCatalogs();
-  const { data: catalogProductsMap = new Map() } = useCatalogProductsMap();
   const { data: calendars = [] } = useCalendars();
   const { data: allCourses = [] } = useCourses();
 
@@ -270,7 +267,6 @@ const SetupWizard = ({ onComplete }: { onComplete: () => void }) => {
   const [canTransfer, setCanTransfer]         = useState(existingConfig?.can_transfer_human ?? false);
   const [autoDetectPayments, setAutoDetectPayments] = useState(existingConfig?.auto_detect_payments ?? false);
   // Catálogo IA
-  const [physicalProductsModeWiz, setPhysicalProductsModeWiz] = useState<"all"|"selected"|"none">(existingConfig?.physical_products_mode ?? "none");
   const [digitalProductsModeWiz, setDigitalProductsModeWiz]   = useState<"all"|"selected"|"none">(existingConfig?.digital_products_mode ?? "none");
   const [selectedProductIds, setSelectedProductIds]   = useState<string[]>(existingConfig?.selected_product_ids ?? []);
   const [servicesMode, setServicesMode]               = useState<"all"|"selected"|"none">(existingConfig?.services_mode ?? "none");
@@ -361,9 +357,9 @@ const SetupWizard = ({ onComplete }: { onComplete: () => void }) => {
       can_answer_services: canServices,
       can_transfer_human: canTransfer,
       auto_detect_payments: autoDetectPayments,
-      physical_products_mode: physicalProductsModeWiz,
+      physical_products_mode: "none",
       digital_products_mode: digitalProductsModeWiz,
-      selected_product_ids: (physicalProductsModeWiz === "selected" || digitalProductsModeWiz === "selected") ? selectedProductIds : [],
+      selected_product_ids: digitalProductsModeWiz === "selected" ? selectedProductIds : [],
       services_mode: servicesMode,
       selected_service_ids: servicesMode === "selected" ? selectedServiceIds : [],
       courses_mode: coursesMode,
@@ -722,80 +718,6 @@ const SetupWizard = ({ onComplete }: { onComplete: () => void }) => {
                           </label>
                         ))
                     }
-                  </div>
-                )}
-              </div>
-
-              {/* Productos Físicos */}
-              <div className="space-y-2">
-                <p className="text-sm font-medium">Productos Físicos</p>
-                <div className="flex gap-3">
-                  {(["none", "selected", "all"] as const).map(mode => (
-                    <label key={mode} className="flex items-center gap-1.5 cursor-pointer">
-                      <input type="radio" name="wiz-physical-products-mode" checked={physicalProductsModeWiz === mode} onChange={() => setPhysicalProductsModeWiz(mode)} className="accent-primary" />
-                      <span className="text-sm">{mode === "all" ? "Todos" : mode === "selected" ? "Solo seleccionados" : "Ninguno"}</span>
-                    </label>
-                  ))}
-                </div>
-                {physicalProductsModeWiz === "selected" && (
-                  <div className="mt-1 border rounded-lg divide-y bg-background max-h-52 overflow-y-auto">
-                    {catalogs.map(cat => {
-                      const catProductIds = catalogProductsMap.get(cat.id) ?? [];
-                      const catProducts = allProducts.filter(p => catProductIds.includes(p.id) && p.product_kind === "fisico");
-                      if (catProducts.length === 0) return null;
-                      const allSelected = catProducts.every(p => selectedProductIds.includes(p.id));
-                      const someSelected = catProducts.some(p => selectedProductIds.includes(p.id));
-                      return (
-                        <div key={cat.id}>
-                          <label className="flex items-center gap-2.5 px-3 py-2 bg-secondary/30 cursor-pointer hover:bg-secondary/50 transition-colors">
-                            <input type="checkbox" checked={allSelected} ref={el => { if (el) el.indeterminate = someSelected && !allSelected; }}
-                              onChange={e => {
-                                const ids = catProducts.map(p => p.id);
-                                if (e.target.checked) setSelectedProductIds(prev => [...new Set([...prev, ...ids])]);
-                                else setSelectedProductIds(prev => prev.filter(id => !ids.includes(id)));
-                              }}
-                              className="accent-primary shrink-0" />
-                            <span className="text-xs font-semibold">{cat.name}</span>
-                          </label>
-                          {catProducts.map(p => (
-                            <div key={p.id} className="flex items-center gap-2 px-3 py-2 pl-8 hover:bg-secondary/40 transition-colors">
-                              <label className="flex items-center gap-2 cursor-pointer flex-1 min-w-0">
-                                <input type="checkbox" checked={selectedProductIds.includes(p.id)}
-                                  onChange={e => setSelectedProductIds(prev => e.target.checked ? [...prev, p.id] : prev.filter(id => id !== p.id))}
-                                  className="accent-primary shrink-0" />
-                                <span className="text-sm truncate">{p.name}{!p.is_active && <span className="ml-1.5 text-[10px] text-muted-foreground/60">(privado)</span>}</span>
-                              </label>
-                            </div>
-                          ))}
-                        </div>
-                      );
-                    })}
-                    {/* Productos físicos sin catálogo */}
-                    {(() => {
-                      const allCatProductIds = new Set(Array.from(catalogProductsMap.values()).flat());
-                      const orphans = allProducts.filter(p => !allCatProductIds.has(p.id) && p.product_kind === "fisico");
-                      if (orphans.length === 0) return null;
-                      return (
-                        <div>
-                          <div className="px-3 py-2 bg-secondary/30">
-                            <span className="text-xs font-semibold text-muted-foreground">Sin catálogo</span>
-                          </div>
-                          {orphans.map(p => (
-                            <div key={p.id} className="flex items-center gap-2 px-3 py-2 pl-8 hover:bg-secondary/40 transition-colors">
-                              <label className="flex items-center gap-2 cursor-pointer flex-1 min-w-0">
-                                <input type="checkbox" checked={selectedProductIds.includes(p.id)}
-                                  onChange={e => setSelectedProductIds(prev => e.target.checked ? [...prev, p.id] : prev.filter(id => id !== p.id))}
-                                  className="accent-primary shrink-0" />
-                                <span className="text-sm truncate">{p.name}{!p.is_active && <span className="ml-1.5 text-[10px] text-muted-foreground/60">(privado)</span>}</span>
-                              </label>
-                            </div>
-                          ))}
-                        </div>
-                      );
-                    })()}
-                    {allProducts.filter(p => p.product_kind === "fisico").length === 0 && (
-                      <p className="px-3 py-2 text-xs text-muted-foreground">No hay productos físicos</p>
-                    )}
                   </div>
                 )}
               </div>
@@ -1380,8 +1302,6 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId }: { onClose: () =>
   const { data: allProducts = [] } = useProducts();
   const { data: allServices = [] } = useServices();
   const { data: allCourses  = [] } = useCourses();
-  const { data: catalogs = [] } = useCatalogs();
-  const { data: catalogProductsMap = new Map() } = useCatalogProductsMap();
   const { data: calendars = [] } = useCalendars();
   const [saving, setSaving]         = useState(false);
   const [testing, setTesting]       = useState(false);
@@ -1410,7 +1330,6 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId }: { onClose: () =>
   const [canServices, setCanServices]                 = useState(true);
   const [canTransfer, setCanTransfer]                 = useState(false);
   const [autoDetectPaymentsSP, setAutoDetectPaymentsSP] = useState(false);
-  const [physicalProductsModeSP, setPhysicalProductsModeSP] = useState<"all"|"selected"|"none">("none");
   const [digitalProductsModeSP, setDigitalProductsModeSP]   = useState<"all"|"selected"|"none">("none");
   const [spSelectedProductIds, setSpSelectedProductIds] = useState<string[]>([]);
   const [spServicesMode, setSpServicesMode]           = useState<"all"|"selected"|"none">("none");
@@ -1461,7 +1380,7 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId }: { onClose: () =>
   const [savedConexionAgenteSnapshot, setSavedConexionAgenteSnapshot] = useState(() => JSON.stringify({
     phoneNumberId: "", accessToken: "", wabaId: "", appSecret: "",
     systemPrompt: "", schedulingCalendarId: "", canServices: true, canTransfer: false,
-    autoDetectPaymentsSP: false, physicalProductsModeSP: "none", digitalProductsModeSP: "none",
+    autoDetectPaymentsSP: false, digitalProductsModeSP: "none",
     spSelectedProductIds: [] as string[], spServicesMode: "none", spSelectedServiceIds: [] as string[],
     spCoursesMode: "none", spSelectedCourseIds: [] as string[], agentPersonalitySP: "",
     responseLengthSP: "normal", emojiLevelSP: "poco", doUpsell: false, applyDiscounts: true,
@@ -1516,7 +1435,6 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId }: { onClose: () =>
     setCanServices(config.can_answer_services ?? true);
     setCanTransfer(config.can_transfer_human ?? false);
     setAutoDetectPaymentsSP(config.auto_detect_payments ?? false);
-    setPhysicalProductsModeSP(config.physical_products_mode ?? "none");
     setDigitalProductsModeSP(config.digital_products_mode ?? "none");
     setSpSelectedProductIds(config.selected_product_ids ?? []);
     setSpServicesMode(config.services_mode ?? "none");
@@ -1542,7 +1460,6 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId }: { onClose: () =>
       canServices: config.can_answer_services ?? true,
       canTransfer: config.can_transfer_human ?? false,
       autoDetectPaymentsSP: config.auto_detect_payments ?? false,
-      physicalProductsModeSP: config.physical_products_mode ?? "none",
       digitalProductsModeSP: config.digital_products_mode ?? "none",
       spSelectedProductIds: config.selected_product_ids ?? [],
       spServicesMode: config.services_mode ?? "none",
@@ -1661,14 +1578,14 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId }: { onClose: () =>
   const currentConexionAgenteSnapshot = useMemo(() => JSON.stringify({
     phoneNumberId, accessToken, wabaId, appSecret,
     systemPrompt, schedulingCalendarId, canServices, canTransfer,
-    autoDetectPaymentsSP, physicalProductsModeSP, digitalProductsModeSP,
+    autoDetectPaymentsSP, digitalProductsModeSP,
     spSelectedProductIds, spServicesMode, spSelectedServiceIds,
     spCoursesMode, spSelectedCourseIds, agentPersonalitySP,
     responseLengthSP, emojiLevelSP, doUpsell, applyDiscounts,
   }), [
     phoneNumberId, accessToken, wabaId, appSecret,
     systemPrompt, schedulingCalendarId, canServices, canTransfer,
-    autoDetectPaymentsSP, physicalProductsModeSP, digitalProductsModeSP,
+    autoDetectPaymentsSP, digitalProductsModeSP,
     spSelectedProductIds, spServicesMode, spSelectedServiceIds,
     spCoursesMode, spSelectedCourseIds, agentPersonalitySP,
     responseLengthSP, emojiLevelSP, doUpsell, applyDiscounts,
@@ -1693,9 +1610,9 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId }: { onClose: () =>
         can_answer_services: canServices,
         can_transfer_human: canTransfer,
         auto_detect_payments: autoDetectPaymentsSP,
-        physical_products_mode: physicalProductsModeSP,
+        physical_products_mode: "none",
         digital_products_mode: digitalProductsModeSP,
-        selected_product_ids: (physicalProductsModeSP === "selected" || digitalProductsModeSP === "selected") ? spSelectedProductIds : [],
+        selected_product_ids: digitalProductsModeSP === "selected" ? spSelectedProductIds : [],
         services_mode: spServicesMode,
         selected_service_ids: spServicesMode === "selected" ? spSelectedServiceIds : [],
         courses_mode: spCoursesMode,
@@ -2434,80 +2351,6 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId }: { onClose: () =>
                           </label>
                         ))
                     }
-                  </div>
-                )}
-              </div>
-
-              {/* Productos Físicos */}
-              <div className="space-y-2">
-                <p className="text-sm font-medium">Productos Físicos</p>
-                <div className="flex gap-3">
-                  {(["none", "selected", "all"] as const).map(mode => (
-                    <label key={mode} className="flex items-center gap-1.5 cursor-pointer">
-                      <input type="radio" name="sp-physical-products-mode" checked={physicalProductsModeSP === mode} onChange={() => setPhysicalProductsModeSP(mode)} className="accent-primary" />
-                      <span className="text-sm">{mode === "all" ? "Todos" : mode === "selected" ? "Solo seleccionados" : "Ninguno"}</span>
-                    </label>
-                  ))}
-                </div>
-                {physicalProductsModeSP === "selected" && (
-                  <div className="mt-1 border rounded-lg divide-y bg-background max-h-52 overflow-y-auto">
-                    {catalogs.map(cat => {
-                      const catProductIds = catalogProductsMap.get(cat.id) ?? [];
-                      const catProducts = allProducts.filter(p => catProductIds.includes(p.id) && p.product_kind === "fisico");
-                      if (catProducts.length === 0) return null;
-                      const allSelected = catProducts.every(p => spSelectedProductIds.includes(p.id));
-                      const someSelected = catProducts.some(p => spSelectedProductIds.includes(p.id));
-                      return (
-                        <div key={cat.id}>
-                          <label className="flex items-center gap-2.5 px-3 py-2 bg-secondary/30 cursor-pointer hover:bg-secondary/50 transition-colors">
-                            <input type="checkbox" checked={allSelected} ref={el => { if (el) el.indeterminate = someSelected && !allSelected; }}
-                              onChange={e => {
-                                const ids = catProducts.map(p => p.id);
-                                if (e.target.checked) setSpSelectedProductIds(prev => [...new Set([...prev, ...ids])]);
-                                else setSpSelectedProductIds(prev => prev.filter(id => !ids.includes(id)));
-                              }}
-                              className="accent-primary shrink-0" />
-                            <span className="text-xs font-semibold">{cat.name}</span>
-                          </label>
-                          {catProducts.map(p => (
-                            <div key={p.id} className="flex items-center gap-2 px-3 py-2 pl-8 hover:bg-secondary/40 transition-colors">
-                              <label className="flex items-center gap-2 cursor-pointer flex-1 min-w-0">
-                                <input type="checkbox" checked={spSelectedProductIds.includes(p.id)}
-                                  onChange={e => setSpSelectedProductIds(prev => e.target.checked ? [...prev, p.id] : prev.filter(id => id !== p.id))}
-                                  className="accent-primary shrink-0" />
-                                <span className="text-sm truncate">{p.name}{!p.is_active && <span className="ml-1.5 text-[10px] text-muted-foreground/60">(privado)</span>}</span>
-                              </label>
-                            </div>
-                          ))}
-                        </div>
-                      );
-                    })}
-                    {/* Productos físicos sin catálogo */}
-                    {(() => {
-                      const allCatProductIds = new Set(Array.from(catalogProductsMap.values()).flat());
-                      const orphans = allProducts.filter(p => !allCatProductIds.has(p.id) && p.product_kind === "fisico");
-                      if (orphans.length === 0) return null;
-                      return (
-                        <div>
-                          <div className="px-3 py-2 bg-secondary/30">
-                            <span className="text-xs font-semibold text-muted-foreground">Sin catálogo</span>
-                          </div>
-                          {orphans.map(p => (
-                            <div key={p.id} className="flex items-center gap-2 px-3 py-2 pl-8 hover:bg-secondary/40 transition-colors">
-                              <label className="flex items-center gap-2 cursor-pointer flex-1 min-w-0">
-                                <input type="checkbox" checked={spSelectedProductIds.includes(p.id)}
-                                  onChange={e => setSpSelectedProductIds(prev => e.target.checked ? [...prev, p.id] : prev.filter(id => id !== p.id))}
-                                  className="accent-primary shrink-0" />
-                                <span className="text-sm truncate">{p.name}{!p.is_active && <span className="ml-1.5 text-[10px] text-muted-foreground/60">(privado)</span>}</span>
-                              </label>
-                            </div>
-                          ))}
-                        </div>
-                      );
-                    })()}
-                    {allProducts.filter(p => p.product_kind === "fisico").length === 0 && (
-                      <p className="px-3 py-2 text-xs text-muted-foreground">No hay productos físicos</p>
-                    )}
                   </div>
                 )}
               </div>
