@@ -21,7 +21,7 @@ import type { CrmContact, CrmForm, Json } from "@/lib/supabase";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
 import DeleteConfirmDialog from "@/components/shared/DeleteConfirmDialog";
-import { useStaffPermissions } from "@/hooks/useAuth";
+import { useAccountId, useStaffPermissions } from "@/hooks/useAuth";
 import PhoneInput from "@/components/shared/PhoneInput";
 import FormDataPanel, { type AllFormValues } from "@/components/crm/FormDataPanel";
 import { validateEmail, validatePhone } from "@/lib/validators";
@@ -585,6 +585,7 @@ interface ImportWizardProps {
 }
 
 const ImportWizard = ({ open, onOpenChange, existingContacts }: ImportWizardProps) => {
+  const accountId = useAccountId();
   const qc = useQueryClient();
   const fileRef = useRef<HTMLInputElement>(null);
   const [step, setStep] = useState<"upload" | "mapping" | "preview" | "done">("upload");
@@ -728,13 +729,12 @@ const ImportWizard = ({ open, onOpenChange, existingContacts }: ImportWizardProp
   const handleImport = async () => {
     setImporting(true);
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) throw new Error("No autenticado");
+      if (!accountId) throw new Error("No autenticado");
 
       let created = 0, updated = 0, skipped = 0;
 
       if (newRows.length > 0) {
-        const toInsert = newRows.map((r) => buildContactFromRow(r, headers, mapping, customLabels, user.id));
+        const toInsert = newRows.map((r) => buildContactFromRow(r, headers, mapping, customLabels, accountId));
         const CHUNK = 500;
         for (let j = 0; j < toInsert.length; j += CHUNK) {
           const { error } = await supabase.from("crm_contacts").insert(toInsert.slice(j, j + CHUNK));
@@ -745,7 +745,7 @@ const ImportWizard = ({ open, onOpenChange, existingContacts }: ImportWizardProp
 
       for (let i = 0; i < duplicates.length; i++) {
         if ((dupChoices[i] ?? "skip") === "update") {
-          const built = buildContactFromRow(duplicates[i].row, headers, mapping, customLabels, user.id);
+          const built = buildContactFromRow(duplicates[i].row, headers, mapping, customLabels, accountId);
           const { name, email, phone, company, tags, notes, custom_fields } = built;
           const mergedCustomFields = {
             ...(duplicates[i].existing.custom_fields as Record<string, unknown> ?? {}),
@@ -1114,29 +1114,10 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
   const disableClient    = useDisableSaasClient();
   const enableClient     = useEnableSaasClient();
 
-  const [accessingCrm, setAccessingCrm]       = useState<string | null>(null);
   // Map contact_id → client account for O(1) lookup
   const accountByContact = Object.fromEntries(
     clientAccounts.map((a) => [a.contact_id, a])
   );
-
-  const handleAccessCrm = async (contactId: string) => {
-    setAccessingCrm(contactId);
-    try {
-      const { data, error } = await supabase.functions.invoke("generate-magic-link", {
-        body: { contact_id: contactId, redirect_to: `${window.location.origin}/crm` },
-      });
-      if (data?.error) throw new Error(data.error);
-      if (error) throw error;
-      if (!data?.magic_link) throw new Error("No se recibió el enlace de acceso");
-      window.open(data.magic_link, "_blank");
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "Error desconocido";
-      toast.error(`No se pudo generar el acceso: ${msg}`);
-    } finally {
-      setAccessingCrm(null);
-    }
-  };
 
   const [search, setSearch]         = useState("");
   const [onlyClients, setOnlyClients] = useState(false);
@@ -1513,8 +1494,6 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
                   timezoneGuess={guessUsTimezone(onboardingLocation(detail, contacts))}
                   planServices={services}
                   isSuperAdmin={isSuperAdmin}
-                  onAccessCrm={handleAccessCrm}
-                  accessingCrm={accessingCrm}
                   compact
                   extraAction={<OnboardingDocButton key={detail.id} contact={detail} contacts={contacts} />}
                 />
@@ -1812,8 +1791,6 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
                       timezoneGuess={guessUsTimezone(onboardingLocation(detail, contacts))}
                       planServices={services}
                       isSuperAdmin={isSuperAdmin}
-                      onAccessCrm={handleAccessCrm}
-                      accessingCrm={accessingCrm}
                       extraAction={<OnboardingDocButton key={detail.id} contact={detail} contacts={contacts} />}
                     />
                   </div>

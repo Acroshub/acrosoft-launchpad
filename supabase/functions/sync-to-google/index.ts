@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { requireInternalOrUser } from "../_shared/internal-auth.ts";
+import { canActOnAccount } from "../_shared/account-access.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -63,18 +64,10 @@ Deno.serve(async (req) => {
       .from("crm_appointments").select("*").eq("id", appointment_id).single();
     if (apptErr || !appt) return respond({ error: "Appointment not found" }, 404);
 
-    // Un usuario solo puede sincronizar citas de su propio tenant (o del dueño
-    // para el que trabaja como staff activo). Las llamadas internas ya vienen
-    // con el tenant resuelto por la función que las origina.
-    if (caller.kind === "user" && appt.user_id !== caller.userId) {
-      const { data: staffRow } = await supabase
-        .from("crm_staff")
-        .select("id")
-        .eq("staff_user_id", caller.userId)
-        .eq("owner_user_id", appt.user_id)
-        .eq("status", "active")
-        .maybeSingle();
-      if (!staffRow) return respond({ error: "No autorizado" }, 403);
+    // Un usuario solo puede sincronizar citas de una cuenta a la que tiene acceso.
+    // Las llamadas internas ya vienen con el tenant resuelto por la función que las origina.
+    if (caller.kind === "user" && !(await canActOnAccount(supabase, caller.userId, appt.user_id))) {
+      return respond({ error: "No autorizado" }, 403);
     }
 
     const { data: calendar, error: calErr } = await supabase

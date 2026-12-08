@@ -1,20 +1,21 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  LayoutDashboard, CalendarDays, Users, LogOut, ClipboardList, User,
-  Store, Settings, DollarSign, ShieldOff, Loader2,
+  LayoutDashboard, CalendarDays, Users, LogOut, ClipboardList,
+  Settings, DollarSign, ShieldOff, Loader2,
   PlayCircle, GraduationCap, Menu, X, ChevronRight, Briefcase,
   Mail, Bell,
 } from "lucide-react";
 import AcrosoftLogo from "@/components/shared/AcrosoftLogo";
 import WhatsAppIcon from "@/components/shared/WhatsAppIcon";
-import { useCurrentUser, signOut, useStaffPermissions } from "@/hooks/useAuth";
+import { useCurrentUser, signOut, useStaffPermissions, useIsMainAdmin } from "@/hooks/useAuth";
+import { useAccount } from "@/hooks/accountContext";
+import { AccountProvider } from "@/hooks/AccountProvider";
+import AccountSwitcher from "@/components/crm/AccountSwitcher";
 import CrmOverview from "@/components/crm/CrmOverview";
 import CrmCalendar from "@/components/crm/CrmCalendar";
 import CrmForms from "@/components/crm/CrmForms";
 import CrmContacts from "@/components/crm/CrmContacts";
-import CrmBusiness from "@/components/crm/CrmBusiness";
-import CrmMyAccount from "@/components/crm/CrmMyAccount";
 import CrmSettings from "@/components/crm/CrmSettings";
 import CrmVentas from "@/components/crm/CrmVentas";
 import CrmAgentIA from "@/components/crm/CrmAgentIA";
@@ -23,8 +24,6 @@ import CrmServices from "@/components/crm/CrmServices";
 import CrmPushNotifications from "@/components/crm/CrmPushNotifications";
 import { useBusinessProfile, useMyClientAccount, useMyAccessBlocked, useAiPendingSales } from "@/hooks/useCrmData";
 
-const SUPER_ADMIN_EMAIL = "e.daniel.acero.r@gmail.com";
-
 export type View = "overview" | "mi_cuenta" | "business" | "servicios" | "calendar" | "forms" | "contacts" | "ventas" | "settings" | "agente_ia" | "comunicaciones" | "push_notificaciones";
 
 type NavChild = { id: View; label: string; icon: React.ElementType };
@@ -32,8 +31,8 @@ type NavItem = { id: string; label: string; icon: React.ElementType; group: stri
 
 // Vistas accesibles solo desde el menú de cuenta (foto + correo), no desde el sidebar principal.
 const ACCOUNT_MENU_VIEW_META: Partial<Record<View, { label: string; icon: React.ElementType }>> = {
-  mi_cuenta: { label: "Mi Cuenta",     icon: User     },
-  business:  { label: "Mi Negocio",    icon: Store    },
+  mi_cuenta: { label: "Ajustes", icon: Settings },
+  business:  { label: "Ajustes", icon: Settings },
   settings:  { label: "Ajustes", icon: Settings },
 };
 
@@ -72,7 +71,7 @@ function getAvatarColor(str: string) {
   return colors[Math.abs(h) % colors.length];
 }
 
-const Crm = () => {
+const CrmApp = () => {
   const navigate = useNavigate();
   const { user } = useCurrentUser();
   const { isStaff, navItems: allowedNavItems, can } = useStaffPermissions();
@@ -122,9 +121,13 @@ const Crm = () => {
     setPendingContactId(contactId);
   };
 
-  const isSuperAdmin     = user?.email === SUPER_ADMIN_EMAIL;
-  const effectiveIsAdmin = isSuperAdmin && !isStaff;
-  const isSaasClient     = user?.user_metadata?.account_type === "saas_client";
+  const accountCtx       = useAccount();
+  const effectiveIsAdmin = useIsMainAdmin() && !isStaff;
+  // Quien inició sesión es el cliente (para el bloqueo por suspensión)
+  const isOwnSaasLogin   = user?.user_metadata?.account_type === "saas_client";
+  // La cuenta abierta es una subcuenta (para lo que se muestra dentro de ella)
+  const isSaasClient     = accountCtx?.account.isSubaccount ?? false;
+  const multiAccount     = (accountCtx?.accounts.length ?? 0) > 1;
 
 
   const { data: pendingAiSales = [] } = useAiPendingSales();
@@ -135,7 +138,7 @@ const Crm = () => {
   const avatarColor   = getAvatarColor(userEmail);
   const displayEmail  = userEmail.length > 26 ? userEmail.slice(0, 24) + "…" : userEmail;
 
-  if ((isSaasClient && accountLoading) || accessLoading) {
+  if ((isOwnSaasLogin && accountLoading) || accessLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <Loader2 size={24} className="animate-spin text-muted-foreground" />
@@ -145,7 +148,7 @@ const Crm = () => {
 
   // Servicio suspendido: bloquea al cliente y también a su staff. accessBlocked viene de la BD; la
   // segunda condición es el chequeo anterior, que se conserva por si la consulta nueva fallara.
-  if (accessBlocked || (isSaasClient && myClientAccount?.status === "disabled")) {
+  if (accessBlocked || (isOwnSaasLogin && myClientAccount?.status === "disabled")) {
     return (
       <div className="min-h-screen bg-secondary/20 flex items-center justify-center p-4">
         <div className="w-full max-w-sm text-center space-y-4">
@@ -183,16 +186,19 @@ const Crm = () => {
 
   const renderView = () => {
     switch (view) {
-      case "overview":  return <CrmOverview onNavigate={navigateTo} isSuperAdmin={effectiveIsAdmin} />;
-      case "mi_cuenta": return <CrmMyAccount />;
-      case "business":  return (!isStaff || can("mi_negocio_datos","read")) ? <CrmBusiness showAgentFaq={effectiveIsAdmin} /> : null;
+      case "overview":  return can("dashboard", "read")
+        ? <CrmOverview onNavigate={navigateTo} isSuperAdmin={effectiveIsAdmin} />
+        : <p className="text-sm text-muted-foreground">Elige una sección en el menú.</p>;
+      // Mi Cuenta y Mi Negocio viven dentro de Ajustes; estas vistas solo abren su pestaña.
+      case "mi_cuenta": return <CrmSettings key={view} initialTab="cuenta" isSuperAdmin={effectiveIsAdmin} isSaasClient={isSaasClient} />;
+      case "business":  return <CrmSettings key={view} initialTab="negocio" isSuperAdmin={effectiveIsAdmin} isSaasClient={isSaasClient} />;
       // Solo el superadmin. Si otra cuenta tenía guardada esta vista, cae en Inicio.
       case "servicios": return effectiveIsAdmin ? <CrmServices /> : <CrmOverview onNavigate={navigateTo} />;
       case "calendar":  return can("calendarios","read")    ? <CrmCalendar onNavigateToContact={handleNavigateToContact} />  : null;
       case "forms":     return can("formularios","read")    ? <CrmForms />     : null;
       case "contacts":  return can("contactos","read")      ? <CrmContacts isSuperAdmin={effectiveIsAdmin} initialContactId={pendingContactId} /> : null;
       case "ventas":    return effectiveIsAdmin ? <CrmVentas /> : <CrmOverview onNavigate={navigateTo} />;
-      case "settings":  return !isStaff                     ? <CrmSettings isSuperAdmin={effectiveIsAdmin} isSaasClient={isSaasClient} /> : null;
+      case "settings":  return <CrmSettings key={view} isSuperAdmin={effectiveIsAdmin} isSaasClient={isSaasClient} />;
       case "agente_ia": return effectiveIsAdmin
         ? <CrmAgentIA isSuperAdmin isSaasClient={isSaasClient} />
         : <CrmOverview onNavigate={navigateTo} />;
@@ -322,28 +328,13 @@ const Crm = () => {
           <>
             <div className="fixed inset-0 z-40" onClick={() => setAccountMenuOpen(false)} />
             <div className="absolute left-3 right-3 bottom-full mb-2 z-50 bg-card border rounded-2xl shadow-lg overflow-hidden py-1">
+              <AccountSwitcher />
               <button
-                onClick={() => handleNavClick("mi_cuenta")}
+                onClick={() => handleNavClick("settings")}
                 className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-sm font-medium text-foreground hover:bg-secondary/80 transition-colors"
               >
-                <User size={15} className="text-muted-foreground shrink-0" /> Mi cuenta
+                <Settings size={15} className="text-muted-foreground shrink-0" /> Ajustes
               </button>
-              {(!isStaff || can("mi_negocio_datos", "read")) && (
-                <button
-                  onClick={() => handleNavClick("business")}
-                  className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-sm font-medium text-foreground hover:bg-secondary/80 transition-colors"
-                >
-                  <Store size={15} className="text-muted-foreground shrink-0" /> Mi Negocio
-                </button>
-              )}
-              {!isStaff && (
-                <button
-                  onClick={() => handleNavClick("settings")}
-                  className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-sm font-medium text-foreground hover:bg-secondary/80 transition-colors"
-                >
-                  <Settings size={15} className="text-muted-foreground shrink-0" /> Ajustes
-                </button>
-              )}
               <div className="h-px bg-border my-1" />
               <button
                 onClick={handleSignOut}
@@ -366,7 +357,9 @@ const Crm = () => {
           </div>
           <div className="flex-1 min-w-0 text-left">
             <p className="text-xs font-semibold text-foreground truncate leading-tight">{displayEmail}</p>
-            <p className="text-[11px] text-muted-foreground mt-0.5">Ver opciones</p>
+            <p className="text-[11px] text-muted-foreground mt-0.5 truncate">
+              {multiAccount ? <span className="font-semibold text-primary">{accountCtx!.account.name}</span> : "Ver opciones"}
+            </p>
           </div>
           <ChevronRight size={13} className={`text-muted-foreground shrink-0 transition-transform ${accountMenuOpen ? "-rotate-90" : ""}`} />
         </button>
@@ -426,5 +419,11 @@ const Crm = () => {
     </div>
   );
 };
+
+const Crm = () => (
+  <AccountProvider>
+    <CrmApp />
+  </AccountProvider>
+);
 
 export default Crm;

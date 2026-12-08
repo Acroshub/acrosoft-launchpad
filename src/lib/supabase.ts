@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import { accountFetch } from './activeAccount'
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
@@ -14,7 +15,7 @@ export const supabase = createClient(
   // PKCE en vez del flujo implícito (el default de supabase-js v2): con implicit,
   // los tokens de recuperación de contraseña y de magic link viajan en el fragmento
   // de la URL, quedando en el historial del navegador y expuestos a fugas.
-  { auth: { flowType: 'pkce' } },
+  { auth: { flowType: 'pkce' }, global: { fetch: accountFetch } },
 )
 
 // Cliente sin sesión para queries públicas (landing pages, booking, formularios).
@@ -364,6 +365,10 @@ export type CrmStaff = {
   created_at: string
   owner_user_id: string
   staff_user_id: string | null
+  added_by?: string | null
+  added_by_name?: string | null
+  /** Lo agregó el superadmin: el dueño de la subcuenta lo ve, pero no lo edita */
+  added_by_agency?: boolean
   contact_id: string | null
   name: string
   email: string

@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { requireInternalOrUser } from "../_shared/internal-auth.ts";
+import { canActOnAccount } from "../_shared/account-access.ts";
 import { getSuspendedTenantIds, isTenantSuspended } from "../_shared/tenant-access.ts";
 
 const supabase = createClient(
@@ -201,21 +202,22 @@ Deno.serve(async (req) => {
     registerWatchFlag = body.register_watch ?? false;
   }
 
-  // Un usuario solo sincroniza sus propios calendarios; el barrido global de
+  // Un usuario solo sincroniza calendarios de cuentas que gestiona; el barrido global de
   // todos los tenants queda reservado al cron.
   if (caller.kind === "user") {
     if (!targetId) return new Response(JSON.stringify({ error: "calendar_config_id requerido" }), {
       status: 400, headers: { "Content-Type": "application/json" },
     });
 
-    const { data: owned } = await supabase
+    const { data: target } = await supabase
       .from("crm_calendar_config")
-      .select("id")
+      .select("user_id")
       .eq("id", targetId)
-      .eq("user_id", caller.userId)
       .maybeSingle();
 
-    if (!owned) return new Response(JSON.stringify({ error: "No autorizado" }), {
+    const allowed = !!target && await canActOnAccount(
+      supabase, caller.userId, target.user_id, { column: "perm_calendarios", action: "edit" });
+    if (!allowed) return new Response(JSON.stringify({ error: "No autorizado" }), {
       status: 403, headers: { "Content-Type": "application/json" },
     });
   }

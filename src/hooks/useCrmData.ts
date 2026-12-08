@@ -52,12 +52,13 @@ import type {
   WaCampaignStatus,
   CrmQuickReply,
 } from "@/lib/supabase";
-import { useCurrentUser, useStaffPermissions } from "./useAuth";
+import { useAccountId, useCurrentUser, useStaffPermissions } from "./useAuth";
 
 export const useLogs = () => {
   const { user } = useCurrentUser();
+  const accountId = useAccountId();
   return useQuery({
-    queryKey: ["crm_logs", user?.id],
+    queryKey: ["crm_logs", accountId],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("crm_logs")
@@ -73,6 +74,7 @@ export const useLogs = () => {
 
 export const useInsertLog = () => {
   const { user } = useCurrentUser();
+  const accountId = useAccountId();
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (payload: {
@@ -84,7 +86,7 @@ export const useInsertLog = () => {
       if (!user) return;
       const { error } = await supabase.from("crm_logs").insert({
         ...payload,
-        user_id: user.id,
+        user_id: accountId,
         performed_by_user_id: user.id,
       });
       if (error) throw error;
@@ -417,12 +419,12 @@ export const useServices = () => {
 
 export const useCreateService = () => {
   const qc = useQueryClient();
-  const { user } = useCurrentUser();
+  const accountId = useAccountId();
   return useMutation({
     mutationFn: async (service: Partial<CrmService>) => {
       const { data, error } = await supabase
         .from("crm_services")
-        .insert({ ...service, user_id: user!.id })
+        .insert({ ...service, user_id: accountId! })
         .select()
         .single();
       if (error) throw error;
@@ -701,30 +703,30 @@ export const useDeleteCalendarConfig = () => {
 // ─── BUSINESS PROFILE ──────────────────────────────────────────
 
 export const useBusinessProfile = () => {
-  const { user } = useCurrentUser();
+  const accountId = useAccountId();
   return useQuery({
-    queryKey: ["crm_business_profile", user?.id],
+    queryKey: ["crm_business_profile", accountId],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("crm_business_profile")
         .select("*")
-        .eq("user_id", user!.id)
+        .eq("user_id", accountId!)
         .single();
       if (error && error.code !== "PGRST116") throw error;
       return (data as CrmBusinessProfile) ?? null;
     },
-    enabled: !!user,
+    enabled: !!accountId,
   });
 };
 
 export const useUpsertBusinessProfile = () => {
   const qc = useQueryClient();
-  const { user } = useCurrentUser();
+  const accountId = useAccountId();
   return useMutation({
     mutationFn: async (profile: Partial<CrmBusinessProfile>) => {
       const { data, error } = await supabase
         .from("crm_business_profile")
-        .upsert({ ...profile, user_id: user!.id }, { onConflict: "user_id" })
+        .upsert({ ...profile, user_id: accountId! }, { onConflict: "user_id" })
         .select()
         .single();
       if (error) throw error;
@@ -1120,30 +1122,43 @@ export const useAllContactTags = () =>
 
 // ─── STAFF ────────────────────────────────────────────────────────────────────
 
-export const useStaff = () => {
-  const { user } = useCurrentUser();
+/** Staff de la cuenta activa. Con includeAgency suma lo que el superadmin repartió en sus subcuentas. */
+export const useStaff = ({ includeAgency = false }: { includeAgency?: boolean } = {}) => {
+  const accountId = useAccountId();
   return useQuery({
-    queryKey: ["crm_staff", user?.id],
+    queryKey: ["crm_staff", accountId, includeAgency],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("crm_staff")
-        .select("*")
-        .order("created_at", { ascending: false });
+      const query = supabase.from("crm_staff").select("*");
+      const { data, error } = await (includeAgency
+        ? query.or(`owner_user_id.eq.${accountId},added_by_agency.eq.true`)
+        : query.eq("owner_user_id", accountId!)
+      ).order("created_at", { ascending: false });
       if (error) throw error;
       return data as CrmStaff[];
     },
-    enabled: !!user,
+    enabled: !!accountId,
   });
 };
 
+/** Calendarios y formularios de una cuenta, para dar permisos uno por uno. */
+export const useStaffItemOptions = (accountId: string) =>
+  useQuery({
+    queryKey: ["staff_item_options", accountId],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("staff_item_options", { p_account: accountId });
+      if (error) throw error;
+      return (data ?? []) as { kind: "calendarios" | "formularios"; id: string; name: string }[];
+    },
+  });
+
 export const useCreateStaff = () => {
   const qc = useQueryClient();
-  const { user } = useCurrentUser();
+  const accountId = useAccountId();
   return useMutation({
-    mutationFn: async (staff: Omit<CrmStaff, "id" | "created_at" | "owner_user_id" | "staff_user_id" | "status" | "perm_productos">) => {
+    mutationFn: async (staff: Omit<CrmStaff, "id" | "created_at" | "owner_user_id" | "staff_user_id" | "status" | "perm_productos" | "added_by" | "added_by_name" | "added_by_agency"> & { owner_user_id?: string }) => {
       const { data, error } = await supabase
         .from("crm_staff")
-        .insert({ ...staff, owner_user_id: user!.id })
+        .insert({ ...staff, owner_user_id: staff.owner_user_id ?? accountId! })
         .select()
         .single();
       if (error) throw error;
@@ -1190,7 +1205,7 @@ export const useDeleteStaff = () => {
 export const useInviteStaff = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (staff_id: string) => {
+    mutationFn: async ({ staffId, resend }: { staffId: string; resend?: boolean }) => {
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token;
       const dbUrl = import.meta.env.VITE_SUPABASE_URL;
@@ -1201,7 +1216,7 @@ export const useInviteStaff = () => {
           "Authorization": `Bearer ${token}`,
           "apikey": import.meta.env.VITE_SUPABASE_ANON_KEY,
         },
-        body: JSON.stringify({ staff_id }),
+        body: JSON.stringify({ staff_id: staffId, resend }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? "Error al enviar invitación");
@@ -1216,29 +1231,29 @@ export const useInviteStaff = () => {
 // ─── REMINDERS ────────────────────────────────────────────────────────────────
 
 export const useReminderConfig = () => {
-  const { user } = useCurrentUser();
+  const accountId = useAccountId();
   return useQuery({
-    queryKey: ["crm_reminder_config", user?.id],
+    queryKey: ["crm_reminder_config", accountId],
     queryFn: async () => {
       const { data } = await supabase
         .from("crm_reminder_config")
         .select("*")
-        .eq("user_id", user!.id)
+        .eq("user_id", accountId!)
         .maybeSingle();
       return (data as CrmReminderConfig) ?? null;
     },
-    enabled: !!user,
+    enabled: !!accountId,
   });
 };
 
 export const useUpsertReminderConfig = () => {
   const qc = useQueryClient();
-  const { user } = useCurrentUser();
+  const accountId = useAccountId();
   return useMutation({
     mutationFn: async (config: Partial<CrmReminderConfig>) => {
       const { data, error } = await supabase
         .from("crm_reminder_config")
-        .upsert({ ...config, user_id: user!.id }, { onConflict: "user_id" })
+        .upsert({ ...config, user_id: accountId! }, { onConflict: "user_id" })
         .select()
         .single();
       if (error) throw error;
@@ -1249,9 +1264,9 @@ export const useUpsertReminderConfig = () => {
 };
 
 export const useReminders = () => {
-  const { user } = useCurrentUser();
+  const accountId = useAccountId();
   return useQuery({
-    queryKey: ["crm_reminders", user?.id],
+    queryKey: ["crm_reminders", accountId],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("crm_reminders")
@@ -1261,7 +1276,7 @@ export const useReminders = () => {
       if (error) throw error;
       return data as CrmReminder[];
     },
-    enabled: !!user,
+    enabled: !!accountId,
   });
 };
 

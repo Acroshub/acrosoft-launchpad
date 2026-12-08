@@ -42,7 +42,7 @@ async function consumeAuthLink(): Promise<LinkResult> {
     if (type !== "invite" && type !== "recovery" && type !== "magiclink") return "invalid";
     const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type });
     if (error) return "invalid";
-    // magiclink = acceso del admin al CRM de un cliente (generate-magic-link): no hay contraseña que fijar
+    // magiclink = enlace de acceso directo: no hay contraseña que fijar
     return type === "magiclink" ? "enter" : "ok";
   }
 

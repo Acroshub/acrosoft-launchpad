@@ -6,7 +6,7 @@ import {
   useSales, useAppointments, useWaConversationLabelLinks,
 } from "@/hooks/useCrmData";
 import type { WaAudienceFilter, WaAudienceMatch } from "@/lib/supabase";
-import { useCurrentUser } from "@/hooks/useAuth";
+import { useIsMainAdmin } from "@/hooks/useAuth";
 import { normalizeWaIdentifier } from "@/lib/wa-recipient";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -232,7 +232,6 @@ export const FILTER_TYPE_LABELS: Record<FilterType, string> = {
 };
 
 // Ventas es solo del superadmin: los demás no pueden filtrar por compras.
-const SUPER_ADMIN_EMAIL = "e.daniel.acero.r@gmail.com";
 const SALE_FILTERS = new Set<string>(["has_sale_any", "has_sale_service", "no_sale"]);
 
 export function FilterBuilder({ filters, onChange, match, onMatchChange }: {
@@ -242,8 +241,7 @@ export function FilterBuilder({ filters, onChange, match, onMatchChange }: {
   onMatchChange: (m: WaAudienceMatch) => void;
 }) {
   const [adding, setAdding] = useState(false);
-  const { user } = useCurrentUser();
-  const canUseSales = user?.email === SUPER_ADMIN_EMAIL;
+  const canUseSales = useIsMainAdmin();
   const { data: tags = [] }      = useAllContactTags();
   const { data: waLabels = [] }  = useWaLabels();
   const { data: services = [] }  = useServices();

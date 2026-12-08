@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders } from "../_shared/cors.ts";
+import { isMySubaccount } from "../_shared/account-access.ts";
 
 const supabase = createClient(
   Deno.env.get("SUPABASE_URL")!,
@@ -9,14 +10,17 @@ const supabase = createClient(
 /**
  * POST /functions/v1/invite-staff-user
  *
- * Called by the business owner to send an invitation email to a staff member.
+ * Called by the account owner (or the superadmin for a subaccount) to invite a staff member.
  *
- * Auth: owner's JWT (Authorization header)
- * Body: { staff_id: string }
+ * Auth: caller's JWT (Authorization header)
+ * Body: { staff_id: string, resend?: boolean }
+ *
+ * Una persona puede tener una ficha por cuenta: la primera envía el correo y las demás
+ * quedan pendientes; al aceptar se activan todas (activate_staff_invitation).
  *
  * Flow:
- *   1. Verify JWT → get owner
- *   2. Load crm_staff row, verify it belongs to owner
+ *   1. Verify JWT → get caller
+ *   2. Load crm_staff row, verify the caller manages its account
  *   3. inviteUserByEmail → redirects to /crm-setup
  *   4. Update crm_staff.status = 'invited'
  *   5. If email already registered: re-invite if that account never finished
@@ -34,39 +38,46 @@ Deno.serve(async (req) => {
   const authHeader = req.headers.get("Authorization");
   if (!authHeader) return respond({ error: "Unauthorized" }, 401);
 
-  const { data: { user: owner }, error: authErr } = await supabase.auth.getUser(
+  const { data: { user: caller }, error: authErr } = await supabase.auth.getUser(
     authHeader.replace("Bearer ", ""),
   );
-  if (authErr || !owner) return respond({ error: "Unauthorized" }, 401);
+  if (authErr || !caller) return respond({ error: "Unauthorized" }, 401);
 
   try {
-    const { staff_id } = await req.json();
+    const { staff_id, resend } = await req.json();
     if (!staff_id) return respond({ error: "staff_id is required" }, 400);
 
     // ── 1. Load staff and verify ownership ──────────────────────────────────
     const { data: staff, error: staffErr } = await supabase
       .from("crm_staff")
-      .select("id, name, email, status, staff_user_id")
+      .select("id, name, email, status, staff_user_id, owner_user_id, added_by, added_by_agency")
       .eq("id", staff_id)
-      .eq("owner_user_id", owner.id)
       .single();
 
     if (staffErr || !staff) return respond({ error: "Staff not found" }, 404);
+
+    // El dueño gestiona su staff (salvo el que puso la agencia); el superadmin, el de sus subcuentas.
+    const isOwner = staff.owner_user_id === caller.id;
+    const isAgency = !isOwner && await isMySubaccount(supabase, caller.id, staff.owner_user_id);
+    if (!isAgency && !(isOwner && (!staff.added_by_agency || staff.added_by === caller.id))) {
+      return respond({ error: "Staff not found" }, 404);
+    }
     if (!staff.email)       return respond({ error: "Staff has no email address" }, 400);
 
     const siteUrl = Deno.env.get("SITE_URL") ?? "http://localhost:5173";
+    const metadata = {
+      full_name:      staff.name,
+      account_type:   "staff",
+      staff_id:       staff.id,
+      owner_user_id:  staff.owner_user_id,
+    };
 
     // ── 2. Send invitation email ─────────────────────────────────────────────
     const { data: inviteData, error: inviteErr } = await supabase.auth.admin.inviteUserByEmail(
       staff.email,
       {
         redirectTo: `${siteUrl}/crm-setup`,
-        data: {
-          full_name:      staff.name,
-          account_type:   "staff",
-          staff_id:       staff.id,
-          owner_user_id:  owner.id,
-        },
+        data: metadata,
       },
     );
 
@@ -91,13 +102,26 @@ Deno.serve(async (req) => {
         if (existingId) {
           const existingUser = (await supabase.auth.admin.getUserById(existingId)).data.user;
           const isConfirmed = !!existingUser?.email_confirmed_at;
-          // Cuenta creada por esta misma invitación que nunca se activó. email_confirmed_at no
+          // Cuenta creada por una invitación de staff que nunca se activó. email_confirmed_at no
           // basta para saberlo: Supabase confirma el email apenas se abre el enlace, antes de
           // que la persona cree su contraseña — y vincularla así la dejaba sin forma de entrar.
-          const isPendingInvitee =
-            existingUser?.user_metadata?.staff_id === staff.id && !staff.staff_user_id;
+          const meta = existingUser?.user_metadata ?? {};
+          const { data: pending } = meta.staff_id
+            ? await supabase.from("crm_staff")
+                .select("id, added_by")
+                .eq("id", meta.staff_id).eq("status", "invited").is("staff_user_id", null)
+                .maybeSingle()
+            : { data: null };
+          const isPendingInvitee = !!pending && !staff.staff_user_id;
 
-          if (!isConfirmed || isPendingInvitee) {
+          // Ya hay un correo en camino del mismo invitador: esta cuenta se activará con él.
+          if (isPendingInvitee && !resend && pending.id !== staff.id && pending.added_by === staff.added_by) {
+            await supabase.from("crm_staff").update({ status: "invited" }).eq("id", staff_id);
+            return respond({ success: true, pending: true });
+          }
+
+          // Solo se borra una cuenta que sea de staff: nunca la de un cliente sin confirmar.
+          if (meta.account_type === "staff" && (!isConfirmed || isPendingInvitee)) {
             // Never set a password — delete stale auth record and re-invite
             const { error: delErr } = await supabase.auth.admin.deleteUser(existingId);
             if (delErr) {
@@ -108,7 +132,7 @@ Deno.serve(async (req) => {
               staff.email,
               {
                 redirectTo: `${siteUrl}/crm-setup`,
-                data: { full_name: staff.name, account_type: "staff", staff_id: staff.id, owner_user_id: owner.id },
+                data: metadata,
               },
             );
             if (newErr) return respond({ error: "Error al enviar invitación" }, 500);

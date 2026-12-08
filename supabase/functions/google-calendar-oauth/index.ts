@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders } from "../_shared/cors.ts";
+import { canActOnAccount } from "../_shared/account-access.ts";
 
 const supabase = createClient(
   Deno.env.get("SUPABASE_URL")!,
@@ -28,15 +29,16 @@ Deno.serve(async (req) => {
     const { code, calendar_id, redirect_uri } = await req.json();
     if (!code || !calendar_id) return respond({ error: "Missing code or calendar_id" }, 400);
 
-    // ── Verify the calendar belongs to the authenticated user ─────────────────
+    // ── Verify the caller may manage this calendar ────────────────────────────
     const { data: calRow, error: calErr } = await supabase
       .from("crm_calendar_config")
-      .select("id")
+      .select("id, user_id")
       .eq("id", calendar_id)
-      .eq("user_id", caller.id)
       .maybeSingle();
 
-    if (calErr || !calRow) return respond({ error: "Calendar not found" }, 404);
+    const allowed = !!calRow && await canActOnAccount(
+      supabase, caller.id, calRow.user_id, { column: "perm_calendarios", action: "edit" });
+    if (calErr || !allowed) return respond({ error: "Calendar not found" }, 404);
 
     const clientId     = Deno.env.get("GOOGLE_CLIENT_ID")!;
     const clientSecret = Deno.env.get("GOOGLE_CLIENT_SECRET")!;
@@ -96,7 +98,7 @@ Deno.serve(async (req) => {
 
     if (error) throw error;
 
-    return respond({ success: true, calendars });
+    return respond({ success: true, calendars, account_id: calRow.user_id });
   } catch (err) {
     console.error("google-calendar-oauth error:", err);
     return respond({ error: "Error interno al conectar con Google Calendar" }, 500);

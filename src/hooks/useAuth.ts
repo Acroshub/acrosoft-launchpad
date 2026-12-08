@@ -4,6 +4,7 @@ import { supabase } from '@/lib/supabase'
 import type { CrmStaff } from '@/lib/supabase'
 import { buildPermChecker, visibleNavItems, getAllowedItemIds, canAccessItem } from '@/lib/permissions'
 import type { Section, Action, ItemSection } from '@/lib/permissions'
+import { useAccount } from './accountContext'
 
 /**
  * Returns the current authenticated Supabase user and session.
@@ -51,35 +52,35 @@ export const useCurrentUser = () => {
   return { user, session, loading }
 }
 
+const SUPER_ADMIN_EMAIL = 'e.daniel.acero.r@gmail.com'
+
+/** user_id dueño de los datos que se están viendo (la cuenta elegida en el CRM). */
+export const useAccountId = (): string | null => {
+  const { user } = useCurrentUser()
+  const ctx = useAccount()
+  return ctx?.account.id ?? user?.id ?? null
+}
+
+/** Superadmin trabajando en su propia cuenta: lo único que ve Servicios, Ventas y WhatsApp IA. */
+export const useIsMainAdmin = (): boolean => {
+  const { user } = useCurrentUser()
+  const ctx = useAccount()
+  if (user?.email !== SUPER_ADMIN_EMAIL) return false
+  return !ctx || ctx.account.role === 'owner'
+}
+
 /**
- * Resolves whether the current user is a staff member and returns their
- * permission checker.
+ * Permissions of the current user in the ACTIVE account.
  *
- * - `isStaff`      → true if logged-in user appears in crm_staff
- * - `staffRecord`  → the crm_staff row (null if not staff)
- * - `can(section, action)` → permission check (always true for principals)
+ * - `isStaff`      → true if the user is in that account as staff
+ * - `staffRecord`  → the crm_staff row for that account (null if not staff)
+ * - `can(section, action)` → permission check (always true for owners)
  * - `navItems`     → Set of nav ids visible to this user
- * - `ownerUserId`  → the principal's user_id this staff member belongs to
+ * - `ownerUserId`  → user_id of the active account
  */
 export const useStaffPermissions = () => {
-  const { user } = useCurrentUser()
-  const [staffRecord, setStaffRecord] = useState<CrmStaff | null>(null)
-  const [loading, setLoading]         = useState(true)
-
-  useEffect(() => {
-    if (!user) { setLoading(false); return }
-
-    supabase
-      .from('crm_staff')
-      .select('*')
-      .eq('staff_user_id', user.id)
-      .eq('status', 'active')
-      .maybeSingle()
-      .then(({ data }) => {
-        setStaffRecord((data as CrmStaff) ?? null)
-        setLoading(false)
-      })
-  }, [user?.id])
+  const staffRecord: CrmStaff | null = useAccount()?.account.staff ?? null
+  const ownerUserId = useAccountId()
 
   const can = (section: Section, action: Action) =>
     buildPermChecker(staffRecord)(section, action)
@@ -93,12 +94,12 @@ export const useStaffPermissions = () => {
   return {
     isStaff:     staffRecord !== null,
     staffRecord,
-    ownerUserId: staffRecord?.owner_user_id ?? user?.id ?? null,
+    ownerUserId,
     can,
     allowedIds,
     canItem,
     navItems:    visibleNavItems(staffRecord),
-    loading,
+    loading:     false,
   }
 }
 

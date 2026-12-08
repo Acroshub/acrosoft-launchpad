@@ -1,18 +1,15 @@
-import { useState, useMemo, useEffect, useRef, useCallback, Fragment } from "react";
-import { Activity, Loader2, Filter, Users, ChevronDown, ChevronRight, ChevronLeft, Search, X, Plus, Trash2, Mail, Pencil, ToggleLeft, ToggleRight, BellOff, CheckCircle2, AlertCircle, AlertTriangle, Clock, Send, UserCog, Bell, Bot } from "lucide-react";
-import { useLogs, useStaff, useCreateStaff, useUpdateStaff, useDeleteStaff, useInviteStaff, useReminderConfig, useUpsertReminderConfig, useReminders, useCalendars, useForms, useContacts, useAdminAlertHistory, useResolveAdminAlert, type AdminAlert } from "@/hooks/useCrmData";
+import { useState, useMemo, useEffect, Fragment } from "react";
+import { Activity, Loader2, Filter, Users, ChevronDown, ChevronRight, ChevronLeft, Search, X, Mail, ToggleLeft, ToggleRight, BellOff, CheckCircle2, AlertCircle, AlertTriangle, Clock, Send, UserCog, Bell, Bot, User, Store } from "lucide-react";
+import { useLogs, useStaff, useReminders, useAdminAlertHistory, useResolveAdminAlert, type AdminAlert } from "@/hooks/useCrmData";
 import { supabase } from "@/lib/supabase";
-import { useCurrentUser } from "@/hooks/useAuth";
-import type { CrmLog, CrmStaff, StaffPermission, StaffItemPermission, CrmReminder } from "@/lib/supabase";
-import type { ItemSection } from "@/lib/permissions";
+import { useAccountId, useStaffPermissions } from "@/hooks/useAuth";
+import CrmMyAccount from "@/components/crm/CrmMyAccount";
+import CrmBusiness from "@/components/crm/CrmBusiness";
+import StaffTab from "@/components/crm/StaffTab";
+import type { CrmLog, CrmReminder } from "@/lib/supabase";
 import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
-import PhoneInputField from "@/components/shared/PhoneInput";
-import ContactPicker from "@/components/crm/ContactPicker";
 import { Badge } from "@/components/ui/badge";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import DeleteConfirmDialog from "@/components/shared/DeleteConfirmDialog";
 import DateRangePicker, { type DateRange, getMaxDateRange, toDateKey } from "@/components/crm/DateRangePicker";
 import { usePushSubscriptionStatus, useSubscribeToPush, useUnsubscribeFromPush, isPushSupported } from "@/hooks/usePushNotifications";
 
@@ -140,7 +137,6 @@ const LogRow = ({
 const LOGS_PER_PAGE = 20;
 
 const LogsTab = () => {
-  const { user } = useCurrentUser();
   const { data: logs = [], isLoading } = useLogs();
   const { data: staffList = [] } = useStaff();
 
@@ -153,7 +149,7 @@ const LogsTab = () => {
     return map;
   }, [staffList]);
 
-  const ownerUserId = user?.id ?? null;
+  const ownerUserId = useAccountId();
 
   const [actionFilter, setActionFilter] = useState<"all" | "create" | "update" | "delete">("all");
   const [actorFilter, setActorFilter]   = useState<"all" | "owner" | "staff">("all");
@@ -348,650 +344,6 @@ const LogsTab = () => {
         </>
       )}
     </div>
-  );
-};
-
-// ─── Staff helpers ────────────────────────────────────────────────────────────
-
-type PermKey = keyof Pick<
-  CrmStaff,
-  | "perm_mi_negocio_datos"
-  | "perm_mi_negocio_personal"
-  | "perm_servicios"
-  | "perm_dashboard"
-  | "perm_ventas_reporte"
-  | "perm_ventas_registrar"
-  | "perm_calendarios"
-  | "perm_formularios"
-  | "perm_contactos"
-  | "perm_recordatorios"
-  | "perm_agente_ia"
->;
-
-type PermSectionDef = { key: PermKey; label: string; actions: (keyof StaffPermission)[] };
-
-// Agrupadas en el mismo orden que el menú principal de la izquierda (Crm.tsx: navItems).
-const PERM_GROUPS: { label: string; sections: PermSectionDef[] }[] = [
-  {
-    label: "Inicio",
-    sections: [
-      { key: "perm_dashboard", label: "Inicio", actions: ["read"] },
-    ],
-  },
-  {
-    label: "CRM",
-    sections: [
-      { key: "perm_contactos",   label: "Contactos",   actions: ["read", "edit", "create", "delete"] },
-      { key: "perm_calendarios", label: "Calendarios", actions: ["read", "edit", "create", "delete"] },
-      { key: "perm_formularios", label: "Formularios", actions: ["read", "edit", "create", "delete"] },
-    ],
-  },
-  {
-    label: "Otros",
-    sections: [
-      { key: "perm_mi_negocio_datos", label: "Mi Negocio — Datos del negocio", actions: ["read", "edit"] },
-      { key: "perm_recordatorios",    label: "Recordatorios",                 actions: ["read", "create"] },
-    ],
-  },
-];
-
-const PERM_SECTIONS: PermSectionDef[] = PERM_GROUPS.flatMap((g) => g.sections);
-
-const DEFAULT_PERMS = (): Pick<CrmStaff,
-  "perm_mi_negocio_datos" | "perm_mi_negocio_personal" | "perm_servicios" |
-  "perm_dashboard" | "perm_ventas_reporte" | "perm_ventas_registrar" | "perm_calendarios" | "perm_formularios" |
-  "perm_contactos" | "perm_recordatorios" | "perm_agente_ia"
-> => ({
-  perm_mi_negocio_datos:    { read: true,  edit: false },
-  perm_mi_negocio_personal: { read: true,  edit: true  }, // always on — staff can always see/edit their own info
-  perm_servicios:           { read: true,  edit: false, create: false, delete: false },
-  perm_dashboard:           { read: false },
-  perm_ventas_reporte:      { read: false, edit: false, create: false, delete: false },
-  perm_ventas_registrar:    { read: false, edit: false, create: false, delete: false },
-  perm_calendarios:         { read: false, edit: false, create: false, delete: false },
-  perm_formularios:         { read: false, edit: false, create: false, delete: false },
-  perm_contactos:           { read: false, edit: false, create: false, delete: false },
-  perm_recordatorios:       { read: false, create: false },
-  perm_agente_ia:           { read: false, edit: false },
-});
-
-// ─── Permission Matrix ────────────────────────────────────────────────────────
-
-type ItemPerms = Record<string, StaffItemPermission>
-
-const ITEM_SECTION_KEYS = new Set<PermKey>(["perm_calendarios", "perm_formularios"]);
-
-type ItemSectionMode = "none" | "ver_todos" | "admin_todos" | "seleccionar";
-
-function getItemMode(perm: StaffPermission, items: ItemPerms | null): ItemSectionMode {
-  if (items !== null) return "seleccionar";
-  if (!perm.read) return "none";
-  if (perm.edit) return "admin_todos";
-  return "ver_todos";
-}
-
-const ITEM_MODE_LABELS: { id: ItemSectionMode; label: string }[] = [
-  { id: "ver_todos",   label: "Ver Todos" },
-  { id: "admin_todos", label: "Administrar Todos" },
-  { id: "seleccionar", label: "Seleccionar" },
-];
-
-const PermMatrix = ({
-  perms,
-  onChange,
-  itemData,
-  onItemData,
-}: {
-  perms: ReturnType<typeof DEFAULT_PERMS>;
-  onChange: (perms: ReturnType<typeof DEFAULT_PERMS>) => void;
-  itemData: Record<ItemSection, { items: ItemPerms | null; available: { id: string; name: string }[] }>;
-  onItemData: (section: ItemSection, items: ItemPerms | null) => void;
-}) => {
-  const toggleRead = (key: PermKey) => {
-    const current = perms[key] as StaffPermission;
-    const updated = current.read
-      ? (Object.fromEntries(Object.keys(current).map((k) => [k, false])) as StaffPermission)
-      : { ...current, read: true };
-    onChange({ ...perms, [key]: updated });
-  };
-
-  const toggleAdmin = (key: PermKey, adminActions: (keyof StaffPermission)[]) => {
-    const current = perms[key] as StaffPermission;
-    const allOn = adminActions.every((a) => !!current[a]);
-    const patch = Object.fromEntries(adminActions.map((a) => [a, !allOn]));
-    const updated: StaffPermission = allOn
-      ? { ...current, ...patch }
-      : { ...current, read: true, ...patch };
-    onChange({ ...perms, [key]: updated });
-  };
-
-  const setItemMode = (section: ItemSection, mode: ItemSectionMode) => {
-    const key = `perm_${section}` as PermKey;
-    const current = getItemMode(perms[key] as StaffPermission, itemData[section].items);
-    // Clicking the active mode toggles it off → "none"
-    const next = current === mode ? "none" : mode;
-    switch (next) {
-      case "none":
-        onChange({ ...perms, [key]: { read: false, edit: false, create: false, delete: false } });
-        onItemData(section, null);
-        break;
-      case "ver_todos":
-        onChange({ ...perms, [key]: { read: true, edit: false, create: false, delete: false } });
-        onItemData(section, null);
-        break;
-      case "admin_todos":
-        onChange({ ...perms, [key]: { read: true, edit: true, create: true, delete: true } });
-        onItemData(section, null);
-        break;
-      case "seleccionar":
-        onChange({ ...perms, [key]: { read: true, edit: false, create: false, delete: false } });
-        onItemData(section, itemData[section].items ?? {});
-        break;
-    }
-  };
-
-  const toggleItemRead = (section: ItemSection, id: string) => {
-    const current = itemData[section].items ?? {};
-    const perm = current[id];
-    if (perm?.read) {
-      const next = { ...current };
-      delete next[id];
-      onItemData(section, next);
-    } else {
-      onItemData(section, { ...current, [id]: { read: true, edit: false } });
-    }
-  };
-
-  const toggleItemEdit = (section: ItemSection, id: string) => {
-    const current = itemData[section].items ?? {};
-    const perm = current[id] ?? { read: false, edit: false };
-    onItemData(section, { ...current, [id]: { read: true, edit: !perm.edit } });
-  };
-
-  const renderSection = (section: PermSectionDef) => {
-        const perm = perms[section.key] as StaffPermission;
-        const adminActions = section.actions.filter((a) => a !== "read") as (keyof StaffPermission)[];
-        const isRead  = !!perm.read;
-        const isAdmin = adminActions.length > 0 && adminActions.every((a) => !!perm[a]);
-
-        // Item-expandable sections
-        if (ITEM_SECTION_KEYS.has(section.key)) {
-          const sectionName = section.key.replace("perm_", "") as ItemSection;
-          const { items, available } = itemData[sectionName];
-          const mode = getItemMode(perm, items);
-          return (
-            <div key={section.key} className="px-3 py-2 rounded-xl hover:bg-secondary/30 transition-colors">
-              <div className="flex items-center gap-3">
-                <span className="text-xs text-foreground flex-1 min-w-0">{section.label}</span>
-                <div className="flex items-center gap-1 shrink-0">
-                  {ITEM_MODE_LABELS.map(({ id, label }) => {
-                    // "Ver Todos" also lights up when "Administrar Todos" is active
-                    const active = mode === id || (id === "ver_todos" && mode === "admin_todos");
-                    return (
-                      <button
-                        key={id}
-                        type="button"
-                        onClick={() => setItemMode(sectionName, id)}
-                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border transition-all ${
-                          active
-                            ? "bg-primary text-primary-foreground border-primary"
-                            : "border-border text-muted-foreground hover:border-primary/40"
-                        }`}
-                      >
-                        {label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-              {mode === "seleccionar" && (
-                <div className="mt-2 ml-2 space-y-0.5 border-l pl-3">
-                  {available.length === 0 ? (
-                    <p className="text-[10px] text-muted-foreground/50 py-1">No hay ítems creados aún.</p>
-                  ) : (
-                  <>
-                  {Object.keys(items ?? {}).filter(id => (items ?? {})[id]?.read).length === 0 && (
-                    <p className="text-[10px] text-amber-500/80 py-0.5">Sin selección = sin acceso a ningún ítem.</p>
-                  )}
-                  {available.map((item) => {
-                    const ip = (items ?? {})[item.id];
-                    const itemRead = !!ip?.read || !!ip?.edit;
-                    const itemEdit = !!ip?.edit;
-                    return (
-                      <div key={item.id} className="flex items-center gap-2 py-0.5">
-                        <span className="text-xs text-foreground/80 flex-1 min-w-0 truncate">{item.name}</span>
-                        <button type="button" onClick={() => toggleItemRead(sectionName, item.id)}
-                          className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border transition-all ${itemRead ? "bg-primary text-primary-foreground border-primary" : "border-border text-muted-foreground hover:border-primary/40"}`}>
-                          Ver
-                        </button>
-                        <button type="button" onClick={() => toggleItemEdit(sectionName, item.id)}
-                          className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border transition-all ${itemEdit ? "bg-primary text-primary-foreground border-primary" : "border-border text-muted-foreground hover:border-primary/40"}`}>
-                          Admin
-                        </button>
-                      </div>
-                    );
-                  })}
-                  </>
-                  )}
-                </div>
-              )}
-            </div>
-          );
-        }
-
-        // Simple sections
-        return (
-          <div key={section.key} className="flex items-center gap-3 px-3 py-2 rounded-xl hover:bg-secondary/30 transition-colors">
-            <span className="text-xs text-foreground flex-1 min-w-0">{section.label}</span>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button type="button" onClick={() => toggleRead(section.key)}
-                className={`text-[10px] font-semibold px-2.5 py-0.5 rounded-full border transition-all ${isRead ? "bg-primary text-primary-foreground border-primary" : "border-border text-muted-foreground hover:border-primary/40"}`}>
-                Ver
-              </button>
-              {adminActions.length > 0 && (
-                <button type="button" onClick={() => toggleAdmin(section.key, adminActions)}
-                  className={`text-[10px] font-semibold px-2.5 py-0.5 rounded-full border transition-all ${isAdmin ? "bg-primary text-primary-foreground border-primary" : "border-border text-muted-foreground hover:border-primary/40"}`}>
-                  Administrar
-                </button>
-              )}
-            </div>
-          </div>
-        );
-  };
-
-  return (
-    <div className="space-y-3">
-      {PERM_GROUPS.map((group) => (
-        <div key={group.label}>
-          <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground/40 px-3 mb-0.5">
-            {group.label}
-          </p>
-          <div className="space-y-1">
-            {group.sections.map((section) => (
-              <div key={section.key}>{renderSection(section)}</div>
-            ))}
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-};
-
-// ─── Staff Form Dialog ────────────────────────────────────────────────────────
-
-const StaffDialog = ({
-  open,
-  onOpenChange,
-  initial,
-  onSave,
-  isSaving,
-}: {
-  open: boolean;
-  onOpenChange: (v: boolean) => void;
-  initial?: CrmStaff;
-  onSave: (data: Omit<CrmStaff, "id" | "created_at" | "owner_user_id" | "staff_user_id" | "status" | "perm_productos">) => void;
-  isSaving: boolean;
-}) => {
-  const { data: calendars = [] }  = useCalendars();
-  const { data: rawForms = [] }   = useForms();
-  const { data: contacts = [] }   = useContacts();
-
-  const [name, setName]        = useState(initial?.name ?? "");
-  const [email, setEmail]      = useState(initial?.email ?? "");
-  const [description, setDesc] = useState(initial?.description ?? "");
-  const [phone, setPhone]      = useState(initial?.phone ?? "");
-  const [selectedContactId, setSelectedContactId] = useState(initial?.contact_id ?? "");
-  const selectedContact = contacts.find((c) => c.id === selectedContactId) ?? null;
-  const [perms, setPerms]      = useState<ReturnType<typeof DEFAULT_PERMS>>(
-    initial
-      ? {
-          perm_mi_negocio_datos:    initial.perm_mi_negocio_datos,
-          perm_mi_negocio_personal: initial.perm_mi_negocio_personal,
-          perm_servicios:           initial.perm_servicios,
-          perm_dashboard:           initial.perm_dashboard,
-          perm_ventas_reporte:      initial.perm_ventas_reporte,
-          perm_ventas_registrar:    initial.perm_ventas_registrar,
-          perm_calendarios:         initial.perm_calendarios,
-          perm_formularios:         initial.perm_formularios,
-          perm_contactos:           initial.perm_contactos,
-          perm_recordatorios:       initial.perm_recordatorios,
-          perm_agente_ia:           initial.perm_agente_ia ?? { read: false, edit: false },
-        }
-      : DEFAULT_PERMS()
-  );
-
-  const [calItems,  setCalItems]  = useState<ItemPerms | null>(initial?.perm_calendarios_items ?? null);
-  const [formItems, setFormItems] = useState<ItemPerms | null>(initial?.perm_formularios_items ?? null);
-
-  const itemData: Record<ItemSection, { items: ItemPerms | null; available: { id: string; name: string }[] }> = {
-    calendarios: { items: calItems,  available: calendars.map(c => ({ id: c.id, name: c.name ?? c.slug ?? c.id })) },
-    formularios:  { items: formItems, available: rawForms.map(f => ({ id: f.id, name: f.name })) },
-  };
-
-  const handleItemData = (section: ItemSection, items: ItemPerms | null) => {
-    if (section === "calendarios") setCalItems(items);
-    else setFormItems(items);
-  };
-
-  const canSubmit = initial ? !!name.trim() && !!email.trim() : !!selectedContact && !!selectedContact.email;
-
-  const handleSubmit = () => {
-    if (!canSubmit) return;
-    onSave({
-      contact_id:  initial ? (initial.contact_id ?? null) : selectedContact!.id,
-      name:        initial ? name.trim() : selectedContact!.name,
-      email:       initial ? email.trim() : selectedContact!.email!,
-      description: description.trim() || null,
-      phone:       initial ? (phone.trim() || null) : selectedContact!.phone,
-      ...perms,
-      perm_calendarios_items: calItems,
-      perm_formularios_items: formItems,
-      perm_servicios_items: initial?.perm_servicios_items ?? null,
-    });
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg rounded-2xl max-h-[90vh] flex flex-col">
-        <DialogHeader>
-          <DialogTitle className="text-base font-semibold">
-            {initial ? "Editar Staff" : "Agregar Staff"}
-          </DialogTitle>
-        </DialogHeader>
-
-        <div className="flex-1 overflow-y-auto space-y-5 py-2 pr-1">
-          {/* Basic info */}
-          <div className="space-y-3">
-            {!initial ? (
-              <>
-                <div>
-                  <label className="text-xs font-medium text-muted-foreground mb-1 block">Contacto *</label>
-                  <ContactPicker
-                    contacts={contacts}
-                    value={selectedContactId}
-                    onChange={setSelectedContactId}
-                    requireEmail
-                    placeholder="Buscar contacto por nombre, correo o teléfono..."
-                  />
-                  {selectedContact && !selectedContact.email && (
-                    <p className="text-[10px] text-destructive mt-1">
-                      Este contacto no tiene correo — agrégale uno desde Contactos antes de invitarlo como staff.
-                    </p>
-                  )}
-                  <p className="text-[10px] text-muted-foreground/60 mt-1">Se enviará un email de invitación para establecer contraseña.</p>
-                </div>
-                <div>
-                  <label className="text-xs font-medium text-muted-foreground mb-1 block">Rol / Cargo</label>
-                  <Input value={description} onChange={(e) => setDesc(e.target.value)} placeholder="Ej: Asistente, Coordinador..." className="h-9" />
-                </div>
-              </>
-            ) : (
-              <>
-                <div>
-                  <label className="text-xs font-medium text-muted-foreground mb-1 block">Nombre *</label>
-                  <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nombre completo" className="h-9" />
-                </div>
-                <div>
-                  <label className="text-xs font-medium text-muted-foreground mb-1 block">Email *</label>
-                  <Input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="email@ejemplo.com" type="email" className="h-9" disabled />
-                </div>
-                <div>
-                  <label className="text-xs font-medium text-muted-foreground mb-1 block">Rol / Cargo</label>
-                  <Input value={description} onChange={(e) => setDesc(e.target.value)} placeholder="Ej: Asistente, Coordinador..." className="h-9" />
-                </div>
-                <div>
-                  <label className="text-xs font-medium text-muted-foreground mb-1 block">WhatsApp / Teléfono</label>
-                  <PhoneInputField value={phone} onChange={setPhone} placeholder="71234567" />
-                </div>
-              </>
-            )}
-          </div>
-
-          {/* Permissions */}
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground/60 mb-2">Permisos</p>
-            <div className="border rounded-xl overflow-hidden">
-              <PermMatrix
-                perms={perms}
-                onChange={setPerms}
-                itemData={itemData}
-                onItemData={handleItemData}
-              />
-            </div>
-          </div>
-        </div>
-
-        <DialogFooter className="pt-3 border-t">
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button>
-          <Button
-            onClick={handleSubmit}
-            disabled={!canSubmit || isSaving}
-            className="rounded-xl"
-          >
-            {isSaving && <Loader2 size={14} className="animate-spin mr-2" />}
-            {initial ? "Guardar cambios" : "Agregar staff"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-};
-
-// ─── Staff Tab ────────────────────────────────────────────────────────────────
-
-const STATUS_STYLE: Record<CrmStaff["status"], string> = {
-  invited:  "bg-yellow-50 text-yellow-700 border-yellow-200",
-  active:   "bg-emerald-50 text-emerald-700 border-emerald-200",
-  inactive: "bg-secondary text-muted-foreground border-border",
-};
-const STATUS_LABEL: Record<CrmStaff["status"], string> = {
-  invited:  "Invitado",
-  active:   "Activo",
-  inactive: "Inactivo",
-};
-
-const StaffTab = () => {
-  const { data: staff = [], isLoading } = useStaff();
-  const createStaff = useCreateStaff();
-  const updateStaff = useUpdateStaff();
-  const deleteStaff = useDeleteStaff();
-  const inviteStaff = useInviteStaff();
-
-  const [showCreate, setShowCreate]     = useState(false);
-  const [editing, setEditing]           = useState<CrmStaff | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
-  const [invitingId, setInvitingId]     = useState<string | null>(null);
-
-  const handleCreate = async (data: Parameters<typeof createStaff.mutateAsync>[0]) => {
-    try {
-      const newStaff = await createStaff.mutateAsync(data);
-      setShowCreate(false);
-      // Send invitation email
-      try {
-        const result = await inviteStaff.mutateAsync(newStaff.id);
-        if (result.linked) {
-          toast.success("Staff agregado y vinculado a cuenta existente.");
-        } else {
-          toast.success("Staff agregado. Se envió el email de invitación.");
-        }
-      } catch {
-        toast.success("Staff agregado, pero no se pudo enviar la invitación. Usa 'Re-enviar' para intentarlo de nuevo.");
-      }
-    } catch {
-      toast.error("Error al crear el staff");
-    }
-  };
-
-  const handleResendInvite = async (member: CrmStaff) => {
-    setInvitingId(member.id);
-    try {
-      const result = await inviteStaff.mutateAsync(member.id);
-      if (result.linked) {
-        toast.success("Cuenta existente vinculada correctamente.");
-      } else {
-        toast.success("Invitación re-enviada.");
-      }
-    } catch (e) {
-      toast.error((e as Error).message ?? "Error al re-enviar invitación");
-    } finally {
-      setInvitingId(null);
-    }
-  };
-
-  const handleUpdate = async (data: Parameters<typeof createStaff.mutateAsync>[0]) => {
-    if (!editing) return;
-    try {
-      await updateStaff.mutateAsync({ id: editing.id, ...data });
-      toast.success("Staff actualizado");
-      setEditing(null);
-    } catch {
-      toast.error("Error al actualizar el staff");
-    }
-  };
-
-  const handleDelete = async () => {
-    if (!deleteTarget) return;
-    try {
-      await deleteStaff.mutateAsync(deleteTarget);
-      toast.success("Staff eliminado");
-    } catch {
-      toast.error("Error al eliminar el staff");
-    } finally {
-      setDeleteTarget(null);
-    }
-  };
-
-  const toggleActive = async (member: CrmStaff) => {
-    const next = member.status === "inactive" ? "active" : "inactive";
-    try {
-      await updateStaff.mutateAsync({ id: member.id, status: next });
-      toast.success(next === "active" ? "Staff reactivado" : "Staff desactivado");
-    } catch {
-      toast.error("Error al cambiar el estado");
-    }
-  };
-
-  return (
-    <>
-      <DeleteConfirmDialog
-        open={!!deleteTarget}
-        onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}
-        onConfirm={handleDelete}
-        isPending={deleteStaff.isPending}
-        description="Se eliminará el staff permanentemente. Esta acción no se puede deshacer."
-      />
-
-      {showCreate && (
-        <StaffDialog
-          open
-          onOpenChange={setShowCreate}
-          onSave={handleCreate}
-          isSaving={createStaff.isPending}
-        />
-      )}
-
-      {editing && (
-        <StaffDialog
-          open
-          onOpenChange={(v) => { if (!v) setEditing(null); }}
-          initial={editing}
-          onSave={handleUpdate}
-          isSaving={updateStaff.isPending}
-        />
-      )}
-
-      <div className="space-y-5">
-        <div className="flex items-center justify-between">
-          <p className="text-sm text-muted-foreground">{staff.length} miembro{staff.length !== 1 ? "s" : ""}</p>
-          <Button onClick={() => setShowCreate(true)} className="rounded-xl gap-2 h-9 text-xs font-medium">
-            <Plus size={14} /> Agregar staff
-          </Button>
-        </div>
-
-        {isLoading ? (
-          <div className="flex justify-center py-16">
-            <Loader2 size={22} className="animate-spin text-muted-foreground" />
-          </div>
-        ) : staff.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-20 text-center bg-card border rounded-2xl">
-            <Users size={30} className="mx-auto text-muted-foreground/20 mb-3" />
-            <p className="text-sm font-medium text-muted-foreground">Sin miembros de staff</p>
-            <p className="text-xs text-muted-foreground/60 mt-1">Agrega tu equipo y configura sus permisos.</p>
-          </div>
-        ) : (
-          <div className="bg-card border rounded-2xl overflow-hidden">
-            {staff.map((member, i) => (
-              <div key={member.id} className={i < staff.length - 1 ? "border-b" : ""}>
-                <div className="px-5 py-4 flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-secondary flex items-center justify-center text-xs font-semibold shrink-0">
-                    {member.name.substring(0, 2).toUpperCase()}
-                  </div>
-
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <p className="text-sm font-medium truncate">{member.name}</p>
-                      <Badge className={`text-[10px] px-2 py-0 border shrink-0 ${STATUS_STYLE[member.status]}`}>
-                        {STATUS_LABEL[member.status]}
-                      </Badge>
-                    </div>
-                    <div className="flex items-center gap-2 mt-0.5">
-                      <Mail size={11} className="text-muted-foreground/50 shrink-0" />
-                      <p className="text-xs text-muted-foreground truncate">{member.email}</p>
-                      {member.description && (
-                        <span className="text-[10px] text-muted-foreground/50 truncate">· {member.description}</span>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Actions */}
-                  <div className="flex items-center gap-1 shrink-0">
-                    {member.status === "invited" && (
-                      <button
-                        onClick={() => handleResendInvite(member)}
-                        disabled={invitingId === member.id}
-                        className="p-1.5 rounded-lg hover:bg-secondary transition-colors text-muted-foreground"
-                        title="Re-enviar invitación"
-                      >
-                        {invitingId === member.id
-                          ? <Loader2 size={14} className="animate-spin" />
-                          : <Send size={14} />
-                        }
-                      </button>
-                    )}
-                    {member.status !== "invited" && (
-                      <button
-                        onClick={() => toggleActive(member)}
-                        className="p-1.5 rounded-lg hover:bg-secondary transition-colors text-muted-foreground"
-                        title={member.status === "active" ? "Desactivar" : "Reactivar"}
-                      >
-                        {member.status === "active"
-                          ? <ToggleRight size={16} className="text-emerald-600" />
-                          : <ToggleLeft size={16} />
-                        }
-                      </button>
-                    )}
-                    <button
-                      onClick={() => setEditing(member)}
-                      className="p-1.5 rounded-lg hover:bg-secondary transition-colors text-muted-foreground"
-                      title="Editar"
-                    >
-                      <Pencil size={14} />
-                    </button>
-                    <button
-                      onClick={() => setDeleteTarget({ id: member.id, name: member.name })}
-                      className="p-1.5 rounded-lg hover:bg-destructive/10 transition-colors text-muted-foreground hover:text-destructive"
-                      title="Eliminar"
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    </>
   );
 };
 
@@ -1503,7 +855,8 @@ const NotificationsTab = () => {
   );
 };
 
-type TabId = "logs" | "staff" | "reminders" | "saas" | "ia_costos" | "notificaciones" | "alertas";
+export type SettingsTabId = TabId;
+type TabId = "cuenta" | "negocio" | "logs" | "staff" | "reminders" | "saas" | "ia_costos" | "notificaciones" | "alertas";
 
 // ─── Notificaciones Críticas (admin) ──────────────────────────────────────────
 // Lo que se envía por push queda también aquí. Nace del incidente del 16/08:
@@ -1633,12 +986,14 @@ type TabDef = {
   description: string;
   icon: React.ElementType;
   group: string;
-  Component: React.ComponentType;
+  Component: React.ComponentType<{ isSuperAdmin?: boolean }>;
   adminOnly?: boolean;
   saasClientVisible?: boolean; // override adminOnly para clientes SaaS
 };
 
 const ALL_TABS: TabDef[] = [
+  { id: "cuenta",        label: "Mi Cuenta",         description: "Tu información personal",    icon: User,          group: "General",                                                  Component: CrmMyAccount        },
+  { id: "negocio",       label: "Mi Negocio",        description: "Información y perfil del negocio", icon: Store,   group: "General",                                                  Component: CrmBusiness         },
   { id: "staff",         label: "Staff",             description: "Equipo y permisos",          icon: Users,         group: "General",      adminOnly: true,  saasClientVisible: true,   Component: StaffTab            },
   { id: "notificaciones",label: "Notificaciones",    description: "Permiso de notificaciones push", icon: Bell,      group: "General",                                                  Component: NotificationsTab    },
   { id: "reminders",     label: "Historial de Comunicaciones", description: "Email y WhatsApp", icon: Mail,          group: "Comunicación",                                             Component: RemindersTab        },
@@ -1649,15 +1004,23 @@ const ALL_TABS: TabDef[] = [
 
 const SETTINGS_GROUPS = ["General", "Comunicación", "Sistema"];
 
-const CrmSettings = ({ isSuperAdmin, isSaasClient }: { isSuperAdmin?: boolean; isSaasClient?: boolean }) => {
+const CrmSettings = ({
+  isSuperAdmin, isSaasClient, initialTab,
+}: {
+  isSuperAdmin?: boolean;
+  isSaasClient?: boolean;
+  initialTab?: TabId;
+}) => {
+  const { isStaff, can } = useStaffPermissions();
   const visibleTabs = ALL_TABS.filter((t) => {
+    // El staff solo ve su cuenta y, con permiso, los datos del negocio.
+    if (isStaff) return t.id === "cuenta" || (t.id === "negocio" && can("mi_negocio_datos", "read"));
     if (t.adminOnly && !isSuperAdmin && !(t.saasClientVisible && isSaasClient)) return false;
     return true;
   });
 
-  const defaultTab: TabId = "staff";
-  const [selectedId, setSelectedId] = useState<TabId>(defaultTab);
-  const [showMobileContent, setShowMobileContent] = useState(false);
+  const [selectedId, setSelectedId] = useState<TabId>(initialTab ?? "cuenta");
+  const [showMobileContent, setShowMobileContent] = useState(!!initialTab);
 
   const activeTab = visibleTabs.find((t) => t.id === selectedId) ?? visibleTabs[0];
   const { Component } = activeTab;
@@ -1736,7 +1099,7 @@ const CrmSettings = ({ isSuperAdmin, isSaasClient }: { isSuperAdmin?: boolean; i
               <h2 className="text-xl font-semibold leading-tight">{activeTab.label}</h2>
               <p className="text-sm text-muted-foreground mt-0.5">{activeTab.description}</p>
             </div>
-            <Component />
+            <Component isSuperAdmin={isSuperAdmin} />
           </div>
         )}
       </div>
@@ -1752,7 +1115,7 @@ const CrmSettings = ({ isSuperAdmin, isSaasClient }: { isSuperAdmin?: boolean; i
         <div className="overflow-x-auto" style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}>
           <div className="inline-flex items-center gap-0.5 bg-secondary/60 rounded-xl p-1 min-w-max">
             {visibleTabs.map(({ id, label, icon: Icon }) => {
-              const active = selectedId === id;
+              const active = activeTab.id === id;
               return (
                 <button
                   key={id}
@@ -1772,7 +1135,7 @@ const CrmSettings = ({ isSuperAdmin, isSaasClient }: { isSuperAdmin?: boolean; i
         </div>
 
         {/* Content */}
-        <Component />
+        <Component isSuperAdmin={isSuperAdmin} />
       </div>
     </>
   );

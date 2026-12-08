@@ -10,7 +10,7 @@ import {
   MessageSquare,
 } from "lucide-react";
 import { useStaff, useBusinessProfile, useWaTemplates } from "@/hooks/useCrmData";
-import { useCurrentUser } from "@/hooks/useAuth";
+import { useIsMainAdmin } from "@/hooks/useAuth";
 import DeleteConfirmDialog from "@/components/shared/DeleteConfirmDialog";
 import type { ReminderWaVarSource, ReminderWaVarMap } from "@/lib/supabase";
 
@@ -101,8 +101,6 @@ function varSourceKey(src: ReminderWaVarSource): string {
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 const uid = () => Math.random().toString(36).slice(2, 10);
-
-const SUPER_ADMIN_EMAIL = "e.daniel.acero.r@gmail.com";
 
 const DEFAULT_RULE: Omit<ReminderRule, "id"> = {
   recipient:        "contact",
@@ -339,9 +337,8 @@ const RuleForm = ({
   const { data: staffList = [] }   = useStaff();
   const { data: profile }          = useBusinessProfile();
   const { data: allTemplates = [] } = useWaTemplates();
-  const { user }                   = useCurrentUser();
   // El número de WhatsApp se conecta en WhatsApp IA, que es solo del superadmin.
-  const canUseWhatsApp             = user?.email === SUPER_ADMIN_EMAIL;
+  const canUseWhatsApp             = useIsMainAdmin();
 
   const channels = getChannels(rule);
 

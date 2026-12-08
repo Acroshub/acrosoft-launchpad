@@ -16,7 +16,7 @@ const renderPanel = (props: Partial<Parameters<typeof SaasAccessPanel>[0]> = {})
   render(
     <SaasAccessPanel
       contactId="c1" contactName="Ramírez Tree Service" contactEmail={null} contactPhone="+1 713 555 0101"
-      hasAccount={false} hasOnboardingSchedule timezoneGuess={PACIFIC} planServices={[]} isSuperAdmin onAccessCrm={vi.fn()} accessingCrm={null}
+      hasAccount={false} hasOnboardingSchedule timezoneGuess={PACIFIC} planServices={[]} isSuperAdmin
       {...props}
     />,
   );
@@ -129,7 +129,7 @@ describe("Ficha del contacto — Habilitar SaaS", () => {
     state.access = { status: "active", starts_at: "2026-11-23", expires_at: null };
     renderPanel();
     expect(screen.queryByRole("button", { name: "Habilitar SaaS" })).toBeNull();
-    expect(screen.getByRole("button", { name: /Acceder al CRM/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Suspender acceso" })).toBeInTheDocument();
   });
 
   it("no aparece para quien no es superadmin", () => {

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { User, Mail, Phone, Loader2, Lock } from "lucide-react";
 import { useBusinessProfile, useUpsertBusinessProfile, useUpdateStaff } from "@/hooks/useCrmData";
 import { useStaffPermissions, useCurrentUser } from "@/hooks/useAuth";
+import { useAccount } from "@/hooks/accountContext";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
 import type { CrmBusinessProfile, CrmStaff } from "@/lib/supabase";
@@ -86,6 +87,8 @@ const CrmMyAccount = () => {
   const { data: profile, isLoading }  = useBusinessProfile();
   const upsertProfile                 = useUpsertBusinessProfile();
   const updateStaff                   = useUpdateStaff();
+  const accountCtx                    = useAccount();
+  const inForeignAccount              = accountCtx?.account.role === "agency_admin";
 
   const handleUpdate = async (updates: Partial<CrmBusinessProfile>) => {
     await upsertProfile.mutateAsync(updates);
@@ -94,6 +97,7 @@ const CrmMyAccount = () => {
   const handleUpdateStaff = async (updates: { name?: string; description?: string | null }) => {
     if (!staffRecord) return;
     await updateStaff.mutateAsync({ id: staffRecord.id, ...updates });
+    accountCtx?.patchStaff(updates);
     toast.success("Información actualizada");
   };
 
@@ -107,12 +111,12 @@ const CrmMyAccount = () => {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-bold text-foreground">Mi Cuenta</h1>
-        <p className="text-sm text-muted-foreground mt-0.5">Tu información personal y de contacto</p>
-      </div>
-
-      {isStaff && staffRecord
+      {inForeignAccount ? (
+        <p className="text-sm text-muted-foreground max-w-lg">
+          Estás dentro de <span className="font-semibold text-foreground">{accountCtx!.account.name}</span>.
+          Tus datos personales se editan desde tu propia cuenta.
+        </p>
+      ) : isStaff && staffRecord
         ? <StaffAccountView staff={staffRecord} canEdit={can("mi_negocio_personal", "edit")} onUpdate={handleUpdateStaff} />
         : <OwnerAccountView profile={profile} update={handleUpdate} />
       }

@@ -60,8 +60,6 @@ const SaasAccessPanel = ({
   timezoneGuess,
   planServices,
   isSuperAdmin,
-  onAccessCrm,
-  accessingCrm,
   compact = false,
   extraAction,
 }: {
@@ -77,8 +75,6 @@ const SaasAccessPanel = ({
   timezoneGuess: TimezoneGuess | null;
   planServices: CrmService[];
   isSuperAdmin: boolean;
-  onAccessCrm: (contactId: string) => void;
-  accessingCrm: string | null;
   compact?: boolean;
   /** Acción adicional del panel (decide por sí misma si se muestra). */
   extraAction?: React.ReactNode;
@@ -233,16 +229,6 @@ const SaasAccessPanel = ({
         )}
 
         <div className="flex flex-col gap-1.5 pt-0.5">
-          {effectiveStatus === "active" && (
-            <button
-              onClick={() => onAccessCrm(contactId)}
-              disabled={accessingCrm === contactId}
-              className="w-full h-8 rounded-lg text-xs font-semibold border-2 border-emerald-300 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 transition-colors flex items-center justify-center gap-1.5"
-            >
-              {accessingCrm === contactId ? <Loader2 size={11} className="animate-spin" /> : <span>🔐</span>}
-              Acceder al CRM
-            </button>
-          )}
           {extraAction}
           {/* Suspender también cuando está vencido: un plan vencido no corta nada por sí solo, hay
               que suspenderlo. Antes el botón solo salía con el acceso al día, y un vencido ofrecía

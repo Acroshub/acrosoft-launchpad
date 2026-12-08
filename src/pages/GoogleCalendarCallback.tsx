@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { supabase } from "@/lib/supabase";
+import { setActiveAccountId } from "@/lib/activeAccount";
 import { Loader2, CheckCircle2, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -54,6 +55,8 @@ const GoogleCalendarCallback = () => {
         setErrorMsg(data?.error ?? "Error al conectar con Google Calendar. Intenta de nuevo.");
         setStatus("error");
       } else {
+        // El calendario puede ser de una subcuenta: la selección se guarda en nombre de ella.
+        setActiveAccountId(data?.account_id ?? null);
         const cals = data?.calendars ?? [];
         setCalendars(cals);
         // Preseleccionar calendar primario
@@ -73,12 +76,13 @@ const GoogleCalendarCallback = () => {
 
     setStatus("saving");
 
-    const { error } = await supabase
+    const { data: saved, error } = await supabase
       .from("crm_calendar_config")
       .update({ google_calendar_id: selectedCalendarId })
-      .eq("id", calendarId);
+      .eq("id", calendarId)
+      .select("id");
 
-    if (error) {
+    if (error || !saved?.length) {
       setErrorMsg("Error al guardar selección. Intenta de nuevo.");
       setStatus("error");
     } else {

@@ -334,7 +334,7 @@ const NegocioTab = ({
 };
 
 // ─── Main ─────────────────────────────────────────────────────────────────────
-const CrmBusiness = ({ showAgentFaq = false }: { showAgentFaq?: boolean }) => {
+const CrmBusiness = ({ isSuperAdmin = false }: { isSuperAdmin?: boolean }) => {
   const { isStaff, can }              = useStaffPermissions();
   const { data: profile, isLoading }  = useBusinessProfile();
   const upsertProfile                 = useUpsertBusinessProfile();
@@ -365,15 +365,7 @@ const CrmBusiness = ({ showAgentFaq = false }: { showAgentFaq?: boolean }) => {
   return (
     <div className="space-y-5">
 
-      {/* ── Page header ── */}
-      <div>
-        <h1 className="text-xl font-bold text-foreground">Mi Negocio</h1>
-        <p className="text-sm text-muted-foreground mt-0.5">
-          {isStaff ? "Datos del negocio" : "Gestiona la información y perfil de tu negocio"}
-        </p>
-      </div>
-
-      <NegocioTab profile={profile} update={handleUpdate} readOnly={readOnly} showAgentFaq={showAgentFaq} />
+      <NegocioTab profile={profile} update={handleUpdate} readOnly={readOnly} showAgentFaq={isSuperAdmin} />
 
     </div>
   );

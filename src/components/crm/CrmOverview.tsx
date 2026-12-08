@@ -1,5 +1,6 @@
 import { CalendarDays, Check, Settings2, ShieldAlert, X } from "lucide-react";
 import OnboardingWizard from "@/components/crm/OnboardingWizard";
+import { useAccount } from "@/hooks/accountContext";
 import SalesTrendCard from "@/components/crm/SalesTrendCard";
 import { useState, useMemo, useEffect, useRef } from "react";
 import { useContacts, useAppointments, useSales, useBusinessProfile, useUpsertBusinessProfile, useAdminAlerts, useResolveAdminAlert } from "@/hooks/useCrmData";
@@ -19,6 +20,8 @@ const CrmOverview = ({ onNavigate, isSuperAdmin }: {
 
   const { data: businessProfile } = useBusinessProfile();
   const upsertProfile = useUpsertBusinessProfile();
+  const accountCtx = useAccount();
+  const isOwner = !accountCtx || accountCtx.account.role === "owner";
 
   const [mobileOrder, setMobileOrder] = useState<"ventas" | "citas">("ventas");
   const [customizeOpen, setCustomizeOpen] = useState(false);
@@ -34,7 +37,8 @@ const CrmOverview = ({ onNavigate, isSuperAdmin }: {
   const handleSetMobileOrder = (order: "ventas" | "citas") => {
     setMobileOrder(order);
     setCustomizeOpen(false);
-    upsertProfile.mutate({ metrics_order: [order] });
+    // La preferencia de otra cuenta no se toca.
+    if (isOwner) upsertProfile.mutate({ metrics_order: [order] });
   };
 
   const todayKey = useMemo(() => {
@@ -140,7 +144,8 @@ const CrmOverview = ({ onNavigate, isSuperAdmin }: {
       )}
 
       {/* ── Onboarding (incluye activar notificaciones push) ── */}
-      {onNavigate && (
+      {/* Solo el dueño: el staff y la agencia no completan los datos de otra cuenta. */}
+      {onNavigate && isOwner && (
         <OnboardingWizard onNavigate={onNavigate} />
       )}
 

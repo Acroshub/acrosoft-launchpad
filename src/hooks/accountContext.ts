@@ -1,0 +1,28 @@
+import { createContext, useContext } from "react";
+import type { CrmStaff } from "@/lib/supabase";
+
+export type Account = {
+  id: string;
+  name: string;
+  /** owner: la propia · agency_admin: el superadmin en una subcuenta · staff: invitado */
+  role: "owner" | "agency_admin" | "staff";
+  /** Es la cuenta principal (la del superadmin) */
+  isMain: boolean;
+  isSubaccount: boolean;
+  suspended: boolean;
+  /** Ficha con los permisos en esta cuenta; null si no se entra como staff */
+  staff: CrmStaff | null;
+};
+
+export type AccountContextValue = {
+  account: Account;
+  accounts: Account[];
+  switchAccount: (accountId: string) => void;
+  /** Refleja en pantalla un cambio de la propia ficha de staff sin recargar. */
+  patchStaff: (updates: Partial<CrmStaff>) => void;
+};
+
+export const AccountContext = createContext<AccountContextValue | null>(null);
+
+/** null fuera del CRM (páginas públicas y pruebas de componentes sueltos). */
+export const useAccount = () => useContext(AccountContext);

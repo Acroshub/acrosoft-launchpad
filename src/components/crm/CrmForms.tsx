@@ -13,11 +13,10 @@ import {
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import DeleteConfirmDialog from "@/components/shared/DeleteConfirmDialog";
 import { useForms, useCreateForm, useUpdateForm, useDeleteForm, useServices } from "@/hooks/useCrmData";
-import { useCurrentUser, useStaffPermissions } from "@/hooks/useAuth";
+import { useIsMainAdmin, useStaffPermissions } from "@/hooks/useAuth";
 import type { CrmForm } from "@/lib/supabase";
 
 const ONBOARDING_FORM_ID = "b733e0c5-60d4-414d-896a-5ce459b07eaf";
-const SUPER_ADMIN_EMAIL  = "e.daniel.acero.r@gmail.com";
 import { toast } from "sonner";
 import ReminderRulesEditor, { type ReminderRule } from "@/components/shared/ReminderRulesEditor";
 
@@ -212,8 +211,7 @@ const FieldRow = ({
   isExistingForm?: boolean;
 }) => {
   // Los servicios son solo del superadmin: nadie más puede poner ese campo en un formulario.
-  const { user } = useCurrentUser();
-  const canUseServices = user?.email === SUPER_ADMIN_EMAIL;
+  const canUseServices = useIsMainAdmin();
   const Icon = typeIcon(field.type);
   const [pendingDelete, setPendingDelete] = useState(false);
   const [showDocKey, setShowDocKey] = useState(false);
@@ -1504,8 +1502,7 @@ const CrmForms = ({ preselectedFormId, initialFormTab }: { preselectedFormId?: s
     }
   };
 
-  const { user } = useCurrentUser();
-  const isSuperAdmin = user?.email === SUPER_ADMIN_EMAIL;
+  const isSuperAdmin = useIsMainAdmin();
 
   if (view === "builder" && selectedForm) {
     return <FormBuilder
