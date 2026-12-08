@@ -7,6 +7,7 @@ import { useCreateCalendarConfig, useUpdateCalendarConfig, useDeleteCalendarConf
 import type { CrmCalendarConfig as CalendarData } from "@/lib/supabase";
 import { toast } from "sonner";
 import DeleteConfirmDialog from "@/components/shared/DeleteConfirmDialog";
+import PublicViewLinkCard from "./PublicViewLinkCard";
 import WeeklySchedulePicker, { WeeklySchedule, DEFAULT_WEEKLY_SCHEDULE } from "@/components/shared/WeeklySchedulePicker";
 import ReminderRulesEditor, { ReminderRule } from "@/components/shared/ReminderRulesEditor";
 
@@ -74,7 +75,7 @@ interface Props {
 }
 
 const CrmCalendarConfig = ({ onBack, existingCalendar, onCreated, onGoogleConnected, initialSection }: Props) => {
-  const { can } = useStaffPermissions();
+  const { can, canItem } = useStaffPermissions();
   const canEditReminders = can("recordatorios", "create");
   const { data: forms = [] } = useForms();
   const { data: businessProfile } = useBusinessProfile();
@@ -290,7 +291,7 @@ const CrmCalendarConfig = ({ onBack, existingCalendar, onCreated, onGoogleConnec
     { id: "general",        label: "General",         desc: "Nombre, duración y formulario",   icon: Calendar },
     { id: "horarios",       label: "Disponibilidad",  desc: "Días y horarios de atención",      icon: Clock },
     { id: "integraciones",  label: "Integraciones",   desc: "Google Calendar y sincronización", icon: Link2,       onlyEdit: true },
-    { id: "enlace",         label: "Enlace & Embed",  desc: "URL pública e iFrame",             icon: Globe,       onlyEdit: true },
+    { id: "enlace",         label: "Enlace & Embed",  desc: "Reservas, solo lectura e iFrame",             icon: Globe,       onlyEdit: true },
     { id: "notificaciones", label: "Notificaciones",  desc: "Recordatorios automáticos",        icon: Bell,        onlyEdit: true },
     { id: "avanzado",       label: "Avanzado",        desc: "Zona de peligro",                  icon: ShieldAlert, onlyEdit: true },
   ];
@@ -707,6 +708,12 @@ const CrmCalendarConfig = ({ onBack, existingCalendar, onCreated, onGoogleConnec
                   );
                 })}
               </div>
+
+              <PublicViewLinkCard
+                calendarId={existingCalendar!.id}
+                token={existingCalendar!.public_view_token ?? null}
+                canEdit={canItem("calendarios", existingCalendar!.id, "edit")}
+              />
 
               {/* Embed */}
               <div className="bg-card border rounded-2xl p-6 space-y-4">

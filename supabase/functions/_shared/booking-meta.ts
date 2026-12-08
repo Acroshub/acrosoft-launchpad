@@ -33,6 +33,22 @@ export function parseBookingMeta(raw: unknown): BookingMeta {
   return { source, visitorTz: validTimeZone(m.visitor_tz), answers };
 }
 
+/** Hora «de pared» en una zona (YYYY-MM-DD + hora) → milisegundos UTC (dos pasadas para el cambio de horario). */
+export function wallClockToUtcMs(date: string, hour: number, minute: number, timeZone: string): number {
+  const [y, mo, d] = date.split("-").map(Number);
+  const fmt = new Intl.DateTimeFormat("en", {
+    timeZone, year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", hour12: false,
+  });
+  const wanted = Date.UTC(y, mo - 1, d, hour, minute);
+  let utcMs = wanted;
+  for (let i = 0; i < 2; i++) {
+    const parts = fmt.formatToParts(new Date(utcMs));
+    const get = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0);
+    utcMs += wanted - Date.UTC(get("year"), get("month") - 1, get("day"), get("hour") % 24, get("minute"));
+  }
+  return utcMs;
+}
+
 /** «miércoles, 18 de noviembre a las 10:00 AM EST» en la zona indicada. */
 export function formatWhen(ms: number, timeZone: string): string {
   const day = new Intl.DateTimeFormat("es", { timeZone, weekday: "long", day: "numeric", month: "long" }).format(new Date(ms));

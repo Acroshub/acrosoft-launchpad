@@ -3,6 +3,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { logAiUsage } from "../_shared/ai-usage.ts";
 import { normalizeUrl } from "../_shared/wa-url.ts";
 import { sendPushToUsers } from "../_shared/push.ts";
+import { pushBookingToAdmin } from "../_shared/booking-push-supabase.ts";
+import { wallClockToUtcMs } from "../_shared/booking-meta.ts";
 import { requireInternal } from "../_shared/internal-auth.ts";
 import { isTenantSuspended } from "../_shared/tenant-access.ts";
 import { isBsuid, recipientField } from "../_shared/wa-recipient.ts";
@@ -654,9 +656,17 @@ async function firePostBookingActions(
   try {
     const { data: cal } = await supabase
       .from("crm_calendar_config")
-      .select("name, reminder_rules")
+      .select("name, reminder_rules, timezone")
       .eq("id", calendarId)
       .single();
+
+    // Aviso push al superadmin: va antes de las reglas porque sin reglas «al reservar» aquí abajo se sale.
+    const tz = (cal as any)?.timezone ?? "America/La_Paz";
+    await pushBookingToAdmin(supabase, {
+      calendarOwnerId: userId, calendarId, appointmentId, date,
+      source: "Agente IA", name: contactName || contactPhone, business: "",
+      scheduledMs: wallClockToUtcMs(date, hour, minute, tz), tz,
+    });
 
     const allRules = ((cal as any)?.reminder_rules ?? []) as any[];
     const onBookingRules = allRules.filter((r: any) => r.timing === "on_booking");

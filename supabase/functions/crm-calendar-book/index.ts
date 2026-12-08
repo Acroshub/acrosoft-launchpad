@@ -3,8 +3,8 @@ import { sanitizeText, isValidUUID, isValidEmail, isValidPhone, isValidDate, isV
 import { PUBLIC_CORS_HEADERS } from "../_shared/cors.ts";
 import { isTenantSuspended } from "../_shared/tenant-access.ts";
 import { applyBookingPlaceholders, buildBookingVars, parseBookingMeta } from "../_shared/booking-meta.ts";
-import { notifyAdminOfBooking } from "../_shared/booking-push.ts";
-import { sendPushToUsers } from "../_shared/push.ts";
+import { pushBookingToAdmin } from "../_shared/booking-push-supabase.ts";
+import { buildFormAnswers } from "../_shared/appointment-answers.ts";
 
 const supabase = createClient(
   Deno.env.get("SUPABASE_URL")!,
@@ -396,6 +396,12 @@ Deno.serve(async (req) => {
       contactId = nc?.id ?? null;
     }
 
+    // Copia de lo que llenó, guardada en la cita: de ahí sale el texto para copiar (CRM y link público).
+    const formAnswers = [
+      ...buildFormAnswers(fields, form_data ?? {}).map((a) => ({ label: sanitizeText(a.label, 300), value: sanitizeText(a.value, 1000) })),
+      ...meta.answers,
+    ].filter((a) => a.label && a.value);
+
     const termsAt: string | null = typeof terms_accepted_at === "string" ? terms_accepted_at : null;
     const { data: appointment, error: apptError } = await supabase
       .from("crm_appointments")
@@ -404,6 +410,7 @@ Deno.serve(async (req) => {
         calendar_id, date, hour, minute, duration_min: calendar.duration_min ?? 30,
         service: null, status: "confirmed", notes: null,
         terms_accepted_at: termsAt,
+        form_answers: formAnswers.length ? formAnswers : null,
       })
       .select("id")
       .single();
@@ -527,22 +534,12 @@ Deno.serve(async (req) => {
       body:    JSON.stringify({ appointment_id: appointment.id, action: "create" }),
     }).catch(() => {});
 
-    // ── Aviso push al superadmin (solo si el calendario es suyo: el del kit y el de la consultoría gratis son el mismo) ──
+    // ── Aviso push al superadmin (todos los calendarios) ──────────────────────
     // Va al final y no puede romper la reserva: nunca lanza y espera como máximo unos segundos (ver _shared/booking-push.ts).
-    const pushStatus = await notifyAdminOfBooking(
-      {
-        getAdminId: async () => {
-          const { data } = await supabase.rpc("get_admin_user_id");
-          return (data as string | null) ?? null;
-        },
-        send: async (adminId, payload) => {
-          const r = await sendPushToUsers(supabase, [adminId], payload);
-          console.log("[booking-push] suscripciones:", r.recipients, "ok:", r.successCount, "fallidas:", r.failureCount);
-          return r;
-        },
-      },
-      { calendarOwnerId: calendar.user_id, source: sourceTag, name: name || email, business, scheduledMs, tz: calTz },
-    );
+    const pushStatus = await pushBookingToAdmin(supabase, {
+      calendarOwnerId: calendar.user_id, calendarId: calendar_id, appointmentId: appointment.id, date,
+      source: sourceTag, name: name || email || phone, business, scheduledMs, tz: calTz,
+    });
     if (pushStatus === "timeout" || pushStatus === "error") console.error("[booking-push] resultado:", pushStatus);
 
     return respond({ appointment_id: appointment.id, contact_id: contactId });

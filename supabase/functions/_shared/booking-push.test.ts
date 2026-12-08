@@ -1,5 +1,5 @@
 import { assertEquals, assertStringIncludes } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { buildBookingPushPayload, notifyAdminOfBooking, type BookingPushPayload } from "./booking-push.ts";
+import { buildBookingPushPayload, notifyAdminOfBooking, publicAppointmentPath, type BookingPushPayload } from "./booking-push.ts";
 
 const ADMIN = "ba68bd45-22b7-41de-87eb-e3562d7e4b03";
 const OTRO = "11111111-2222-3333-4444-555555555555";
@@ -42,10 +42,22 @@ Deno.test("calendario del admin: manda el push al admin", async () => {
   assertEquals(f.calls[0].p.title, "📅 Nueva cita · Consultoría gratis");
 });
 
-Deno.test("calendario de OTRO cliente: no avisa al admin (no recibe datos de clientes ajenos)", async () => {
+Deno.test("calendario de OTRO cliente: avisa al admin con el nombre del negocio y abre la cita en el link público", async () => {
   const f = fakes(ADMIN);
-  assertEquals(await notifyAdminOfBooking(f.deps, { ...base, calendarOwnerId: OTRO }), "skipped");
-  assertEquals(f.calls.length, 0);
+  const url = publicAppointmentPath("a".repeat(32), "cita-1", "2026-11-23");
+  const deps = { ...f.deps, getTenant: () => Promise.resolve({ label: "Geo Tree Service", url }) };
+  assertEquals(await notifyAdminOfBooking(deps, { ...base, source: "", calendarOwnerId: OTRO }), "sent");
+  assertEquals(f.calls[0].id, ADMIN); // el aviso es para el admin, no para el cliente
+  assertEquals(f.calls[0].p.title, "📅 Nueva cita · Geo Tree Service");
+  assertEquals(f.calls[0].p.url, `/calendario/${"a".repeat(32)}?cita=cita-1&fecha=2026-11-23`);
+});
+
+Deno.test("calendario de otro cliente sin datos legibles: el aviso sale igual", async () => {
+  const f = fakes(ADMIN);
+  const deps = { ...f.deps, getTenant: () => Promise.reject(new Error("db")) };
+  assertEquals(await notifyAdminOfBooking(deps, { ...base, calendarOwnerId: OTRO }), "sent");
+  assertEquals(f.calls[0].p.title, "📅 Nueva cita · Cliente");
+  assertEquals(f.calls[0].p.url, "/crm");
 });
 
 Deno.test("sin admin configurado: no hace nada ni falla", async () => {

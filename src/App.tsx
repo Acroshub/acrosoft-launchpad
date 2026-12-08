@@ -49,6 +49,7 @@ const WebsiteTreeGame = lazy(() => import("./pages/WebsiteTreeGame.tsx"));
 const MarketingTreeSplit = lazy(() => import("./pages/MarketingTreeSplit.tsx"));
 const OnboardingAcros = lazy(() => import("./pages/OnboardingAcros.tsx"));
 const OnboardingDoc = lazy(() => import("./pages/OnboardingDoc.tsx"));
+const CalendarPublicView = lazy(() => import("./pages/CalendarPublicView.tsx"));
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: false } },
@@ -74,6 +75,8 @@ const App = () => (
             <Route path="/login"         element={<Login />} />
             <Route path="/f/:formId"     element={<FormPage />} />
             <Route path="/book/:calendarId" element={<BookingPage />} />
+            {/* Vista de SOLO LECTURA de un calendario: link secreto que se activa en Configuración › Enlace & Embed */}
+            <Route path="/calendario/:token" element={<CalendarPublicView />} />
             <Route path="/terminos_y_politicas_de_privacidad" element={<TerminosPoliticas />} />
             <Route path="/privacy" element={<TerminosPoliticas />} />
             <Route path="/terms"   element={<TerminosPoliticas />} />

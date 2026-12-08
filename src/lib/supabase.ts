@@ -61,6 +61,8 @@ export type CrmAppointment = {
   google_event_id: string | null
   terms_accepted_at?: string | null
   source: string | null
+  /** Lo que la persona llenó al agendar: [{ label, value }] */
+  form_answers?: { label: string; value: string }[] | null
 }
 
 export type CrmBlockedSlot = {
@@ -124,6 +126,8 @@ export type CrmCalendarConfig = {
   google_token: Json | null
   google_calendar_id: string | null
   reminder_rules?: Json[]
+  /** Clave del link público de solo lectura; null = desactivado */
+  public_view_token?: string | null
   min_advance_hours: number
   max_future_days: number
   schedule_interval: number
