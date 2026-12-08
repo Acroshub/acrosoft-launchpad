@@ -12,6 +12,8 @@ import SalesTable from "@/components/crm/SalesTable";
 import { SalesSummary } from "@/components/crm/SalesTrendCard";
 import ContactPicker from "@/components/crm/ContactPicker";
 import DateRangePicker, { type DateRange, getMaxDateRange, toDateKey } from "@/components/crm/DateRangePicker";
+import RenewalReminders from "@/components/crm/RenewalReminders";
+import { addInterval, getReminders, latestSubscriptionSales } from "@/lib/renewals";
 import { formatAmount, getCurrencyFlag, getCurrencySymbol } from "@/lib/currencies";
 
 const fmtSaleAmt = (amount: number, currency?: string | null) => formatAmount(amount, currency);
@@ -66,11 +68,13 @@ const CrmVentas = () => {
   const [justification, setJustification] = useState("");
   const [editAmount, setEditAmount]       = useState<number | "">("");
   const [editNotes, setEditNotes]         = useState("");
+  const [editNextRenewal, setEditNextRenewal] = useState("");
 
   const openEditSale = (sale: CrmSale) => {
     setSaleModal({ mode: "edit", sale });
     setEditAmount(sale.amount);
     setEditNotes(sale.notes ?? "");
+    setEditNextRenewal(sale.next_renewal_date ?? "");
     setJustification("");
   };
   const openDeleteSale = (sale: CrmSale) => { setSaleModal({ mode: "delete", sale }); setJustification(""); };
@@ -82,6 +86,7 @@ const CrmVentas = () => {
     try {
       await updateSale.mutateAsync({
         id: saleModal.sale.id, amount: Number(editAmount), notes: editNotes || null,
+        ...(saleModal.sale.next_renewal_date ? { next_renewal_date: editNextRenewal || null } : {}),
         justification: justification.trim(),
       });
       toast.success("Venta actualizada"); closeSaleModal();
@@ -104,23 +109,32 @@ const CrmVentas = () => {
   const [saleNotes, setSaleNotes]             = useState("");
   const [saleAmount, setSaleAmount]           = useState<number | "">("");
   const [saleCurrency, setSaleCurrency]       = useState("USD");
+  const [nextDate, setNextDate]               = useState("");   // vacío = sin recordatorio
+  const [keepAmount, setKeepAmount]           = useState(false);
 
   const service = services.find(s => s.id === selectedService);
   // Si el contacto ya tiene una venta de este servicio, lo siguiente es un pago posterior.
   const hasPriorSale = !!service && salesData.some(s => s.contact_id === selectedContact && s.service_id === service.id);
   const isRepeatPayment = !!service?.is_recurring && hasPriorSale;
+  const prior = service ? latestSubscriptionSales(salesData).get(`${selectedContact}|${service.id}`) : undefined;
+  // Lo que toca cobrar en adelante: lo pactado con este contacto o, si no hay, lo del servicio.
+  const recurringAmount = prior?.next_renewal_amount ?? service?.recurring_price ?? null;
+  const recurringCurrency = prior?.next_renewal_currency ?? service?.recurring_currency ?? service?.currency ?? "USD";
 
-  // Monto y moneda que se proponen: el precio base o, en un pago posterior, el recurrente.
+  // Monto, moneda y fecha del recordatorio que se proponen.
   useEffect(() => {
-    if (!service) { setSaleAmount(""); return; }
-    const useRecurring = isRepeatPayment && service.recurring_price != null;
-    setSaleAmount(useRecurring ? service.recurring_price! : service.price);
-    setSaleCurrency((useRecurring ? service.recurring_currency : null) ?? service.currency ?? "USD");
-  }, [selectedService, isRepeatPayment]); // eslint-disable-line react-hooks/exhaustive-deps
+    setKeepAmount(false);
+    if (!service) { setSaleAmount(""); setNextDate(""); return; }
+    const useRecurring = isRepeatPayment && recurringAmount != null;
+    setSaleAmount(useRecurring ? recurringAmount : service.price);
+    setSaleCurrency(useRecurring ? recurringCurrency : service.currency ?? "USD");
+    setNextDate(service.is_recurring ? toDateKey(addInterval(new Date(), service.recurring_interval)) : "");
+  }, [selectedContact, selectedService, isRepeatPayment]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const closeForm = () => {
     setFormOpen(false);
     setSelectedContact(""); setSelectedService(""); setSaleNotes(""); setSaleAmount(""); setSaleCurrency("USD");
+    setNextDate(""); setKeepAmount(false);
   };
 
   const isFormValid = selectedContact && selectedService && saleAmount !== "";
@@ -139,10 +153,39 @@ const CrmVentas = () => {
         service_id: service.id, service_name: service.name,
         amount: Number(saleAmount), currency: saleCurrency,
         type: hasPriorSale ? "recurring" : "initial", notes: notes || null,
+        ...(service.is_recurring && nextDate ? {
+          next_renewal_date: nextDate,
+          next_renewal_amount: keepAmount ? Number(saleAmount) : recurringAmount ?? Number(saleAmount),
+          next_renewal_currency: keepAmount ? saleCurrency : recurringCurrency,
+        } : {}),
       });
       toast.success("Venta registrada");
       closeForm();
     } catch { toast.error("Error al registrar la venta"); }
+  };
+
+  // ─── Recordatorios de cobro ───────────────────────────────────────────────
+  const reminders = useMemo(() => getReminders(salesData), [salesData]);
+
+  const registerFromReminder = (sale: CrmSale) => {
+    setSelectedContact(sale.contact_id ?? "");
+    setSelectedService(sale.service_id ?? "");
+    setSaleNotes("");
+    setFormOpen(true);
+  };
+
+  const deleteReminder = async (sale: CrmSale) => {
+    const setDate = (date: string | null, justification: string) =>
+      updateSale.mutateAsync({ id: sale.id, next_renewal_date: date, justification });
+    try {
+      await setDate(null, "Recordatorio de cobro eliminado");
+      toast.success("Recordatorio eliminado", {
+        action: {
+          label: "Deshacer",
+          onClick: () => { setDate(sale.next_renewal_date, "Recordatorio de cobro restaurado").catch(() => toast.error("No se pudo restaurar")); },
+        },
+      });
+    } catch { toast.error("No se pudo eliminar el recordatorio"); }
   };
 
   // ─── Ventas pendientes de aprobación (hoy solo las genera el Agente IA) ───
@@ -239,6 +282,12 @@ const CrmVentas = () => {
                     <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Nuevo monto</label>
                     <input type="number" min={0} step={0.01} value={editAmount} onChange={(e) => setEditAmount(e.target.value === "" ? "" : Number(e.target.value))} className={INPUT_CLS} />
                   </div>
+                  {saleModal.sale.next_renewal_date && (
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Próximo cobro</label>
+                      <input type="date" value={editNextRenewal} onChange={(e) => setEditNextRenewal(e.target.value)} className={INPUT_CLS} />
+                    </div>
+                  )}
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Notas</label>
                     <Textarea value={editNotes} onChange={(e) => setEditNotes(e.target.value)} rows={2} className="text-base md:text-sm resize-none rounded-xl" placeholder="Observaciones..." />
@@ -336,6 +385,8 @@ const CrmVentas = () => {
           </div>
         )}
 
+        <RenewalReminders reminders={reminders} onRegister={registerFromReminder} onDelete={deleteReminder} />
+
         {/* ── Registrar venta ── */}
         {formOpen && (
           <div className="bg-card border rounded-2xl p-5">
@@ -382,6 +433,21 @@ const CrmVentas = () => {
                   <input id="sale-notes" type="text" value={saleNotes} onChange={(e) => setSaleNotes(e.target.value)} placeholder="Método de pago, detalles..." className={INPUT_CLS} />
                 </div>
               </div>
+
+              {service?.is_recurring && (
+                <div className="space-y-2 p-3 bg-secondary/30 rounded-xl border border-secondary">
+                  <label htmlFor="sale-next" className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Recordarme el próximo cobro el</label>
+                  <input id="sale-next" type="date" value={nextDate} onChange={(e) => setNextDate(e.target.value)} className={INPUT_CLS} />
+                  {nextDate ? (
+                    <label className="flex items-start gap-2 text-[11px] text-muted-foreground cursor-pointer">
+                      <input type="checkbox" checked={keepAmount} onChange={(e) => setKeepAmount(e.target.checked)} className="mt-0.5 h-3.5 w-3.5 accent-primary shrink-0" />
+                      <span>Usar este monto también en los próximos cobros de este cliente.</span>
+                    </label>
+                  ) : (
+                    <p className="text-[11px] text-muted-foreground">Sin fecha no se crea recordatorio.</p>
+                  )}
+                </div>
+              )}
 
               <Button onClick={handleRegisterSale} disabled={!isFormValid || createSale.isPending} className="w-full h-12 rounded-xl text-sm font-bold gap-2">
                 {createSale.isPending ? <Loader2 size={15} className="animate-spin" /> : <><Plus size={15} /> Guardar venta</>}
