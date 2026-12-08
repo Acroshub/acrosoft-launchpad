@@ -681,6 +681,18 @@ export const useSetCalendarViewPassword = () => {
   });
 };
 
+/** La contraseña del link público, para quien puede editar el calendario. null = no hay copia que mostrar.
+ *  Es una mutación para pedirla solo al pulsar «Ver contraseña» y no dejarla en la caché de consultas. */
+export const useRevealCalendarViewPassword = () =>
+  useMutation({
+    gcTime: 0,
+    mutationFn: async (calendarId: string) => {
+      const { data, error } = await supabase.rpc("get_calendar_view_password", { p_calendar_id: calendarId });
+      if (error) throw error;
+      return data as string | null;
+    },
+  });
+
 export const useDeleteCalendarConfig = () => {
   const qc = useQueryClient();
   return useMutation({

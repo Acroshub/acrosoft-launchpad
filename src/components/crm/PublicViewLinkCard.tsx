@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { useSetCalendarViewPassword, useUpdateCalendarConfig } from "@/hooks/useCrmData";
+import { useRevealCalendarViewPassword, useSetCalendarViewPassword, useUpdateCalendarConfig } from "@/hooks/useCrmData";
 
 const MIN_PASSWORD = 6;
 
@@ -18,11 +18,15 @@ const PublicViewLinkCard = ({ calendarId, token, canEdit }: { calendarId: string
   const [confirming, setConfirming] = useState<"rotate" | "disable" | null>(null);
   const [password, setPassword] = useState("");
   const [visible, setVisible] = useState(false);
+  const reveal = useRevealCalendarViewPassword();
+  // undefined = oculta; null = no hay copia que mostrar; texto = la contraseña guardada.
+  const [saved, setSaved] = useState<string | null | undefined>(undefined);
   const url = token ? `${window.location.origin}/calendario/${token}` : "";
 
   const save = async (value: string | null, message: string) => {
     try {
       await updateConfig.mutateAsync({ id: calendarId, public_view_token: value });
+      if (!value) setSaved(undefined);
       toast.success(message);
     } catch {
       toast.error("No se pudo actualizar el link");
@@ -39,10 +43,48 @@ const PublicViewLinkCard = ({ calendarId, token, canEdit }: { calendarId: string
       toast.success(token ? "Contraseña cambiada" : "Link público activado");
       setPassword("");
       setVisible(false);
+      setSaved(undefined);
     } catch {
       toast.error("No se pudo guardar la contraseña");
     }
   };
+
+  const toggleSaved = async () => {
+    if (saved !== undefined) return setSaved(undefined);
+    try {
+      setSaved(await reveal.mutateAsync(calendarId));
+    } catch {
+      toast.error("No se pudo obtener la contraseña");
+    }
+  };
+
+  const savedPassword = (
+    <div className="space-y-1.5">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" variant="outline" size="sm" className="text-xs gap-1.5" disabled={reveal.isPending} onClick={toggleSaved}>
+          {reveal.isPending ? <Loader2 size={12} className="animate-spin" /> : saved !== undefined ? <EyeOff size={12} /> : <Eye size={12} />}
+          {saved !== undefined ? "Ocultar contraseña" : "Ver contraseña"}
+        </Button>
+        {saved && (
+          <>
+            <code className="bg-secondary/40 border rounded-lg px-3 py-1.5 text-sm break-all select-all">{saved}</code>
+            <button
+              type="button"
+              onClick={() => { navigator.clipboard.writeText(saved); toast.success("Contraseña copiada"); }}
+              className="flex items-center gap-1.5 text-[11px] font-medium border rounded-lg px-3 py-1.5 bg-background hover:bg-secondary transition-all"
+            >
+              <Copy size={12} /> Copiar
+            </button>
+          </>
+        )}
+      </div>
+      {saved === null && (
+        <p className="text-xs text-muted-foreground">
+          Esta contraseña se creó antes de que se pudiera ver. Guárdala de nuevo abajo (puede ser la misma).
+        </p>
+      )}
+    </div>
+  );
 
   const passwordForm = (
     <form onSubmit={submitPassword} className="space-y-1.5">
@@ -78,8 +120,8 @@ const PublicViewLinkCard = ({ calendarId, token, canEdit }: { calendarId: string
       </div>
       <p className="text-[10px] text-muted-foreground">
         {token
-          ? "Al cambiarla, todos tendrán que ingresar la nueva."
-          : "Anótala: después no se puede ver, solo cambiar."}
+          ? "Al guardarla, todos tendrán que ingresarla de nuevo."
+          : "Quien pueda editar este calendario podrá verla aquí: no uses una contraseña personal."}
       </p>
     </form>
   );
@@ -129,6 +171,8 @@ const PublicViewLinkCard = ({ calendarId, token, canEdit }: { calendarId: string
           </button>
         </div>
       )}
+
+      {token && canEdit && savedPassword}
 
       {canEdit ? passwordForm : !token && (
         <p className="text-xs text-muted-foreground">El link está desactivado. No tienes permiso para activarlo.</p>
