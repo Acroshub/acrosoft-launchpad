@@ -6,6 +6,7 @@ import {
   useSales, useAppointments, useWaConversationLabelLinks,
 } from "@/hooks/useCrmData";
 import type { WaAudienceFilter, WaAudienceMatch } from "@/lib/supabase";
+import { useCurrentUser } from "@/hooks/useAuth";
 import { normalizeWaIdentifier } from "@/lib/wa-recipient";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -230,6 +231,10 @@ export const FILTER_TYPE_LABELS: Record<FilterType, string> = {
   country: "País del teléfono",
 };
 
+// Ventas es solo del superadmin: los demás no pueden filtrar por compras.
+const SUPER_ADMIN_EMAIL = "e.daniel.acero.r@gmail.com";
+const SALE_FILTERS = new Set<string>(["has_sale_any", "has_sale_service", "no_sale"]);
+
 export function FilterBuilder({ filters, onChange, match, onMatchChange }: {
   filters: WaAudienceFilter[];
   onChange: (f: WaAudienceFilter[]) => void;
@@ -237,6 +242,8 @@ export function FilterBuilder({ filters, onChange, match, onMatchChange }: {
   onMatchChange: (m: WaAudienceMatch) => void;
 }) {
   const [adding, setAdding] = useState(false);
+  const { user } = useCurrentUser();
+  const canUseSales = user?.email === SUPER_ADMIN_EMAIL;
   const { data: tags = [] }      = useAllContactTags();
   const { data: waLabels = [] }  = useWaLabels();
   const { data: services = [] }  = useServices();
@@ -312,10 +319,10 @@ export function FilterBuilder({ filters, onChange, match, onMatchChange }: {
               {([
                 { id: "any" as const,
                   title: "A quien cumpla cualquiera de ellos",
-                  note: "Con \u201cetiqueta VIP\u201d y \u201ccompr\u00f3 un servicio\u201d entra tanto un VIP que no compr\u00f3 como alguien que compr\u00f3 sin ser VIP. Llega a m\u00e1s gente." },
+                  note: "Con \u201cetiqueta VIP\u201d y \u201cha agendado\u201d entra tanto un VIP que no agend\u00f3 como alguien que agend\u00f3 sin ser VIP. Llega a m\u00e1s gente." },
                 { id: "all" as const,
                   title: "Solo a quien los cumpla todos",
-                  note: "Con los mismos dos, entra \u00fanicamente quien sea VIP y adem\u00e1s haya comprado un servicio. Llega a menos gente." },
+                  note: "Con los mismos dos, entra \u00fanicamente quien sea VIP y adem\u00e1s haya agendado. Llega a menos gente." },
               ]).map(m => (
                 <label key={m.id} className={`flex items-start gap-2.5 cursor-pointer p-2 rounded-lg border ${match === m.id ? "border-primary/50 bg-primary/5" : "border-border"}`}>
                   <input type="radio" name="audienceMatch" checked={match === m.id}
@@ -339,7 +346,7 @@ export function FilterBuilder({ filters, onChange, match, onMatchChange }: {
 
           <select value={addType} onChange={e => setAddType(e.target.value as FilterType)}
             className="w-full h-9 px-2 rounded-lg border border-border bg-background text-base md:text-xs outline-none focus:ring-2 focus:ring-primary/30">
-            {Object.entries(FILTER_TYPE_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            {Object.entries(FILTER_TYPE_LABELS).filter(([k]) => canUseSales || !SALE_FILTERS.has(k)).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
 
           {addType === "tag" && (

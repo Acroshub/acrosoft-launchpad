@@ -379,13 +379,6 @@ const PERM_GROUPS: { label: string; sections: PermSectionDef[] }[] = [
     ],
   },
   {
-    label: "Ventas",
-    sections: [
-      { key: "perm_ventas_reporte",   label: "Reporte General e Historial",     actions: ["read", "edit", "delete"] },
-      { key: "perm_ventas_registrar", label: "Registrar Manual y Renovaciones", actions: ["read", "create"] },
-    ],
-  },
-  {
     label: "CRM",
     sections: [
       { key: "perm_contactos",   label: "Contactos",   actions: ["read", "edit", "create", "delete"] },

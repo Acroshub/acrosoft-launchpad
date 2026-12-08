@@ -79,6 +79,7 @@ const CrmOverview = ({ onNavigate, isSuperAdmin }: {
           <h1 className="text-xl font-bold tracking-tight">{greeting}</h1>
           <p className="text-sm text-muted-foreground mt-0.5 capitalize">{dateLabel}</p>
         </div>
+        {isSuperAdmin && (
         <div className="relative shrink-0 lg:hidden">
           <button
             onClick={() => setCustomizeOpen(o => !o)}
@@ -114,6 +115,7 @@ const CrmOverview = ({ onNavigate, isSuperAdmin }: {
             </>
           )}
         </div>
+        )}
       </div>
 
       {/* ── Alertas administrativas (solo superadmin, nunca visible al cliente SaaS) ── */}
@@ -144,7 +146,7 @@ const CrmOverview = ({ onNavigate, isSuperAdmin }: {
       )}
 
       {/* ── Banner de renovaciones ── */}
-      {renewalsCount > 0 && (
+      {isSuperAdmin && renewalsCount > 0 && (
         <button
           onClick={() => onNavigate?.("ventas_renovaciones")}
           className="w-full flex items-center gap-3 px-5 py-3.5 rounded-2xl border border-amber-200 bg-amber-50 hover:bg-amber-100 transition-colors text-left"
@@ -167,10 +169,12 @@ const CrmOverview = ({ onNavigate, isSuperAdmin }: {
         <OnboardingWizard onNavigate={onNavigate} />
       )}
 
-      <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
+      <div className={`grid gap-4 lg:items-start ${isSuperAdmin ? "lg:grid-cols-2" : ""}`}>
 
-      {/* ── Grupo Ventas ── */}
-      <SalesTrendCard sales={salesData} className={`${mobileOrder === "citas" ? "order-2" : "order-1"} lg:order-1`} />
+      {/* ── Grupo Ventas (solo superadmin) ── */}
+      {isSuperAdmin && (
+        <SalesTrendCard sales={salesData} className={`${mobileOrder === "citas" ? "order-2" : "order-1"} lg:order-1`} />
+      )}
 
       {/* ── Grupo Citas ── */}
       <div className={`bg-card border rounded-2xl overflow-hidden ${mobileOrder === "citas" ? "order-1" : "order-2"} lg:order-2`}>

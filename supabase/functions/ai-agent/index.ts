@@ -4016,6 +4016,20 @@ Deno.serve(async (req: Request) => {
       }
     }
 
+    // Ventas es solo del superadmin: en las cuentas de clientes un comprobante no crea venta,
+    // el chat pasa a modo Humano y se avisa al dueño.
+    if (payment) {
+      const { data: adminUserId } = await supabase.rpc("get_admin_user_id");
+      if (config.user_id !== adminUserId) {
+        await supabase
+          .from("crm_wa_conversations")
+          .update({ mode: "HUMAN", last_message_at: new Date().toISOString() })
+          .eq("id", conversation_id);
+        await notifyOwnerPush(config.user_id, "💳 Comprobante recibido", `${phone} — revisa el pago en la conversación`);
+        return new Response(JSON.stringify({ ok: true, reason: "payment_handoff" }), { status: 200 });
+      }
+    }
+
     // 10d. Si Claude detectó un comprobante de pago → crear venta en CRM
     if (payment && !isNaN(payment.amount) && payment.product_id) {
       console.log(`[ai-agent] pago detectado → item_id:${payment.product_id} amount:${payment.amount} auto:${config.auto_detect_payments}`);

@@ -117,8 +117,6 @@ export function visibleNavItems(staffRecord: CrmStaff | null): Set<string> {
   if (can("calendarios",  "read")) visible.add("calendar");
   if (can("formularios",  "read")) visible.add("forms");
   if (can("contactos",     "read")) visible.add("contacts");
-  if (can("ventas_reporte",   "read")) { visible.add("ventas_reporte"); visible.add("ventas_historial"); }
-  if (can("ventas_registrar", "read")) { visible.add("ventas_registrar"); visible.add("ventas_renovaciones"); }
   if (can("agente_ia",    "read")) visible.add("agente_ia");
   // Comunicaciones y Notificaciones Push: solo el admin de Acrosoft (filtrado adicional en Crm.tsx) — staff no accede
 

@@ -70,6 +70,11 @@ const EXTRA_CHILD_VISIBILITY: Partial<Record<View, (ctx: { effectiveIsAdmin: boo
   // En desarrollo — visible solo para el admin de Acrosoft, no para clientes SaaS ni staff.
   comunicaciones: ({ effectiveIsAdmin }) => effectiveIsAdmin,
   push_notificaciones: ({ effectiveIsAdmin }) => effectiveIsAdmin,
+  // Ventas es solo del superadmin.
+  ventas_reporte:      ({ effectiveIsAdmin }) => effectiveIsAdmin,
+  ventas_historial:    ({ effectiveIsAdmin }) => effectiveIsAdmin,
+  ventas_registrar:    ({ effectiveIsAdmin }) => effectiveIsAdmin,
+  ventas_renovaciones: ({ effectiveIsAdmin }) => effectiveIsAdmin,
 };
 
 const flatNavItems: NavChild[] = navItems.flatMap(n => (n.children ?? [n]) as NavChild[]);
@@ -205,10 +210,10 @@ const Crm = () => {
       case "calendar":  return can("calendarios","read")    ? <CrmCalendar onNavigateToContact={handleNavigateToContact} />  : null;
       case "forms":     return can("formularios","read")    ? <CrmForms />     : null;
       case "contacts":  return can("contactos","read")      ? <CrmContacts isSuperAdmin={effectiveIsAdmin} initialContactId={pendingContactId} /> : null;
-      case "ventas_reporte":      return can("ventas_reporte","read")   ? <CrmVentas section="reporte" onNavigate={navigateTo} />      : null;
-      case "ventas_historial":    return can("ventas_reporte","read")   ? <CrmVentas section="historial" onNavigate={navigateTo} />    : null;
-      case "ventas_registrar":    return can("ventas_registrar","read") ? <CrmVentas section="registrar" onNavigate={navigateTo} />    : null;
-      case "ventas_renovaciones": return can("ventas_registrar","read") ? <CrmVentas section="renovaciones" onNavigate={navigateTo} /> : null;
+      case "ventas_reporte":      return effectiveIsAdmin ? <CrmVentas section="reporte" onNavigate={navigateTo} />      : <CrmOverview onNavigate={navigateTo} />;
+      case "ventas_historial":    return effectiveIsAdmin ? <CrmVentas section="historial" onNavigate={navigateTo} />    : <CrmOverview onNavigate={navigateTo} />;
+      case "ventas_registrar":    return effectiveIsAdmin ? <CrmVentas section="registrar" onNavigate={navigateTo} />    : <CrmOverview onNavigate={navigateTo} />;
+      case "ventas_renovaciones": return effectiveIsAdmin ? <CrmVentas section="renovaciones" onNavigate={navigateTo} /> : <CrmOverview onNavigate={navigateTo} />;
       case "settings":  return !isStaff                     ? <CrmSettings isSuperAdmin={effectiveIsAdmin} isSaasClient={isSaasClient} /> : null;
       case "agente_ia":    return <CrmAgentIA
         isSuperAdmin={effectiveIsAdmin}

@@ -1639,26 +1639,29 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
                   </div>
                   <span className="text-xs text-muted-foreground shrink-0 font-medium tabular-nums">{filtered.length}</span>
                 </div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <button
-                    onClick={() => setOnlyClients(!onlyClients)}
-                    className={`h-7 px-3 rounded-lg text-[11px] font-semibold border transition-all ${onlyClients ? "bg-primary text-primary-foreground border-primary" : "bg-secondary/50 text-muted-foreground border-transparent hover:border-border"}`}
-                  >
-                    Solo clientes
-                  </button>
-                  <div className="relative">
-                    <select value={itemFilter} onChange={(e) => setItemFilter(e.target.value)} className="h-7 rounded-lg border bg-secondary/50 border-transparent text-base md:text-[11px] font-semibold text-muted-foreground pl-2.5 pr-7 appearance-none focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary">
-                      <option value="">Todos los servicios</option>
-                      {services.filter((s) => s.active).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                    </select>
-                    <ChevronDown size={11} className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
-                  </div>
-                  {(onlyClients || itemFilter) && (
-                    <button onClick={() => { setOnlyClients(false); setItemFilter(""); }} className="h-7 px-2.5 rounded-lg text-[11px] text-muted-foreground hover:text-foreground hover:bg-secondary/80 transition-all flex items-center gap-1">
-                      <X size={11} /> Limpiar filtros
+                {/* Filtros por compras: Ventas es solo del superadmin */}
+                {isSuperAdmin && (
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <button
+                      onClick={() => setOnlyClients(!onlyClients)}
+                      className={`h-7 px-3 rounded-lg text-[11px] font-semibold border transition-all ${onlyClients ? "bg-primary text-primary-foreground border-primary" : "bg-secondary/50 text-muted-foreground border-transparent hover:border-border"}`}
+                    >
+                      Solo clientes
                     </button>
-                  )}
-                </div>
+                    <div className="relative">
+                      <select value={itemFilter} onChange={(e) => setItemFilter(e.target.value)} className="h-7 rounded-lg border bg-secondary/50 border-transparent text-base md:text-[11px] font-semibold text-muted-foreground pl-2.5 pr-7 appearance-none focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary">
+                        <option value="">Todos los servicios</option>
+                        {services.filter((s) => s.active).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                      </select>
+                      <ChevronDown size={11} className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+                    </div>
+                    {(onlyClients || itemFilter) && (
+                      <button onClick={() => { setOnlyClients(false); setItemFilter(""); }} className="h-7 px-2.5 rounded-lg text-[11px] text-muted-foreground hover:text-foreground hover:bg-secondary/80 transition-all flex items-center gap-1">
+                        <X size={11} /> Limpiar filtros
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
 
               {filtered.length === 0 ? (
