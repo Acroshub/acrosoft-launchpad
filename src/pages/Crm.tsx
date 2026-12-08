@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import {
   LayoutDashboard, CalendarDays, Users, LogOut, ClipboardList, User,
   Store, Settings, DollarSign, ShieldOff, Loader2,
-  PlayCircle, Sparkles, GraduationCap, Menu, X, ChevronRight, Briefcase,
+  PlayCircle, GraduationCap, Menu, X, ChevronRight, Briefcase,
   Mail, Bell,
 } from "lucide-react";
 import AcrosoftLogo from "@/components/shared/AcrosoftLogo";
@@ -45,16 +45,12 @@ const CRM_CHILDREN: NavChild[] = [
   { id: "push_notificaciones",  label: "Notificaciones Push", icon: Bell          },
 ];
 
-const IA_CHILDREN: NavChild[] = [
-  { id: "agente_ia", label: "WhatsApp IA", icon: WhatsAppIcon },
-];
-
 const navItems: NavItem[] = [
   { id: "overview",         label: "Inicio",        icon: LayoutDashboard, group: "Principal", },
   { id: "servicios",        label: "Servicios",     icon: Briefcase,       group: "Principal", },
   { id: "ventas",           label: "Ventas",        icon: DollarSign,      group: "Principal", },
   { id: "crm_menu",         label: "CRM",           icon: Users,           group: "Principal", children: CRM_CHILDREN },
-  { id: "ia_menu",          label: "IA",            icon: Sparkles,        group: "Principal", children: IA_CHILDREN },
+  { id: "agente_ia",        label: "WhatsApp IA",   icon: WhatsAppIcon,    group: "Principal", },
 ];
 
 // Condiciones extra de visibilidad para items hijos, más allá del permiso base del staff.
@@ -256,8 +252,6 @@ const Crm = () => {
                   if (item.children) {
                     const isOpen = openMenus.has(item.id);
                     const hasActiveChild = item.children.some(c => c.id === view);
-                    const isPaymentsItem = item.children.some(c => c.id === "agente_ia");
-                    const showCollapsedBadge = !isOpen && isPaymentsItem && pendingPaymentsBadge > 0;
                     return (
                       <div key={item.id}>
                         <button
@@ -268,9 +262,6 @@ const Crm = () => {
                         >
                           <Icon size={15} className="shrink-0" />
                           <span className="flex-1 text-left truncate">{item.label}</span>
-                          {showCollapsedBadge && (
-                            <span className="w-2 h-2 rounded-full shrink-0 animate-pulse bg-amber-500" />
-                          )}
                           <ChevronRight size={13} className={`shrink-0 transition-transform ${isOpen ? "rotate-90" : ""}`} />
                         </button>
                         {isOpen && (
@@ -291,9 +282,6 @@ const Crm = () => {
                                 >
                                   <ChildIcon size={14} className="shrink-0" />
                                   <span className="flex-1 text-left truncate">{child.label}</span>
-                                  {child.id === "agente_ia" && pendingPaymentsBadge > 0 && (
-                                    <span className="w-2 h-2 rounded-full shrink-0 animate-pulse bg-amber-500" />
-                                  )}
                                 </button>
                               );
                             })}
@@ -319,6 +307,9 @@ const Crm = () => {
                     >
                       <Icon size={15} className={`shrink-0 transition-transform ${active ? "" : "group-hover:scale-110"}`} />
                       <span className="flex-1 text-left truncate">{item.label}</span>
+                      {item.id === "agente_ia" && pendingPaymentsBadge > 0 && (
+                        <span className="w-2 h-2 rounded-full shrink-0 animate-pulse bg-amber-500" />
+                      )}
                     </button>
                   );
                 })}
