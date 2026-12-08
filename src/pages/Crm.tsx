@@ -75,7 +75,7 @@ function getAvatarColor(str: string) {
 const Crm = () => {
   const navigate = useNavigate();
   const { user } = useCurrentUser();
-  const { isStaff, navItems: allowedNavItems, can, ownerUserId } = useStaffPermissions();
+  const { isStaff, navItems: allowedNavItems, can } = useStaffPermissions();
   const { data: businessProfile } = useBusinessProfile();
   const { data: myClientAccount, isLoading: accountLoading } = useMyClientAccount();
   const { data: accessBlocked, isLoading: accessLoading } = useMyAccessBlocked();
@@ -185,7 +185,7 @@ const Crm = () => {
     switch (view) {
       case "overview":  return <CrmOverview onNavigate={navigateTo} isSuperAdmin={effectiveIsAdmin} />;
       case "mi_cuenta": return <CrmMyAccount />;
-      case "business":  return (!isStaff || can("mi_negocio_datos","read")) ? <CrmBusiness /> : null;
+      case "business":  return (!isStaff || can("mi_negocio_datos","read")) ? <CrmBusiness showAgentFaq={effectiveIsAdmin} /> : null;
       // Solo el superadmin. Si otra cuenta tenía guardada esta vista, cae en Inicio.
       case "servicios": return effectiveIsAdmin ? <CrmServices /> : <CrmOverview onNavigate={navigateTo} />;
       case "calendar":  return can("calendarios","read")    ? <CrmCalendar onNavigateToContact={handleNavigateToContact} />  : null;
@@ -193,12 +193,9 @@ const Crm = () => {
       case "contacts":  return can("contactos","read")      ? <CrmContacts isSuperAdmin={effectiveIsAdmin} initialContactId={pendingContactId} /> : null;
       case "ventas":    return effectiveIsAdmin ? <CrmVentas /> : <CrmOverview onNavigate={navigateTo} />;
       case "settings":  return !isStaff                     ? <CrmSettings isSuperAdmin={effectiveIsAdmin} isSaasClient={isSaasClient} /> : null;
-      case "agente_ia":    return <CrmAgentIA
-        isSuperAdmin={effectiveIsAdmin}
-        isSaasClient={isSaasClient}
-        isStaff={isStaff}
-        ownerUserId={isStaff ? ownerUserId : null}
-      />;
+      case "agente_ia": return effectiveIsAdmin
+        ? <CrmAgentIA isSuperAdmin isSaasClient={isSaasClient} />
+        : <CrmOverview onNavigate={navigateTo} />;
       case "comunicaciones": return effectiveIsAdmin ? <CrmComunicaciones /> : null;
       case "push_notificaciones": return effectiveIsAdmin ? <CrmPushNotifications /> : null;
     }
@@ -235,7 +232,7 @@ const Crm = () => {
                 return visibleChildren.length ? { ...n, children: visibleChildren } : null;
               }
               if (!allowedNavItems.has(n.id)) return null;
-              if ((n.id === "servicios" || n.id === "ventas") && !effectiveIsAdmin) return null;
+              if (["servicios", "ventas", "agente_ia"].includes(n.id) && !effectiveIsAdmin) return null;
               return n;
             })
             .filter((n): n is NavItem => n !== null);
@@ -416,7 +413,7 @@ const Crm = () => {
         </div>
 
         {/* Content */}
-        {view === "agente_ia" ? (
+        {view === "agente_ia" && effectiveIsAdmin ? (
           <div className="flex-1 overflow-hidden flex flex-col">
             {renderView()}
           </div>

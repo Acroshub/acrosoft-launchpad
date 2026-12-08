@@ -17,12 +17,14 @@ const supabase = createClient(
   Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
 );
 
-/** user_id del JWT del llamador — solo para atribuir el costo en el panel. */
-async function resolveUserId(req: Request): Promise<string | null> {
+const SUPER_ADMIN_EMAIL = "e.daniel.acero.r@gmail.com";
+
+/** El agente IA es solo del superadmin: devuelve su user_id, o null si llama otro. */
+async function resolveSuperAdminId(req: Request): Promise<string | null> {
   const token = req.headers.get("Authorization")?.replace("Bearer ", "");
   if (!token) return null;
   const { data } = await supabase.auth.getUser(token);
-  return data.user?.id ?? null;
+  return data.user?.email === SUPER_ADMIN_EMAIL ? data.user.id : null;
 }
 
 const CORS = {
@@ -37,6 +39,14 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
+    const userId = await resolveSuperAdminId(req);
+    if (!userId) {
+      return new Response(JSON.stringify({ error: "No autorizado" }), {
+        status: 403,
+        headers: { ...CORS, "Content-Type": "application/json" },
+      });
+    }
+
     const { hint, labelName, type = "add" } = await req.json() as {
       hint: string;
       labelName: string;
@@ -85,8 +95,7 @@ Reescribe esa descripción como una instrucción directa para el agente IA. Requ
     });
 
     const json = await res.json();
-    const userId = await resolveUserId(req);
-    if (userId) logAiUsage(supabase, { userId, model: HINT_MODEL, source: "improve-label-hint", category: "hints_etiquetas", usage: json.usage });
+    logAiUsage(supabase, { userId, model: HINT_MODEL, source: "improve-label-hint", category: "hints_etiquetas", usage: json.usage });
     const improved = (json.content?.find((b: any) => b.type === "text")?.text ?? hint).trim();
 
     return new Response(JSON.stringify({ improved }), {

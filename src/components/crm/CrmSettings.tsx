@@ -387,12 +387,6 @@ const PERM_GROUPS: { label: string; sections: PermSectionDef[] }[] = [
     ],
   },
   {
-    label: "IA",
-    sections: [
-      { key: "perm_agente_ia", label: "WhatsApp IA (conversaciones y configuración del agente)", actions: ["read", "edit"] },
-    ],
-  },
-  {
     label: "Otros",
     sections: [
       { key: "perm_mi_negocio_datos", label: "Mi Negocio — Datos del negocio", actions: ["read", "edit"] },

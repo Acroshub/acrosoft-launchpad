@@ -117,8 +117,7 @@ export function visibleNavItems(staffRecord: CrmStaff | null): Set<string> {
   if (can("calendarios",  "read")) visible.add("calendar");
   if (can("formularios",  "read")) visible.add("forms");
   if (can("contactos",     "read")) visible.add("contacts");
-  if (can("agente_ia",    "read")) visible.add("agente_ia");
-  // Comunicaciones y Notificaciones Push: solo el admin de Acrosoft (filtrado adicional en Crm.tsx) — staff no accede
+  // WhatsApp IA, Comunicaciones y Notificaciones Push: solo el admin de Acrosoft — staff no accede
 
   return visible;
 }
