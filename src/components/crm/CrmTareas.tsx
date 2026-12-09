@@ -15,7 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import {
-  Plus, X, GripVertical, Check, ChevronDown, Loader2,
+  Plus, X, GripVertical, Check, ChevronDown, Loader2, Bell, BellRing,
   User, ListTodo, Kanban,
   AlertCircle, AlertTriangle, Minus, Pencil, Trash2,
 } from "lucide-react";
@@ -25,6 +25,7 @@ import {
   useContacts, useBatchUpdateTaskStage, useMoveTasks,
 } from "@/hooks/useCrmData";
 import { planTaskMoves } from "@/lib/taskOrder";
+import PushReminders, { usePendingReminderCount } from "@/components/crm/PushReminders";
 import type { CrmTaskBoard, CrmContact, CrmTask } from "@/lib/supabase";
 import { toast } from "sonner";
 import DeleteConfirmDialog from "@/components/shared/DeleteConfirmDialog";
@@ -75,10 +76,11 @@ const ANNOUNCEMENTS = {
 
 // ─── Vista de una tarjeta (sin lógica de arrastre) ────────────
 const TaskView = ({
-  task, contact, canEdit, onEdit, onDelete, draggable, columns, currentCol, onMoveToCol,
+  task, contact, canEdit, onEdit, onDelete, draggable, columns, currentCol, onMoveToCol, onReminders, reminderCount = 0,
 }: {
   task: CrmTask; contact?: CrmContact | null;
   canEdit?: boolean; onEdit?: () => void; onDelete?: () => void; draggable?: boolean;
+  onReminders?: () => void; reminderCount?: number;
   columns?: string[]; currentCol?: string; onMoveToCol?: (col: string) => void;
 }) => {
   const priority = task.priority ? PRIORITY_STYLES[task.priority] : null;
@@ -117,6 +119,15 @@ const TaskView = ({
           )}
         </div>
         <div className="flex items-center shrink-0">
+          {onReminders && (
+            <button onClick={onReminders} aria-label="Recordatorios" title={reminderCount > 0 ? `${reminderCount} recordatorio(s) programado(s)` : "Programar recordatorio"}
+              className={`relative w-8 h-8 flex items-center justify-center rounded-xl transition-colors hover:bg-secondary ${reminderCount > 0 ? "text-primary" : "text-muted-foreground"}`}>
+              {reminderCount > 0 ? <BellRing size={13} /> : <Bell size={13} />}
+              {reminderCount > 1 && (
+                <span className="absolute top-0.5 right-0.5 min-w-[14px] h-[14px] px-0.5 rounded-full bg-primary text-primary-foreground text-[9px] font-bold flex items-center justify-center">{reminderCount}</span>
+              )}
+            </button>
+          )}
           {canEdit && onEdit && (
             <button onClick={onEdit} aria-label="Editar tarea" className="w-8 h-8 flex items-center justify-center rounded-xl text-muted-foreground hover:bg-secondary transition-colors">
               <Pencil size={13} />
@@ -150,13 +161,14 @@ const TaskView = ({
 
 // ─── Tarjeta arrastrable, con edición en línea ────────────────
 const TaskCard = ({
-  task, contact, allContacts, onDelete, columns, currentCol, onMoveToCol, canEdit,
+  task, contact, allContacts, onDelete, columns, currentCol, onMoveToCol, canEdit, onReminders,
 }: {
   task: CrmTask; contact?: CrmContact | null; allContacts: CrmContact[];
-  onDelete?: () => void;
+  onDelete?: () => void; onReminders?: () => void;
   columns?: string[]; currentCol?: string; onMoveToCol?: (col: string) => void; canEdit?: boolean;
 }) => {
   const updateTask = useUpdateTask();
+  const reminderCount = usePendingReminderCount({ taskId: task.id });
   const [isEditing,   setIsEditing]   = useState(false);
   const [editTitle,   setEditTitle]   = useState(task.title);
   const [editDesc,    setEditDesc]    = useState(task.description ?? "");
@@ -237,6 +249,7 @@ const TaskCard = ({
       <TaskView
         task={task} contact={contact} canEdit={canEdit} draggable={canEdit}
         onEdit={openEdit} onDelete={onDelete}
+        onReminders={onReminders} reminderCount={reminderCount}
         columns={columns} currentCol={currentCol} onMoveToCol={onMoveToCol}
       />
     </div>
@@ -367,6 +380,8 @@ const TasksBoard = ({
   const [newContactId, setNewContactId] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
   const [deleteColTarget, setDeleteColTarget] = useState<string | null>(null);
+  // El diálogo de recordatorios va fuera de las tarjetas: dentro, sus eventos llegarían al arrastre
+  const [remindersTask, setRemindersTask] = useState<CrmTask | null>(null);
   const [addingCol, setAddingCol]       = useState(false);
   const [newColName, setNewColName]     = useState("");
   const [mobileCol, setMobileCol]       = useState(columns[0] ?? "");
@@ -583,6 +598,7 @@ const TasksBoard = ({
           allContacts={allContacts}
           canEdit={canEdit}
           onDelete={canDelete ? () => setDeleteTarget({ id: task.id, name: task.title }) : undefined}
+          onReminders={() => setRemindersTask(task)}
           columns={columns} currentCol={col}
           onMoveToCol={canEdit ? (toCol) => handleMoveMobile(task.id, toCol) : undefined} />
       );
@@ -607,6 +623,16 @@ const TasksBoard = ({
     <>
       <DeleteConfirmDialog open={!!deleteTarget} onOpenChange={(o) => { if (!o) setDeleteTarget(null); }} onConfirm={handleConfirmDelete} isPending={false} description="Se eliminará la tarea permanentemente." />
       <DeleteConfirmDialog open={!!deleteColTarget} onOpenChange={(o) => { if (!o) setDeleteColTarget(null); }} onConfirm={handleConfirmDeleteCol} isPending={false} description={`¿Eliminar la columna "${deleteColTarget}"?`} />
+
+      <Dialog open={!!remindersTask} onOpenChange={(o) => { if (!o) setRemindersTask(null); }}>
+        <DialogContent className="sm:max-w-[420px]">
+          <DialogHeader>
+            <DialogTitle>Recordatorios</DialogTitle>
+            <DialogDescription className="truncate">{remindersTask?.title}</DialogDescription>
+          </DialogHeader>
+          {remindersTask && <PushReminders bare taskId={remindersTask.id} label={remindersTask.title} />}
+        </DialogContent>
+      </Dialog>
 
       <DndContext
         sensors={sensors}

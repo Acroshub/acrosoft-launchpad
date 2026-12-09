@@ -52,7 +52,7 @@ import type {
   WaCampaignStatus,
   CrmQuickReply,
 } from "@/lib/supabase";
-import { useAccountId, useCurrentUser, useStaffPermissions } from "./useAuth";
+import { useAccountId, useCurrentUser, useIsMainAdmin, useStaffPermissions } from "./useAuth";
 
 export const useLogs = () => {
   const { user } = useCurrentUser();
@@ -2889,4 +2889,65 @@ export const useMoveTasks = () => {
       throw error;
     }
   };
+};
+
+// ─── RECORDATORIOS PUSH (programados, solo superadmin) ────────────────────────
+import type { CrmPushReminder } from "@/lib/supabase";
+
+/** Los recordatorios de la cuenta: pendientes y los de los últimos 30 días. Filtrar por contacto o tarea en el cliente. */
+export const usePushReminders = () => {
+  const accountId = useAccountId();
+  const isMainAdmin = useIsMainAdmin();
+  return useQuery({
+    queryKey: ["crm_push_reminders", accountId],
+    queryFn: async () => {
+      const since = new Date(Date.now() - 30 * 86_400_000).toISOString();
+      const { data, error } = await supabase
+        .from("crm_push_reminders")
+        .select("*")
+        .eq("user_id", accountId!)
+        .or(`status.eq.pending,remind_at.gte.${since}`)
+        .order("remind_at", { ascending: true });
+      if (error) throw error;
+      return data as CrmPushReminder[];
+    },
+    enabled: !!accountId && isMainAdmin,
+  });
+};
+
+export const useCreatePushReminder = () => {
+  const qc = useQueryClient();
+  const accountId = useAccountId();
+  return useMutation({
+    mutationFn: async (r: Pick<CrmPushReminder, "id" | "created_at" | "title" | "message" | "remind_at"> & { contact_id?: string | null; task_id?: string | null }) => {
+      const { error } = await supabase.from("crm_push_reminders").insert({ ...r, user_id: accountId! });
+      if (error) throw error;
+    },
+    onMutate: async (r) => {
+      qc.cancelQueries({ queryKey: ["crm_push_reminders"] });
+      const optimistic: CrmPushReminder = {
+        contact_id: null, task_id: null, status: "pending", sent_at: null, error: null,
+        ...r, user_id: accountId!,
+      };
+      qc.setQueryData<CrmPushReminder[]>(["crm_push_reminders", accountId], (old) =>
+        [...(old ?? []), optimistic].sort((a, b) => a.remind_at.localeCompare(b.remind_at)));
+    },
+    onError: () => qc.invalidateQueries({ queryKey: ["crm_push_reminders"] }),
+  });
+};
+
+export const useDeletePushReminder = () => {
+  const qc = useQueryClient();
+  const accountId = useAccountId();
+  return useMutation({
+    mutationFn: async ({ id }: { id: string }) => {
+      const { error } = await supabase.from("crm_push_reminders").delete().eq("id", id);
+      if (error) throw error;
+    },
+    onMutate: async ({ id }) => {
+      qc.cancelQueries({ queryKey: ["crm_push_reminders"] });
+      qc.setQueryData<CrmPushReminder[]>(["crm_push_reminders", accountId], (old) => old?.filter((r) => r.id !== id));
+    },
+    onError: () => qc.invalidateQueries({ queryKey: ["crm_push_reminders"] }),
+  });
 };

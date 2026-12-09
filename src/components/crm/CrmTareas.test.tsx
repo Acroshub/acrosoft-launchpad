@@ -19,6 +19,9 @@ vi.mock("@/hooks/useCrmData", () => ({
   useContacts: () => ({ data: [] }),
   useBatchUpdateTaskStage: () => ({ mutateAsync: vi.fn() }),
   useMoveTasks: () => vi.fn(async () => {}),
+  usePushReminders: () => ({ data: [] }),
+  useCreatePushReminder: () => ({ mutateAsync: vi.fn() }),
+  useDeletePushReminder: () => ({ mutateAsync: vi.fn() }),
 }));
 
 const board = { id: "b1", name: "Equipo", columns: ["Por hacer", "En progreso", "Completado"] };

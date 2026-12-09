@@ -415,6 +415,22 @@ export type CrmTask = {
   contact_id: string | null
 }
 
+export type CrmPushReminder = {
+  id: string
+  created_at: string
+  user_id: string
+  contact_id: string | null
+  task_id: string | null
+  /** Título de la notificación */
+  title: string
+  /** Cuerpo de la notificación */
+  message: string
+  remind_at: string
+  status: 'pending' | 'sent' | 'failed'
+  sent_at: string | null
+  error: string | null
+}
+
 export type CrmLog = {
   id: string
   created_at: string

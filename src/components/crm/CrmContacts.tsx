@@ -14,6 +14,7 @@ import {
 import Papa from "papaparse";
 import OnboardingDocButton from "./OnboardingDocButton";
 import SaasAccessPanel from "./SaasAccessPanel";
+import PushReminders from "./PushReminders";
 import { hasOnboardingSchedule, onboardingLocation } from "@/lib/onboardingDoc";
 import { guessUsTimezone } from "@/lib/usTimezone";
 import { useContacts, useCreateContact, useUpdateContact, useDeleteContact, useForms, useContactNotes, useCreateContactNote, useUpdateContactNote, useDeleteContactNote, useClientAccounts, useCreateSaasClient, useDisableSaasClient, useEnableSaasClient, useSales, useServices, useSaasAccess } from "@/hooks/useCrmData";
@@ -1556,6 +1557,7 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
                   );
                 })()}
                 <FormDataPanel contact={detail} forms={forms} canEdit={canEdit} serviceNames={serviceNames} onSave={(cf) => handleSaveFormData(detail.id, cf)} />
+                {isSuperAdmin && <PushReminders key={detail.id} contactId={detail.id} label={detail.name} />}
                 <ContactNotesThread contactId={detail.id} canEdit={canEdit} />
                 <ContactSettingsSection
                   canEdit={canEdit}
@@ -1876,7 +1878,8 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
                   })()}
 
                   <FormDataPanel contact={detail} forms={forms} canEdit={canEdit} serviceNames={serviceNames} onSave={(cf) => handleSaveFormData(detail.id, cf)} />
-                  <ContactNotesThread contactId={detail.id} canEdit={canEdit} />
+                  {isSuperAdmin && <PushReminders key={detail.id} contactId={detail.id} label={detail.name} />}
+                <ContactNotesThread contactId={detail.id} canEdit={canEdit} />
                   <ContactSettingsSection
                     canEdit={canEdit}
                     canDelete={canDelete}
