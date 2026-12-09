@@ -312,11 +312,8 @@ const TIMEZONES = [
   { value: "America/Montevideo",             label: "Uruguay (UTC-3)" },
   { value: "America/Guatemala",              label: "Centroamérica (UTC-6)" },
   { value: "America/Panama",                 label: "Panamá (UTC-5)" },
-  { value: "Europe/Madrid",                  label: "España (UTC+1/+2)" },
-  { value: "Europe/London",                  label: "Reino Unido (UTC+0/+1)" },
   { value: "America/New_York",               label: "USA Este (UTC-5/-4)" },
   { value: "America/Los_Angeles",            label: "USA Oeste (UTC-8/-7)" },
-  { value: "UTC",                            label: "UTC" },
 ];
 
 function toUtcIso(date: string, time: string, timezone: string): string {
@@ -867,7 +864,7 @@ export default function CrmWaCampaigns() {
   const [schedDate, setSchedDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [schedTime, setSchedTime] = useState("10:00");
   const [tzMode, setTzMode]       = useState<"user" | "contact">("user");
-  const [userTz, setUserTz]       = useState("UTC");
+  const [userTz, setUserTz]       = useState("America/New_York");
 
   // Paso 5 — Revisar
   const [campName, setCampName] = useState("");
@@ -907,7 +904,7 @@ export default function CrmWaCampaigns() {
     setMsgKind("template"); setSelTemplate(null); setVarMap({});
     setPart(newPart("text")); setWindowHours(24);
     setSendMode("instant"); setSchedDate(new Date().toISOString().slice(0, 10));
-    setSchedTime("10:00"); setTzMode("user"); setUserTz(businessProfile?.timezone ?? "UTC");
+    setSchedTime("10:00"); setTzMode("user"); setUserTz(businessProfile?.timezone ?? "America/New_York");
     setCampName(""); setSending(false);
   };
 

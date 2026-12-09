@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Code, Copy, Check, Globe, Clock, Calendar, ArrowLeft, Link2, Loader2, Trash2, CheckCircle2, Unlink, Bell, ShieldAlert, ChevronRight, ChevronLeft } from "lucide-react";
 import { useCreateCalendarConfig, useUpdateCalendarConfig, useDeleteCalendarConfig, useForms, useCreateForm, useBusinessProfile } from "@/hooks/useCrmData";
 import type { CrmCalendarConfig as CalendarData } from "@/lib/supabase";
+import { americaTimezones, browserAmericaTimezone, timezoneLabel } from "@/lib/timezones";
 import { toast } from "sonner";
 import DeleteConfirmDialog from "@/components/shared/DeleteConfirmDialog";
 import PublicViewLinkCard from "./PublicViewLinkCard";
@@ -98,7 +99,7 @@ const CrmCalendarConfig = ({ onBack, existingCalendar, onCreated, onGoogleConnec
   const [linkedFormId, setLinkedFormId]   = useState<string | null>(null);
   const [availability, setAvailability]   = useState<WeeklySchedule>(DEFAULT_WEEKLY_SCHEDULE);
   const [reminderRules, setReminderRules] = useState<ReminderRule[]>([]);
-  const [timezone, setTimezone]               = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
+  const [timezone, setTimezone]               = useState(() => browserAmericaTimezone());
   // For new calendars, inherit business profile timezone once it loads
   useEffect(() => {
     if (isNew && businessProfile?.timezone) setTimezone(businessProfile.timezone);
@@ -134,7 +135,7 @@ const CrmCalendarConfig = ({ onBack, existingCalendar, onCreated, onGoogleConnec
       setLinkedFormId(existingCalendar.linked_form_id ?? null);
       setAvailability(normalizeAvail(existingCalendar.availability));
       setReminderRules((existingCalendar.reminder_rules as unknown as ReminderRule[] | null) ?? []);
-      setTimezone(existingCalendar.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone);
+      setTimezone(existingCalendar.timezone ?? browserAmericaTimezone());
       setMinAdvanceHours(existingCalendar.min_advance_hours ?? 1);
       setMaxFutureDays(existingCalendar.max_future_days ?? 60);
       setPixelId(existingCalendar.facebook_pixel_id ?? "");
@@ -516,8 +517,8 @@ const CrmCalendarConfig = ({ onBack, existingCalendar, onCreated, onGoogleConnec
                   onChange={(e) => setTimezone(e.target.value)}
                   className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-base md:text-sm focus:outline-none focus:ring-2 focus:ring-ring appearance-none"
                 >
-                  {((Intl as any).supportedValuesOf?.("timeZone") ?? ["America/La_Paz"]).map((tz: string) => (
-                    <option key={tz} value={tz}>{tz.replace(/_/g, " ")}</option>
+                  {americaTimezones(timezone).map((tz) => (
+                    <option key={tz} value={tz}>{timezoneLabel(tz)}</option>
                   ))}
                 </select>
                 <p className="text-[10px] text-muted-foreground mt-1">

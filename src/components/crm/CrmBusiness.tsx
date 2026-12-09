@@ -11,12 +11,10 @@ import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
 import type { CrmBusinessProfile } from "@/lib/supabase";
 import { validateUrl } from "@/lib/validators";
+import { americaTimezones, timezoneLabel } from "@/lib/timezones";
 import { EditableField, PhoneEditableField, FieldLabel } from "@/components/shared/BusinessFormFields";
 
 const LOGO_BUCKET = "form-uploads";
-
-// ─── Timezone options ─────────────────────────────────────────────────────────
-const TIMEZONE_OPTIONS = (Intl as any).supportedValuesOf?.("timeZone") as string[] | undefined ?? ["America/La_Paz"];
 
 // ─── Negocio tab ──────────────────────────────────────────────────────────────
 const NegocioTab = ({
@@ -200,8 +198,8 @@ const NegocioTab = ({
                   onChange={(e) => update({ timezone: e.target.value })}
                   className="w-full h-12 px-4 rounded-2xl border border-border bg-background text-base md:text-sm font-medium outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all appearance-none cursor-pointer"
                 >
-                  {TIMEZONE_OPTIONS.map((tz) => (
-                    <option key={tz} value={tz}>{tz.replace(/_/g, " ")}</option>
+                  {americaTimezones(profile?.timezone ?? "America/La_Paz").map((tz) => (
+                    <option key={tz} value={tz}>{timezoneLabel(tz)}</option>
                   ))}
                 </select>
                 <div className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground">

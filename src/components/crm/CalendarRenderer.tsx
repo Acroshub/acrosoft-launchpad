@@ -7,6 +7,7 @@ import type { WidgetLang } from "@/hooks/useLangWidget";
 import { usePublicCalendar, usePublicAppointments } from "@/hooks/useCrmData";
 import { wallClockToUtcMs, formatSlotInTz } from "@/lib/slotTime";
 import { LEGAL } from "@/lib/legal";
+import { americaTimezones, timezoneLabel } from "@/lib/timezones";
 import type { CrmBlockedSlot } from "@/lib/supabase";
 import type { WeeklySchedule } from "@/components/shared/WeeklySchedulePicker";
 
@@ -878,8 +879,8 @@ const CalendarRenderer = ({ calendarId, lang: langProp, hideTitle = false, hideS
               onChange={(e) => setVisitorTz(e.target.value)}
               className="bg-transparent text-base md:text-xs text-gray-500 focus:outline-none cursor-pointer max-w-[110px] sm:max-w-[160px] truncate"
             >
-              {((Intl as any).supportedValuesOf?.("timeZone") ?? [calendarTz]).map((tz: string) => (
-                <option key={tz} value={tz}>{tz.replace(/_/g, " ")}</option>
+              {americaTimezones(visitorTz).map((tz) => (
+                <option key={tz} value={tz}>{timezoneLabel(tz)}</option>
               ))}
             </select>
           </label>
