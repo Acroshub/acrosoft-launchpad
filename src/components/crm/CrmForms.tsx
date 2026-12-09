@@ -7,8 +7,8 @@ import {
   Type, AlignLeft, Mail, Phone, MapPin, ChevronDown, ChevronLeft, ChevronRight,
   Calendar, Clock, Link, ClipboardList, ArrowLeft, Settings, Briefcase,
   Hash, Upload, CheckSquare, Minus, Palette, Circle, Layers, ChevronUp,
-  ExternalLink, Copy, Code, Braces, Link as LinkIcon, Eye, Loader2, List,
-  Key, AlertTriangle, Bell,
+  ExternalLink, Copy, Link as LinkIcon, Eye, Loader2, List,
+  Key, AlertTriangle,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import DeleteConfirmDialog from "@/components/shared/DeleteConfirmDialog";
@@ -18,7 +18,7 @@ import type { CrmForm } from "@/lib/supabase";
 
 const ONBOARDING_FORM_ID = "b733e0c5-60d4-414d-896a-5ce459b07eaf";
 import { toast } from "sonner";
-import ReminderRulesEditor, { type ReminderRule } from "@/components/shared/ReminderRulesEditor";
+import type { ReminderRule } from "@/components/shared/ReminderRulesEditor";
 
 // {VAR_DB} — campos del formulario se guardarán en Supabase por negocio
 
@@ -619,7 +619,7 @@ const FieldRow = ({
 };
 
 // ─── Form Builder ───────────────────────────────────────────────────────────
-const FormBuilder = ({ form, onBack, onUpdate, showDocKeys = false, readOnly = false, initialTab }: { form: FormConfig, onBack: () => void, onUpdate: (f: FormConfig) => void, showDocKeys?: boolean, readOnly?: boolean, initialTab?: "campos" | "configuracion" | "notificaciones" | "compartir" }) => {
+const FormBuilder = ({ form, onBack, onUpdate, showDocKeys = false, readOnly = false, initialTab }: { form: FormConfig, onBack: () => void, onUpdate: (f: FormConfig) => void, showDocKeys?: boolean, readOnly?: boolean, initialTab?: "campos" | "configuracion" | "compartir" }) => {
   const [fields, setFields]       = useState<FormField[]>(form.fields);
   const [name, setName]           = useState(form.name);
   const [editingName, setEditingName] = useState(false);
@@ -631,7 +631,7 @@ const FormBuilder = ({ form, onBack, onUpdate, showDocKeys = false, readOnly = f
   const [editingSectionId, setEditingSectionId] = useState<string | null>(null);
   const [deletingSectionId, setDeletingSectionId] = useState<string | null>(null);
   const [deletingFieldId, setDeletingFieldId] = useState<string | null>(null);
-  const [formTab, setFormTab] = useState<"campos" | "configuracion" | "notificaciones" | "compartir">(initialTab ?? "campos");
+  const [formTab, setFormTab] = useState<"campos" | "configuracion" | "compartir">(initialTab ?? "campos");
 
   const [submitButtonText, setSubmitButtonText] = useState(form.submitButtonText || "Enviar mensaje");
   const [successAction, setSuccessAction] = useState<"popup" | "redirect">(form.successAction || "popup");
@@ -640,8 +640,6 @@ const FormBuilder = ({ form, onBack, onUpdate, showDocKeys = false, readOnly = f
   const [successRedirectUrl, setSuccessRedirectUrl] = useState(form.successRedirectUrl || "");
   const [autoTags, setAutoTags] = useState<string[]>(form.autoTags ?? []);
   const [newAutoTag, setNewAutoTag] = useState("");
-  const [facebookPixelId, setFacebookPixelId] = useState(form.facebookPixelId ?? "");
-  const [reminderRules, setReminderRules] = useState<ReminderRule[]>(form.reminderRules ?? []);
   const [mobileShowTabContent, setMobileShowTabContent] = useState(!!initialTab);
   const [autoSaveStatus, setAutoSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
 
@@ -666,18 +664,14 @@ const FormBuilder = ({ form, onBack, onUpdate, showDocKeys = false, readOnly = f
         confirmationMessage: confirmationMessage || undefined,
         submitButtonText, successAction, successPopupMessage,
         successImageType, successRedirectUrl, autoTags,
-        facebookPixelId: facebookPixelId || undefined,
-        reminderRules,
       });
       setAutoSaveStatus("saved");
       setTimeout(() => setAutoSaveStatus("idle"), 2000);
     }, 800);
     return () => clearTimeout(saveTimerRef.current);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fields, name, multiPage, showConfirmationStep, confirmationMessage, submitButtonText, successAction, successPopupMessage, successImageType, successRedirectUrl, autoTags, facebookPixelId, reminderRules, sections, readOnly]);
+  }, [fields, name, multiPage, showConfirmationStep, confirmationMessage, submitButtonText, successAction, successPopupMessage, successImageType, successRedirectUrl, autoTags, sections, readOnly]);
 
-  const { can: canPerm } = useStaffPermissions();
-  const canEditReminders = canPerm("recordatorios", "create");
 
   const update = (id: string, patch: Partial<FormField>) =>
     setFields((fs) => fs.map((f) => (f.id === id ? { ...f, ...patch } : f)));
@@ -737,16 +731,12 @@ const FormBuilder = ({ form, onBack, onUpdate, showDocKeys = false, readOnly = f
       }
     }
     try {
-      onUpdate({ ...form, name, fields, sections: multiPage ? sections : undefined, multiPage, showConfirmationStep, confirmationMessage: confirmationMessage || undefined, submitButtonText, successAction, successPopupMessage, successImageType, successRedirectUrl, autoTags, facebookPixelId: facebookPixelId || undefined, reminderRules });
+      onUpdate({ ...form, name, fields, sections: multiPage ? sections : undefined, multiPage, showConfirmationStep, confirmationMessage: confirmationMessage || undefined, submitButtonText, successAction, successPopupMessage, successImageType, successRedirectUrl, autoTags });
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
     } catch {
       // error handled in parent
     }
-  };
-
-  const handleRulesChange = (newRules: ReminderRule[]) => {
-    setReminderRules(newRules);
   };
 
   const addSection = () =>
@@ -838,8 +828,7 @@ const FormBuilder = ({ form, onBack, onUpdate, showDocKeys = false, readOnly = f
         const tabItems = [
           { id: "campos"         as const, label: "Campos",         desc: "Añade y configura los campos",  icon: Layers   },
           { id: "configuracion"  as const, label: "Configuración",  desc: "Etiquetas y éxito",  icon: Settings },
-          { id: "notificaciones" as const, label: "Notificaciones", desc: "Recordatorios automáticos",     icon: Bell     },
-          { id: "compartir"      as const, label: "Compartir",      desc: "Link directo, iFrame y embed",  icon: LinkIcon },
+          { id: "compartir"      as const, label: "Compartir",      desc: "Link directo",  icon: LinkIcon },
         ];
         return (
           <>
@@ -1284,43 +1273,8 @@ const FormBuilder = ({ form, onBack, onUpdate, showDocKeys = false, readOnly = f
               )}
             </div>
 
-            {/* Facebook Pixel */}
-            <div className="space-y-2">
-              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
-                <span className="w-3.5 h-3.5 rounded-sm bg-blue-600 inline-flex items-center justify-center shrink-0">
-                  <span className="text-white font-black" style={{ fontSize: 8 }}>f</span>
-                </span>
-                Facebook Pixel ID
-              </label>
-              <Input
-                value={facebookPixelId}
-                onChange={e => setFacebookPixelId(e.target.value)}
-                placeholder="Ej: 1234567890123456"
-                className="h-10 text-base md:text-sm font-mono"
-              />
-              <p className="text-[10px] text-muted-foreground leading-relaxed">
-                Se dispara <strong>ViewContent</strong> al cargar el formulario y <strong>Lead</strong> al enviar el formulario.
-              </p>
-            </div>
           </div>}
 
-          {formTab === "notificaciones" && canEditReminders && (
-            <div className="bg-card border rounded-2xl p-6 space-y-4">
-              <div>
-                <h2 className="text-sm font-semibold flex items-center gap-2">
-                  <span className="w-5 h-5 rounded-lg bg-amber-100 flex items-center justify-center text-amber-600 text-xs">🔔</span>
-                  Notificaciones automáticas
-                </h2>
-                <p className="text-xs text-muted-foreground mt-1">Se enviarán automáticamente cuando alguien complete este formulario.</p>
-              </div>
-              <ReminderRulesEditor rules={reminderRules} onChange={handleRulesChange} mode="form" />
-            </div>
-          )}
-          {formTab === "notificaciones" && !canEditReminders && (
-            <div className="bg-card border rounded-2xl p-6">
-              <p className="text-sm text-muted-foreground">No tienes permiso para editar notificaciones.</p>
-            </div>
-          )}
           {/* ── Compartir ── */}
           {formTab === "compartir" && (
             <div className="bg-card border rounded-2xl p-6 space-y-6">
@@ -1329,7 +1283,7 @@ const FormBuilder = ({ form, onBack, onUpdate, showDocKeys = false, readOnly = f
                 <h2 className="text-sm font-semibold">Compartir formulario</h2>
               </div>
               <p className="text-xs text-muted-foreground -mt-3">
-                Comparte este formulario o incrústalo en tu página web.
+                Comparte este formulario con su link directo.
               </p>
 
               {/* Enlace directo */}
@@ -1355,51 +1309,6 @@ const FormBuilder = ({ form, onBack, onUpdate, showDocKeys = false, readOnly = f
                 ))}
               </div>
 
-              {/* Iframe */}
-              <div className="space-y-3 pt-2 border-t">
-                <p className="text-xs font-semibold text-foreground flex items-center gap-2">
-                  <Code size={13} className="text-orange-500" /> iFrame (HTML)
-                </p>
-                {(["es", "en"] as const).map((lang) => {
-                  const code = `<iframe src="${window.location.origin}/f/${form.id}?lang=${lang}" width="100%" height="600px" frameborder="0" style="border:none;border-radius:12px;"></iframe>`;
-                  return (
-                    <div key={lang} className="space-y-1">
-                      <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide">
-                        {lang === "es" ? "🇪🇸 Español" : "🇺🇸 English"}
-                      </p>
-                      <div className="relative">
-                        <textarea readOnly value={code} className="w-full h-[76px] p-2.5 pr-10 text-base md:text-[10px] font-mono bg-secondary/30 rounded-xl border border-border/50 resize-none focus:outline-none focus:ring-1 focus:ring-primary" />
-                        <Button variant="secondary" size="icon" className="absolute top-2 right-2 h-6 w-6" onClick={() => navigator.clipboard.writeText(code)}>
-                          <Copy size={11}/>
-                        </Button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Javascript */}
-              <div className="space-y-3 pt-2 border-t">
-                <p className="text-xs font-semibold text-foreground flex items-center gap-2">
-                  <Braces size={13} className="text-blue-500" /> JavaScript Embed
-                </p>
-                {(["es", "en"] as const).map((lang) => {
-                  const code = `<div id="acrosoft-form-${form.id}-${lang}"></div>\n<script>\n  (function(){\n    var i=document.createElement('iframe');\n    i.src='${window.location.origin}/f/${form.id}?lang=${lang}';\n    i.width='100%';i.height='600';i.frameBorder='0';\n    i.style.borderRadius='12px';\n    document.getElementById('acrosoft-form-${form.id}-${lang}').appendChild(i);\n  })();\n</script>`;
-                  return (
-                    <div key={lang} className="space-y-1">
-                      <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide">
-                        {lang === "es" ? "🇪🇸 Español" : "🇺🇸 English"}
-                      </p>
-                      <div className="relative">
-                        <textarea readOnly value={code} className="w-full h-[100px] p-2.5 pr-10 text-base md:text-[10px] font-mono bg-secondary/30 rounded-xl border border-border/50 resize-none focus:outline-none focus:ring-1 focus:ring-primary" />
-                        <Button variant="secondary" size="icon" className="absolute top-2 right-2 h-6 w-6" onClick={() => navigator.clipboard.writeText(code)}>
-                          <Copy size={11}/>
-                        </Button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
             </div>
           )}
 
@@ -1416,7 +1325,7 @@ const FormBuilder = ({ form, onBack, onUpdate, showDocKeys = false, readOnly = f
 };
 
 // ─── Main Component: Forms Library ─────────────────────────────────────────
-const CrmForms = ({ preselectedFormId, initialFormTab }: { preselectedFormId?: string; initialFormTab?: "campos" | "configuracion" | "notificaciones" | "compartir" } = {}) => {
+const CrmForms = ({ preselectedFormId, initialFormTab }: { preselectedFormId?: string; initialFormTab?: "campos" | "configuracion" | "compartir" } = {}) => {
   const { allowedIds, can } = useStaffPermissions();
   const canCreateForm = can("formularios", "create");
   const canEditForm   = can("formularios", "edit");
