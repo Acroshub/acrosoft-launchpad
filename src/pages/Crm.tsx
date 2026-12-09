@@ -4,7 +4,7 @@ import {
   LayoutDashboard, CalendarDays, Users, LogOut, ClipboardList,
   Settings, DollarSign, ShieldOff, Loader2,
   PlayCircle, GraduationCap, Menu, X, Briefcase,
-  Workflow, ListTodo,
+  Workflow, ListTodo, Calculator,
 } from "lucide-react";
 import AcrosoftLogo from "@/components/shared/AcrosoftLogo";
 import WhatsAppIcon from "@/components/shared/WhatsAppIcon";
@@ -13,6 +13,7 @@ import { useAccount } from "@/hooks/accountContext";
 import { AccountProvider } from "@/hooks/AccountProvider";
 import AccountSwitcher from "@/components/crm/AccountSwitcher";
 import CrmOverview from "@/components/crm/CrmOverview";
+import CrmRentabilidad from "@/components/crm/CrmRentabilidad";
 import CrmCalendar from "@/components/crm/CrmCalendar";
 import CrmForms from "@/components/crm/CrmForms";
 import CrmTareas from "@/components/crm/CrmTareas";
@@ -24,7 +25,7 @@ import CrmAutomations from "@/components/crm/automations/CrmAutomations";
 import CrmServices from "@/components/crm/CrmServices";
 import { useBusinessProfile, useMyClientAccount, useMyAccessBlocked, useAiPendingSales } from "@/hooks/useCrmData";
 
-export type View = "overview" | "mi_cuenta" | "business" | "servicios" | "calendar" | "forms" | "contacts" | "ventas" | "settings" | "agente_ia" | "comunicaciones" | "tareas";
+export type View = "overview" | "mi_cuenta" | "business" | "servicios" | "calendar" | "forms" | "contacts" | "ventas" | "settings" | "agente_ia" | "comunicaciones" | "tareas" | "rentabilidad";
 
 // `group` agrupa las opciones: entre un grupo y otro el menú dibuja una línea separadora.
 type NavItem = { id: View; label: string; icon: React.ElementType; group: number; adminOnly?: boolean; agencyOnly?: boolean };
@@ -51,6 +52,7 @@ const navItems: NavItem[] = [
   // 3 · Negocio (solo el superadmin)
   { id: "servicios",      label: "Servicios",      icon: Briefcase,       group: 3, adminOnly: true },
   { id: "ventas",         label: "Ventas",         icon: DollarSign,      group: 3, adminOnly: true },
+  { id: "rentabilidad",   label: "Rentabilidad",   icon: Calculator,      group: 3, adminOnly: true },
 ];
 
 const CrmApp = () => {
@@ -64,7 +66,7 @@ const CrmApp = () => {
   const brandLogo    = isBranded ? (businessProfile?.logo_url ?? null) : null;
   const brandPrimary = isBranded ? (businessProfile?.color_primary ?? null) : null;
 
-  const VALID_VIEWS: View[] = ["overview","mi_cuenta","business","servicios","calendar","forms","contacts","ventas","settings","agente_ia","comunicaciones","tareas"];
+  const VALID_VIEWS: View[] = ["overview","mi_cuenta","business","servicios","calendar","forms","contacts","ventas","settings","agente_ia","comunicaciones","tareas","rentabilidad"];
   const [view, setViewRaw]                         = useState<View>(() => {
     const saved = localStorage.getItem("crm_view") as View | null;
     return saved && VALID_VIEWS.includes(saved) ? saved : "overview";
@@ -161,6 +163,7 @@ const CrmApp = () => {
       case "tareas":    return effectiveIsAdmin ? <CrmTareas /> : <CrmOverview onNavigate={navigateTo} />;
       case "contacts":  return can("contactos","read")      ? <CrmContacts isSuperAdmin={effectiveIsAdmin} initialContactId={pendingContactId} /> : null;
       case "ventas":    return effectiveIsAdmin ? <CrmVentas /> : <CrmOverview onNavigate={navigateTo} />;
+      case "rentabilidad": return effectiveIsAdmin ? <CrmRentabilidad onNavigate={navigateTo} /> : <CrmOverview onNavigate={navigateTo} />;
       case "settings":  return <CrmSettings key={view} isSuperAdmin={effectiveIsAdmin} isSaasClient={isSaasClient} />;
       case "agente_ia": return effectiveIsAdmin
         ? <CrmAgentIA isSuperAdmin isSaasClient={isSaasClient} />
