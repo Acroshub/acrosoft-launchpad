@@ -18,7 +18,7 @@ import { appointmentAnswers } from "../_shared/appointment-answers.ts";
 import { formatWhen } from "../_shared/booking-meta.ts";
 import {
   DEFAULT_TZ, answerVarKey, appointmentOffsetMinutes, branchPath, evaluateCondition, nextPath,
-  localDate, renderTemplate, scheduleSlotDue, stepAt, triggerMatchesEvent, waitUntil, wallClockToUtc,
+  agendaDetail, clock12, localDate, renderTemplate, scheduleSlotDue, stepAt, triggerMatchesEvent, waitUntil, wallClockToUtc,
   type Step, type StepPath, type Trigger, type TriggerType, type Vars,
 } from "../_shared/automation-core.ts";
 
@@ -184,20 +184,33 @@ async function buildVars(run: RunRow): Promise<{ vars: Vars; contact: Record<str
   return { vars, contact };
 }
 
-const clock12 = (h: number, m: number) => `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
-
 /** Citas confirmadas de hoy (fecha local de la cuenta), en orden de hora. */
 async function agendaVars(userId: string): Promise<Vars> {
   const tz = await accountTz(userId);
   const now = Date.now();
   const today = localDate(now, tz).key;
   const { data } = await supabase.from("crm_appointments")
-    .select("hour, minute, contact_id, calendar_id, crm_contacts(name, phone), crm_calendar_config(name)")
+    .select("hour, minute, form_answers, contact_id, calendar_id, crm_contacts(name, phone, email, company, custom_fields), crm_calendar_config(name, linked_form_id)")
     .eq("user_id", userId).eq("date", today).eq("status", "confirmed")
     .order("hour").order("minute");
   // deno-lint-ignore no-explicit-any
   const rows = (data ?? []) as any[];
   const one = <T>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ? v[0] ?? null : v ?? null);
+  // Campos de los formularios vinculados (para las citas viejas sin copia de respuestas)
+  const formIds = [...new Set(rows.map((r) => one<{ linked_form_id: string | null }>(r.crm_calendar_config)?.linked_form_id).filter(Boolean))] as string[];
+  const fieldsByForm = new Map<string, unknown>();
+  if (formIds.length) {
+    const { data: forms } = await supabase.from("crm_forms").select("id, fields").in("id", formIds);
+    for (const f of forms ?? []) fieldsByForm.set(f.id as string, f.fields);
+  }
+  const detail = agendaDetail(rows.map((r) => {
+    const c = one<{ name: string | null; phone: string | null }>(r.crm_contacts);
+    const formId = one<{ linked_form_id: string | null }>(r.crm_calendar_config)?.linked_form_id ?? null;
+    return {
+      hour: r.hour, minute: r.minute ?? 0, contactName: c?.name, contactPhone: c?.phone,
+      answers: appointmentAnswers({ stored: r.form_answers, contact: c as never, formId, fields: formId ? fieldsByForm.get(formId) : null }),
+    };
+  }));
   const lines = rows.map((r) => {
     const c = one<{ name: string | null; phone: string | null }>(r.crm_contacts);
     const cal = one<{ name: string | null }>(r.crm_calendar_config);
@@ -208,6 +221,7 @@ async function agendaVars(userId: string): Promise<Vars> {
     "agenda.fecha": new Intl.DateTimeFormat("es", { timeZone: tz, weekday: "long", day: "numeric", month: "long" }).format(new Date(now)),
     "agenda.total": String(rows.length),
     "agenda.citas_hoy": lines.length ? lines.join("\n") : "No hay citas para hoy.",
+    "agenda.citas_hoy_detalle": detail,
   };
 }
 

@@ -151,6 +151,7 @@ export const VARIABLES: VarDef[] = [
   { key: "agenda.fecha", label: "Fecha de hoy", group: "agenda" },
   { key: "agenda.total", label: "Cantidad de citas de hoy", group: "agenda" },
   { key: "agenda.citas_hoy", label: "Lista de citas de hoy (hora · contacto · calendario)", group: "agenda" },
+  { key: "agenda.citas_hoy_detalle", label: "Citas de hoy con teléfono y dirección (un bloque por cita)", group: "agenda" },
   { key: "cuenta.nombre", label: "Nombre de la cuenta", group: "cuenta" },
 ];
 
@@ -163,6 +164,57 @@ export function variablesFor(types: (TriggerType | string | null | undefined)[])
   for (const t of types) for (const g of triggerDef(t)?.vars ?? []) groups.add(g);
   return VARIABLES.filter((v) => groups.has(v.group));
 }
+
+// ─── Agenda del día ──────────────────────────────────────────────────────────────────────────────
+
+export interface AgendaEntry {
+  hour: number;
+  minute: number;
+  /** Datos de la ficha del contacto (respaldo si el formulario no los trae). */
+  contactName?: string | null;
+  contactPhone?: string | null;
+  /** Respuestas del formulario de la cita, en el orden del formulario. */
+  answers: { label: string; value: string }[];
+}
+
+export const clock12 = (h: number, m: number) => `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+
+const ADDRESS_PARTS: RegExp[] = [
+  /street|address|direcci[oó]n|calle|domicilio/i,
+  /city|ciudad/i,
+  /state|estado|provincia/i,
+  /zip|postal/i,
+];
+const NAME_RE = /^(full\s*)?name$|^nombre/i;
+const PHONE_RE = /phone|tel[eé]fono|celular|whatsapp|m[oó]vil/i;
+const EMAIL_RE_LABEL = /e-?mail|correo/i;
+
+/**
+ * Bloque de una cita para el resumen del día:
+ *   9:30 AM: Juan Pérez
+ *   +1 555 123 4567
+ *   123 Main St, Austin, TX, 78701
+ * La dirección sale de las respuestas del formulario (calle, ciudad, estado y zip, en ese orden). Las líneas sin dato no salen.
+ */
+export function agendaDetailBlock(e: AgendaEntry): string {
+  const answers = e.answers.filter((a) => a.value?.trim() && !EMAIL_RE_LABEL.test(a.label));
+  const used = new Set<number>();
+  const take = (re: RegExp) => {
+    const i = answers.findIndex((a, idx) => !used.has(idx) && re.test(a.label));
+    if (i < 0) return "";
+    used.add(i);
+    return answers[i].value.trim();
+  };
+  const name = take(NAME_RE) || (e.contactName ?? "").trim() || "Sin nombre";
+  const phone = (e.contactPhone ?? "").trim() || take(PHONE_RE);
+  if (e.contactPhone?.trim()) take(PHONE_RE); // que el teléfono del formulario no se confunda con la dirección
+  const address = ADDRESS_PARTS.map(take).filter(Boolean).join(", ");
+  return [`${clock12(e.hour, e.minute)}: ${name}`, phone, address].filter(Boolean).join("\n");
+}
+
+/** Todas las citas del día, una por bloque y separadas por una línea en blanco. */
+export const agendaDetail = (entries: AgendaEntry[]) =>
+  entries.length ? entries.map(agendaDetailBlock).join("\n\n") : "No hay citas para hoy.";
 
 /** Respuestas sueltas de un formulario: {{respuesta.Nombre del campo}}. */
 export const answerVarKey = (label: string) => `respuesta.${label}`;

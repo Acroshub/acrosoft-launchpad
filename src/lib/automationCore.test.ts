@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   renderTemplate, templateVariables, stepAt, nextPath, branchPath, flattenSteps, evaluateCondition,
   wallClockToUtc, localDate, nextTimeOccurrence, waitUntil, nextMonthDayOccurrence, scheduleSlotDue, appointmentOffsetMinutes,
-  validateAutomation, variablesFor, triggerMatchesEvent, type Step,
+  validateAutomation, variablesFor, triggerMatchesEvent, agendaDetail, renderTemplate as render, type Step,
 } from "../../supabase/functions/_shared/automation-core";
 
 describe("renderTemplate", () => {
@@ -178,5 +178,31 @@ describe("variables por disparador", () => {
     const keys = variablesFor(["appointment_booked", "form_submitted"]).map((v) => v.key);
     expect(keys).toContain("cita.fecha_hora");
     expect(keys).toContain("formulario.respuestas");
+  });
+});
+
+describe("agenda del día con dirección", () => {
+  const geo = [
+    { label: "Name", value: "Juan Pérez" },
+    { label: "Phone Number", value: "+1 555 123 4567" },
+    { label: "Street Address", value: "123 Main St" },
+    { label: "City", value: "Austin" },
+    { label: "State", value: "TX" },
+    { label: "ZIP Code", value: "78701" },
+  ];
+  it("arma un bloque por cita con hora, nombre, teléfono y dirección", () => {
+    const text = agendaDetail([
+      { hour: 9, minute: 30, contactName: "Juan", contactPhone: "+15551234567", answers: geo },
+      { hour: 14, minute: 0, contactName: "Ana", contactPhone: null, answers: [] },
+    ]);
+    expect(text).toBe("9:30 AM: Juan Pérez\n+15551234567\n123 Main St, Austin, TX, 78701\n\n2:00 PM: Ana");
+  });
+  it("sin citas lo dice, y el texto pasa intacto por la plantilla del email", () => {
+    expect(agendaDetail([])).toBe("No hay citas para hoy.");
+    const body = render("RECORDATORIOS CITAS DE HOY {{agenda.fecha}}:\n\n{{agenda.citas_hoy_detalle}}", {
+      "agenda.fecha": "miércoles, 9 de diciembre",
+      "agenda.citas_hoy_detalle": agendaDetail([{ hour: 9, minute: 30, answers: geo }]),
+    });
+    expect(body).toBe("RECORDATORIOS CITAS DE HOY miércoles, 9 de diciembre:\n\n9:30 AM: Juan Pérez\n+1 555 123 4567\n123 Main St, Austin, TX, 78701");
   });
 });
