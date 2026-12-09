@@ -10,8 +10,6 @@ vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect()
 let costs: OperatingCostRow[] = [];
 let sales: Partial<CrmSale>[] = [];
 let margins: SaleMargin[] = [];
-const saveMargin = vi.fn(async (_m: SaleMargin) => {});
-const resetMargin = vi.fn(async (_id: string) => {});
 const createCost = vi.fn(async (_r: OperatingCostRow) => {});
 const updateCost = vi.fn(async (_r: Partial<OperatingCostRow>) => {});
 const removeCost = vi.fn(async (_id: string) => {});
@@ -24,8 +22,6 @@ vi.mock("@/hooks/useProfitability", () => ({
     create: { mutateAsync: createCost }, update: { mutateAsync: updateCost }, remove: { mutateAsync: removeCost },
   }),
   useSaleMargins: () => ({ data: margins }),
-  useSaveSaleMargin: () => ({ mutateAsync: saveMargin }),
-  useResetSaleMargin: () => ({ mutateAsync: resetMargin }),
 }));
 
 const now = new Date();
@@ -45,7 +41,7 @@ const cost = (p: Partial<OperatingCostRow>): OperatingCostRow =>
 beforeEach(() => {
   localStorage.clear();
   costs = []; sales = []; margins = [];
-  [saveMargin, resetMargin, createCost, updateCost, removeCost].forEach((f) => f.mockClear());
+  [createCost, updateCost, removeCost].forEach((f) => f.mockClear());
 });
 
 const metric = (label: string) => screen.getByText(label, { selector: "p" }).parentElement!;
@@ -78,39 +74,17 @@ describe("CrmRentabilidad", () => {
     expect(within(metric("Beneficio neto")).getByText("$1330.00")).toBeInTheDocument();
   });
 
-  it("ajusta lo que queda de una venta en el diálogo y guarda al pulsar Guardar", () => {
+  it("las ventas solo se leen: tocarlas no abre nada para editar", () => {
     sales = [sale({ id: "s1", contact_name: "Ana", amount: 200 })];
+    margins = [{ sale_id: "s1", margin_type: "pct", margin: 90, note: "Stripe" }];
     render(<CrmRentabilidad />);
+    const row = screen.getByText("Ana").closest("li")!;
+    expect(within(row).getByText("$180.00")).toBeInTheDocument();
+    expect(within(row).getByText("90 %")).toBeInTheDocument();
+    expect(within(row).queryByRole("button")).not.toBeInTheDocument();
     fireEvent.click(screen.getByText("Ana"));
-    const input = screen.getByLabelText("Te queda");
-    expect(input).toHaveValue("100");
-    fireEvent.change(input, { target: { value: "85,5" } });
-    fireEvent.change(screen.getByPlaceholderText("Comisión, impuestos…"), { target: { value: " Stripe " } });
-    expect(saveMargin).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
-    expect(saveMargin).toHaveBeenCalledWith({ sale_id: "s1", margin_type: "pct", margin: 85.5, note: "Stripe" });
-  });
-
-  it("el % no pasa de 100 y al pasar a dinero mantiene lo que queda", () => {
-    sales = [sale({ id: "s1", contact_name: "Ana", amount: 200 })];
-    margins = [{ sale_id: "s1", margin_type: "pct", margin: 90, note: "" }];
-    render(<CrmRentabilidad />);
-    fireEvent.click(screen.getByText("Ana"));
-    fireEvent.click(screen.getByRole("radio", { name: "$" }));
-    expect(screen.getByLabelText("Te queda")).toHaveValue("180");
-    fireEvent.click(screen.getByRole("radio", { name: "%" }));
-    fireEvent.change(screen.getByLabelText("Te queda"), { target: { value: "140" } });
-    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
-    expect(saveMargin).toHaveBeenCalledWith({ sale_id: "s1", margin_type: "pct", margin: 100, note: "" });
-  });
-
-  it("una venta ajustada puede volver al 100 %", () => {
-    sales = [sale({ id: "s1", contact_name: "Ana", amount: 200 })];
-    margins = [{ sale_id: "s1", margin_type: "pct", margin: 90, note: "" }];
-    render(<CrmRentabilidad />);
-    fireEvent.click(screen.getByText("Ana"));
-    fireEvent.click(screen.getByRole("button", { name: "Volver al 100 %" }));
-    expect(resetMargin).toHaveBeenCalledWith("s1");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Te queda")).not.toBeInTheDocument();
   });
 
   it("crea un costo: sin fecha de fin por defecto y empieza el mes que se mira", () => {

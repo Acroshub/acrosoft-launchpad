@@ -25,6 +25,12 @@ vi.mock("@/hooks/useCrmData", () => ({
   useUpdateSale: () => ({ mutateAsync: update, isPending: false }),
   useDeleteSale: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
+let margins: unknown[] = [];
+vi.mock("@/hooks/useProfitability", () => ({
+  useSaleMargins: () => ({ data: margins }),
+  useSaveSaleMargin: () => ({ mutateAsync: vi.fn() }),
+  useResetSaleMargin: () => ({ mutateAsync: vi.fn() }),
+}));
 vi.mock("@/components/crm/ContactPicker", () => ({
   default: ({ onChange }: { onChange: (id: string) => void }) => <button onClick={() => onChange("c1")}>elegir contacto</button>,
 }));
@@ -39,6 +45,7 @@ describe("CrmVentas", () => {
   beforeEach(() => {
     create.mockClear();
     update.mockClear();
+    margins = [];
     sales = [
       sale("v1", { contact_name: "Beto", service_name: "Ebook", amount: 25, currency: "BOB" }),
       sale("v2", { contact_name: "Caro", service_name: "Web", amount: 100, currency: "USD" }),
@@ -55,6 +62,17 @@ describe("CrmVentas", () => {
     fireEvent.change(screen.getByLabelText("Cliente"), { target: { value: "beto" } });
     expect(screen.queryByText("Total USD · todo el historial")).not.toBeInTheDocument();
     expect(screen.queryByRole("cell", { name: "Caro" })).not.toBeInTheDocument();
+  });
+
+  it("muestra cuánto queda de cada venta y lo deja ajustar desde la tabla", () => {
+    margins = [{ sale_id: "v2", margin_type: "pct", margin: 90, note: "Stripe" }];
+    render(<CrmVentas />);
+    expect(screen.getByRole("columnheader", { name: "Te queda" })).toBeInTheDocument();
+    // Sin ajustar cuenta al 100 %; la ajustada muestra lo que queda
+    expect(screen.getByRole("button", { name: /Bs25\.00\s*100 %/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /\$90\.00\s*90 %/ }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByLabelText("Te queda")).toHaveValue("90");
   });
 
   it("registra la primera venta con el precio base y deja el recordatorio del próximo cobro", async () => {

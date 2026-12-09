@@ -1,7 +1,9 @@
 import { useState, useEffect } from "react";
-import { Bot, Loader2, Pencil, Trash2, DollarSign } from "lucide-react";
+import { Bot, Loader2, Pencil, Trash2, DollarSign, MessageSquareText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { CrmSale } from "@/lib/supabase";
+import { DEFAULT_MARGIN, saleProfit } from "@/lib/profitability";
+import type { SaleMargin } from "@/hooks/useProfitability";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -26,6 +28,9 @@ type Props = {
   // actions
   onEdit?: (sale: CrmSale) => void;
   onDelete?: (sale: CrmSale) => void;
+  /** Cuánto queda de cada venta (columna «Te queda»). Sin esto, la columna no se muestra. */
+  margins?: Map<string, SaleMargin>;
+  onEditMargin?: (sale: CrmSale) => void;
 };
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -52,6 +57,8 @@ export default function SalesTable({
   totalCount,
   onEdit,
   onDelete,
+  margins,
+  onEditMargin,
 }: Props) {
   const [page, setPage] = useState(1);
 
@@ -84,6 +91,7 @@ export default function SalesTable({
               <th className="px-6 py-3 font-medium">Contacto</th>
               <th className="px-6 py-3 font-medium">Servicio / Producto</th>
               <th className="px-6 py-3 font-medium text-right">Monto</th>
+              {onEditMargin && <th className="px-6 py-3 font-medium text-right">Te queda</th>}
               <th className="px-6 py-3 font-medium">Notas</th>
               {(onEdit || onDelete) && <th className="px-4 py-3" />}
             </tr>
@@ -122,6 +130,26 @@ export default function SalesTable({
                   </td>
                   <td className="px-6 py-3">{sale.serviceName}</td>
                   <td className="px-6 py-3 font-semibold text-primary text-right">{fmtSaleAmt(sale.raw.amount, s.currency)}</td>
+                  {onEditMargin && (
+                    <td className="px-6 py-3 text-right whitespace-nowrap">
+                      {s.status === "pending_review" || s.status === "rejected" ? (
+                        <span className="text-muted-foreground/50">—</span>
+                      ) : (() => {
+                        const m = margins?.get(s.id);
+                        const amount = Number(s.amount);
+                        const keeps = saleProfit({ amount, ...(m ?? DEFAULT_MARGIN) });
+                        const pct = amount > 0 ? Math.round((keeps / amount) * 100) : 100;
+                        return (
+                          <button type="button" onClick={() => onEditMargin(s)} title={m?.note || "Ajustar lo que queda"}
+                            className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-xs tabular-nums transition-colors hover:border-primary/50 hover:bg-primary/5 ${m ? "font-semibold" : "border-dashed text-muted-foreground"}`}>
+                            {m?.note && <MessageSquareText size={11} className="text-muted-foreground" />}
+                            {fmtSaleAmt(keeps, s.currency)}
+                            <span className="text-muted-foreground font-normal">{pct} %</span>
+                          </button>
+                        );
+                      })()}
+                    </td>
+                  )}
                   <td className="px-6 py-3 text-muted-foreground text-xs truncate max-w-[160px]">{sale.notes || "—"}</td>
                   {(onEdit || onDelete) && (
                     <td className="px-4 py-3 text-right">

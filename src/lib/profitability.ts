@@ -97,3 +97,8 @@ export const salesOfMonth = <S extends { created_at: string; status?: string | n
   sales.filter((s) => s.status !== "pending_review" && s.status !== "rejected"
     && (s.currency ?? "USD").toUpperCase() === currency
     && monthKey(new Date(s.created_at)) === month);
+
+/** Número escrito por la persona ("85,5" → 85.5); nunca negativo. */
+export const parseNum = (v: string) => Math.max(0, Number(v.replace(",", ".")) || 0);
+/** Para mostrar en un input: sin ceros de más ni más de 2 decimales. */
+export const fmtNum = (v: number) => String(Math.round(v * 100) / 100);
