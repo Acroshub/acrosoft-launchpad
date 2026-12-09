@@ -4,7 +4,7 @@ import {
   LayoutDashboard, CalendarDays, Users, LogOut, ClipboardList,
   Settings, DollarSign, ShieldOff, Loader2,
   PlayCircle, GraduationCap, Menu, X, ChevronRight, Briefcase,
-  Mail, Bell,
+  Mail,
 } from "lucide-react";
 import AcrosoftLogo from "@/components/shared/AcrosoftLogo";
 import WhatsAppIcon from "@/components/shared/WhatsAppIcon";
@@ -21,10 +21,9 @@ import CrmVentas from "@/components/crm/CrmVentas";
 import CrmAgentIA from "@/components/crm/CrmAgentIA";
 import CrmComunicaciones from "@/components/crm/CrmComunicaciones";
 import CrmServices from "@/components/crm/CrmServices";
-import CrmPushNotifications from "@/components/crm/CrmPushNotifications";
 import { useBusinessProfile, useMyClientAccount, useMyAccessBlocked, useAiPendingSales } from "@/hooks/useCrmData";
 
-export type View = "overview" | "mi_cuenta" | "business" | "servicios" | "calendar" | "forms" | "contacts" | "ventas" | "settings" | "agente_ia" | "comunicaciones" | "push_notificaciones";
+export type View = "overview" | "mi_cuenta" | "business" | "servicios" | "calendar" | "forms" | "contacts" | "ventas" | "settings" | "agente_ia" | "comunicaciones";
 
 type NavChild = { id: View; label: string; icon: React.ElementType };
 type NavItem = { id: string; label: string; icon: React.ElementType; group: string; children?: NavChild[] };
@@ -41,7 +40,6 @@ const CRM_CHILDREN: NavChild[] = [
   { id: "calendar",             label: "Calendarios",         icon: CalendarDays  },
   { id: "forms",                label: "Formularios",         icon: ClipboardList },
   { id: "comunicaciones",       label: "Comunicaciones",      icon: Mail          },
-  { id: "push_notificaciones",  label: "Notificaciones Push", icon: Bell          },
 ];
 
 const navItems: NavItem[] = [
@@ -56,7 +54,6 @@ const navItems: NavItem[] = [
 const EXTRA_CHILD_VISIBILITY: Partial<Record<View, (ctx: { effectiveIsAdmin: boolean; isSaasClient: boolean }) => boolean>> = {
   // En desarrollo — visible solo para el admin de Acrosoft, no para clientes SaaS ni staff.
   comunicaciones: ({ effectiveIsAdmin }) => effectiveIsAdmin,
-  push_notificaciones: ({ effectiveIsAdmin }) => effectiveIsAdmin,
 };
 
 const flatNavItems: NavChild[] = navItems.flatMap(n => (n.children ?? [n]) as NavChild[]);
@@ -74,7 +71,7 @@ const CrmApp = () => {
   const brandLogo    = isBranded ? (businessProfile?.logo_url ?? null) : null;
   const brandPrimary = isBranded ? (businessProfile?.color_primary ?? null) : null;
 
-  const VALID_VIEWS: View[] = ["overview","mi_cuenta","business","servicios","calendar","forms","contacts","ventas","settings","agente_ia","comunicaciones","push_notificaciones"];
+  const VALID_VIEWS: View[] = ["overview","mi_cuenta","business","servicios","calendar","forms","contacts","ventas","settings","agente_ia","comunicaciones"];
   const [view, setViewRaw]                         = useState<View>(() => {
     const saved = localStorage.getItem("crm_view") as View | null;
     return saved && VALID_VIEWS.includes(saved) ? saved : "overview";
@@ -187,7 +184,6 @@ const CrmApp = () => {
         ? <CrmAgentIA isSuperAdmin isSaasClient={isSaasClient} />
         : <CrmOverview onNavigate={navigateTo} />;
       case "comunicaciones": return effectiveIsAdmin ? <CrmComunicaciones /> : null;
-      case "push_notificaciones": return effectiveIsAdmin ? <CrmPushNotifications /> : null;
     }
   };
 

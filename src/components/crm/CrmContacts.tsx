@@ -1120,7 +1120,7 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
   );
 
   const [search, setSearch]         = useState("");
-  const [onlyClients, setOnlyClients] = useState(false);
+  const [onlySaas, setOnlySaas] = useState(false);
   const [itemFilter, setItemFilter] = useState("");
   const [selected, setSelected]     = useState<string | null>(initialContactId ?? null);
   const [tagInputId, setTagInputId] = useState<string | null>(null);
@@ -1151,9 +1151,10 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
   // Import wizard
   const [showImport, setShowImport] = useState(false);
 
-  const clientContactIds = useMemo(
-    () => new Set(sales.map((s) => s.contact_id).filter(Boolean) as string[]),
-    [sales]
+  // Contactos que tienen (o tuvieron suspendida) una cuenta SaaS
+  const saasContactIds = useMemo(
+    () => new Set(clientAccounts.filter((a) => !a.deleted_at).map((a) => a.contact_id)),
+    [clientAccounts]
   );
   const contactIdsByService = useMemo(() => {
     const map = new Map<string, Set<string>>();
@@ -1181,7 +1182,7 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
 
   const q = search.toLowerCase();
   const filtered = contacts.filter((c) => {
-    if (onlyClients && !clientContactIds.has(c.id)) return false;
+    if (onlySaas && !saasContactIds.has(c.id)) return false;
     if (itemFilter && !contactIdsByService.get(itemFilter)?.has(c.id)) return false;
     return (
       c.name.toLowerCase().includes(q) ||
@@ -1580,8 +1581,8 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
                 </span>
               </div>
               <p className="text-sm text-muted-foreground mt-0.5">
-                {clientContactIds.size > 0
-                  ? `${clientContactIds.size} cliente${clientContactIds.size !== 1 ? "s" : ""} activo${clientContactIds.size !== 1 ? "s" : ""}`
+                {saasContactIds.size > 0
+                  ? `${saasContactIds.size} con cuenta SaaS`
                   : "Gestiona tus contactos y clientes"}
               </p>
             </div>
@@ -1622,10 +1623,10 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
                 {isSuperAdmin && (
                   <div className="flex items-center gap-2 flex-wrap">
                     <button
-                      onClick={() => setOnlyClients(!onlyClients)}
-                      className={`h-7 px-3 rounded-lg text-[11px] font-semibold border transition-all ${onlyClients ? "bg-primary text-primary-foreground border-primary" : "bg-secondary/50 text-muted-foreground border-transparent hover:border-border"}`}
+                      onClick={() => setOnlySaas(!onlySaas)}
+                      className={`h-7 px-3 rounded-lg text-[11px] font-semibold border transition-all ${onlySaas ? "bg-primary text-primary-foreground border-primary" : "bg-secondary/50 text-muted-foreground border-transparent hover:border-border"}`}
                     >
-                      Solo clientes
+                      Solo SaaS
                     </button>
                     <div className="relative">
                       <select value={itemFilter} onChange={(e) => setItemFilter(e.target.value)} className="h-7 rounded-lg border bg-secondary/50 border-transparent text-base md:text-[11px] font-semibold text-muted-foreground pl-2.5 pr-7 appearance-none focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary">
@@ -1634,8 +1635,8 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
                       </select>
                       <ChevronDown size={11} className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
                     </div>
-                    {(onlyClients || itemFilter) && (
-                      <button onClick={() => { setOnlyClients(false); setItemFilter(""); }} className="h-7 px-2.5 rounded-lg text-[11px] text-muted-foreground hover:text-foreground hover:bg-secondary/80 transition-all flex items-center gap-1">
+                    {(onlySaas || itemFilter) && (
+                      <button onClick={() => { setOnlySaas(false); setItemFilter(""); }} className="h-7 px-2.5 rounded-lg text-[11px] text-muted-foreground hover:text-foreground hover:bg-secondary/80 transition-all flex items-center gap-1">
                         <X size={11} /> Limpiar filtros
                       </button>
                     )}
@@ -1649,10 +1650,10 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
                     <Users size={22} className="text-primary/40" />
                   </div>
                   <p className="text-sm font-medium text-foreground/70">
-                    {search || onlyClients || itemFilter ? "Sin resultados" : "Sin contactos"}
+                    {search || onlySaas || itemFilter ? "Sin resultados" : "Sin contactos"}
                   </p>
                   <p className="text-xs text-muted-foreground mt-1">
-                    {search || onlyClients || itemFilter ? "Prueba otros filtros o términos de búsqueda." : "Crea tu primer contacto con el botón de arriba."}
+                    {search || onlySaas || itemFilter ? "Prueba otros filtros o términos de búsqueda." : "Crea tu primer contacto con el botón de arriba."}
                   </p>
                 </div>
               ) : (

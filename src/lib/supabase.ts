@@ -853,19 +853,3 @@ export type CrmPushSubscription = {
   last_seen_at: string
 }
 
-export type PushTargetType = 'all' | 'tenant' | 'user'
-
-export type CrmPushNotificationLog = {
-  id: string
-  sent_by: string
-  title: string
-  body: string
-  url: string | null
-  target_type: PushTargetType
-  target_id: string | null
-  recipients_count: number
-  success_count: number
-  failure_count: number
-  created_at: string
-}
-
