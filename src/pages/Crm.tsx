@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import AcrosoftLogo from "@/components/shared/AcrosoftLogo";
 import WhatsAppIcon from "@/components/shared/WhatsAppIcon";
-import { useCurrentUser, signOut, useStaffPermissions, useIsMainAdmin } from "@/hooks/useAuth";
+import { useCurrentUser, signOut, useStaffPermissions, useIsMainAdmin, useIsAgencyAdmin } from "@/hooks/useAuth";
 import { useAccount } from "@/hooks/accountContext";
 import { AccountProvider } from "@/hooks/AccountProvider";
 import AccountSwitcher from "@/components/crm/AccountSwitcher";
@@ -20,14 +20,14 @@ import CrmContacts from "@/components/crm/CrmContacts";
 import CrmSettings from "@/components/crm/CrmSettings";
 import CrmVentas from "@/components/crm/CrmVentas";
 import CrmAgentIA from "@/components/crm/CrmAgentIA";
-import CrmComunicaciones from "@/components/crm/CrmComunicaciones";
+import CrmAutomations from "@/components/crm/automations/CrmAutomations";
 import CrmServices from "@/components/crm/CrmServices";
 import { useBusinessProfile, useMyClientAccount, useMyAccessBlocked, useAiPendingSales } from "@/hooks/useCrmData";
 
 export type View = "overview" | "mi_cuenta" | "business" | "servicios" | "calendar" | "forms" | "contacts" | "ventas" | "settings" | "agente_ia" | "comunicaciones" | "tareas";
 
 // `group` agrupa las opciones: entre un grupo y otro el menú dibuja una línea separadora.
-type NavItem = { id: View; label: string; icon: React.ElementType; group: number; adminOnly?: boolean };
+type NavItem = { id: View; label: string; icon: React.ElementType; group: number; adminOnly?: boolean; agencyOnly?: boolean };
 
 // Vistas accesibles solo desde el menú de cuenta (foto + correo), no desde el sidebar principal.
 const ACCOUNT_MENU_VIEW_META: Partial<Record<View, { label: string; icon: React.ElementType }>> = {
@@ -46,7 +46,7 @@ const navItems: NavItem[] = [
   { id: "tareas",         label: "Tareas",         icon: ListTodo,        group: 1, adminOnly: true },
   // 2 · Mensajería (solo el superadmin)
   { id: "agente_ia",      label: "WhatsApp IA",    icon: WhatsAppIcon,    group: 2, adminOnly: true },
-  { id: "comunicaciones", label: "Comunicaciones", icon: Mail,            group: 2, adminOnly: true },
+  { id: "comunicaciones", label: "Comunicaciones", icon: Mail,            group: 2, agencyOnly: true },
   // 3 · Negocio (solo el superadmin)
   { id: "servicios",      label: "Servicios",      icon: Briefcase,       group: 3, adminOnly: true },
   { id: "ventas",         label: "Ventas",         icon: DollarSign,      group: 3, adminOnly: true },
@@ -88,6 +88,8 @@ const CrmApp = () => {
 
   const accountCtx       = useAccount();
   const effectiveIsAdmin = useIsMainAdmin() && !isStaff;
+  // Superadmin en su cuenta o dentro de una subcuenta (Comunicaciones / Automatizaciones)
+  const isAgencyAdmin    = useIsAgencyAdmin() && !isStaff;
   // Quien inició sesión es el cliente (para el bloqueo por suspensión)
   const isOwnSaasLogin   = user?.user_metadata?.account_type === "saas_client";
   // La cuenta abierta es una subcuenta (para lo que se muestra dentro de ella)
@@ -162,13 +164,13 @@ const CrmApp = () => {
       case "agente_ia": return effectiveIsAdmin
         ? <CrmAgentIA isSuperAdmin isSaasClient={isSaasClient} />
         : <CrmOverview onNavigate={navigateTo} />;
-      case "comunicaciones": return effectiveIsAdmin ? <CrmComunicaciones /> : null;
+      case "comunicaciones": return isAgencyAdmin ? <CrmAutomations /> : <CrmOverview onNavigate={navigateTo} />;
     }
   };
 
   // Opciones que esta persona puede ver, agrupadas; los grupos vacíos no se dibujan
   const visibleGroups = [...new Set(navItems.map(n => n.group))]
-    .map(g => navItems.filter(n => n.group === g && allowedNavItems.has(n.id) && (!n.adminOnly || effectiveIsAdmin)))
+    .map(g => navItems.filter(n => n.group === g && allowedNavItems.has(n.id) && (!n.adminOnly || effectiveIsAdmin) && (!n.agencyOnly || isAgencyAdmin)))
     .filter(items => items.length > 0);
 
   // Mi Cuenta y Mi Negocio son pestañas de Ajustes

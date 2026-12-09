@@ -2,6 +2,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { sanitizeText, isValidUUID, isValidEmail, isValidPhone } from "../_shared/validate.ts";
 import { PUBLIC_CORS_HEADERS } from "../_shared/cors.ts";
 import { isTenantSuspended } from "../_shared/tenant-access.ts";
+import { emitFormSubmitted } from "../_shared/automation-events.ts";
 
 const supabase = createClient(
   Deno.env.get("SUPABASE_URL")!,
@@ -234,7 +235,7 @@ Deno.serve(async (req) => {
 
     const { data: form, error: formError } = await supabase
       .from("crm_forms")
-      .select("user_id, fields, sections, auto_tags, slug, reminder_rules")
+      .select("user_id, name, fields, sections, auto_tags, slug, reminder_rules")
       .eq("id", form_id)
       .single();
 
@@ -440,6 +441,12 @@ Deno.serve(async (req) => {
         console.error("form submission reminders (non-fatal):", e);
       }
     }
+
+    // Automatizaciones de Comunicaciones con el disparador «Formulario enviado».
+    await emitFormSubmitted(supabase, {
+      form: { id: form_id, user_id: form.user_id, name: form.name, fields: allFields },
+      data: data ?? {}, contactId, email: email || null, phone: phone || null,
+    });
 
     return respond({ submission_id: submission.id });
   } catch (err) {

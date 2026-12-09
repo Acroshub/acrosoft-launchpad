@@ -17,7 +17,8 @@ export type Account = {
 export type AccountContextValue = {
   account: Account;
   accounts: Account[];
-  switchAccount: (accountId: string) => void;
+  /** Cambia de cuenta (recarga completa). `view` abre esa sección y `openAutomationId` esa automatización. */
+  switchAccount: (accountId: string, opts?: { view?: string; openAutomationId?: string }) => void;
   /** Refleja en pantalla un cambio de la propia ficha de staff sin recargar. */
   patchStaff: (updates: Partial<CrmStaff>) => void;
 };

@@ -124,3 +124,8 @@ verify_jwt = false
 # verify_jwt false — invocado por pg_cron cada minuto. Se protege con
 # requireInternal contra SUPABASE_SERVICE_ROLE_KEY.
 verify_jwt = false
+
+[functions.run-automations]
+# verify_jwt false — motor de Automatizaciones: lo llama pg_cron cada minuto y las Edge Functions
+# que emiten eventos. Se protege con requireInternal contra la service key.
+verify_jwt = false

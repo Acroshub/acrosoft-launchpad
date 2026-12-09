@@ -7,15 +7,14 @@
 // con límite por IP (check_rate_limit) y validando todo en website-hvac.ts.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { PUBLIC_CORS_HEADERS } from "../_shared/cors.ts";
-import { sendPushToUsers } from "../_shared/push.ts";
+import { emitFormSubmitted } from "../_shared/automation-events.ts";
 import {
   WEBSITE_HVAC_SLUG, WEBSITE_HVAC_TAG, WEBSITE_HVAC_TAG_PARTIAL, WH_FIELD,
-  buildSubmissionData, buildWebsiteHvacPush, monthStartIso, parseWebsiteHvacLead, parseWebsiteHvacRequest,
+  buildSubmissionData, monthStartIso, parseWebsiteHvacLead, parseWebsiteHvacRequest,
 } from "../_shared/website-hvac.ts";
 
 const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
-const PUSH_TIMEOUT_MS = 4000;
 
 function respond(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { ...PUBLIC_CORS_HEADERS, "Content-Type": "application/json" } });
@@ -26,7 +25,7 @@ async function loadForm(): Promise<{ id: string; user_id: string } | null> {
   const { data: adminId } = await supabase.rpc("get_admin_user_id");
   if (!adminId) return null;
   const { data: form } = await supabase
-    .from("crm_forms").select("id, user_id").eq("user_id", adminId as string).eq("slug", WEBSITE_HVAC_SLUG).maybeSingle();
+    .from("crm_forms").select("id, user_id, name, fields").eq("user_id", adminId as string).eq("slug", WEBSITE_HVAC_SLUG).maybeSingle();
   return form ?? null;
 }
 
@@ -116,16 +115,8 @@ Deno.serve(async (req) => {
       console.error("contacto (no crítico, el pedido ya está guardado):", e);
     }
 
-    // Aviso push al superadmin: nunca hace fallar el pedido y no espera más de PUSH_TIMEOUT_MS.
-    try {
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      await Promise.race([
-        sendPushToUsers(supabase, [form.user_id], buildWebsiteHvacPush(v)),
-        new Promise((resolve) => { timer = setTimeout(resolve, PUSH_TIMEOUT_MS); }),
-      ]).finally(() => { if (timer) clearTimeout(timer); });
-    } catch (e) {
-      console.error("push (no crítico):", e);
-    }
+    // Avisos (push al superadmin, etc.): los maneja la automatización de este formulario en Comunicaciones.
+    await emitFormSubmitted(supabase, { form, data, email: v.email || null, phone: v.whatsapp || null });
 
     return respond({ ok: true });
   } catch (e) {

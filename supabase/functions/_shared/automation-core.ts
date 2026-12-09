@@ -1,0 +1,382 @@
+/**
+ * Núcleo de las Automatizaciones (sección Comunicaciones del CRM).
+ *
+ * Lo usan el motor (Edge Function run-automations) y el editor del CRM (src/components/crm/automations),
+ * por eso este archivo NO importa nada: tiene que funcionar igual en Deno y en el navegador.
+ *
+ * Una automatización = un disparador + una lista de pasos. Los pasos son esperas, condiciones (con ramas
+ * Sí / No que no se vuelven a unir, como en GoHighLevel) y acciones de comunicación.
+ */
+
+// ─── Disparadores ────────────────────────────────────────────────────────────────────────────────
+
+export type TriggerType =
+  | "form_submitted"
+  | "appointment_booked"
+  | "appointment_rescheduled"
+  | "appointment_cancelled"
+  | "appointment_before"
+  | "appointment_after"
+  | "schedule_weekly"
+  | "contact_created"
+  | "contact_tag_added"
+  | "sale_created"
+  | "wa_message_received"
+  | "wa_human_handoff"
+  | "wa_payment_received"
+  | "wa_purchase_intent"
+  | "wa_sale_registered"
+  | "wa_sale_failed"
+  | "wa_delivery_failed";
+
+export interface TriggerConfig {
+  /** form_submitted: un formulario concreto (vacío = cualquiera). */
+  form_id?: string | null;
+  /** Disparadores de citas: un calendario concreto (vacío = cualquiera). */
+  calendar_id?: string | null;
+  /** appointment_before / appointment_after: cuánto antes o después de la cita. */
+  offset_amount?: number;
+  offset_unit?: "minutes" | "hours" | "days";
+  /** contact_tag_added: una etiqueta concreta (vacío = cualquiera). */
+  tag?: string | null;
+  /** schedule_weekly: días (0 = domingo … 6 = sábado) y hora local «HH:MM». */
+  days?: number[];
+  time?: string;
+  timezone?: string;
+}
+
+export type TriggerGroup = "Formularios" | "Calendario" | "Contactos" | "Ventas" | "WhatsApp IA" | "Programado";
+
+export interface TriggerDef {
+  type: TriggerType;
+  group: TriggerGroup;
+  label: string;
+  description: string;
+  /** Grupos de variables disponibles en los textos de esta automatización. */
+  vars: VarGroup[];
+  /** Solo existe en la cuenta principal (las subcuentas no tienen WhatsApp IA ni Ventas). */
+  mainOnly?: boolean;
+  /** Lo dispara el motor por tiempo (no un evento). */
+  scheduled?: boolean;
+}
+
+export const TRIGGERS: TriggerDef[] = [
+  { type: "form_submitted", group: "Formularios", label: "Formulario enviado", description: "Alguien completa un formulario.", vars: ["contacto", "formulario", "cuenta"] },
+  { type: "appointment_booked", group: "Calendario", label: "Cita agendada", description: "Se agenda una cita (web, agente IA o desde el CRM).", vars: ["contacto", "cita", "cuenta"] },
+  { type: "appointment_rescheduled", group: "Calendario", label: "Cita reprogramada", description: "Cambia la fecha u hora de una cita.", vars: ["contacto", "cita", "cuenta"] },
+  { type: "appointment_cancelled", group: "Calendario", label: "Cita cancelada", description: "Una cita pasa a cancelada.", vars: ["contacto", "cita", "cuenta"] },
+  { type: "appointment_before", group: "Calendario", label: "Antes de la cita", description: "Un tiempo antes de que empiece cada cita.", vars: ["contacto", "cita", "cuenta"], scheduled: true },
+  { type: "appointment_after", group: "Calendario", label: "Después de la cita", description: "Un tiempo después de que empiece cada cita.", vars: ["contacto", "cita", "cuenta"], scheduled: true },
+  { type: "schedule_weekly", group: "Programado", label: "Repetir cada semana", description: "Ciertos días de la semana a una hora.", vars: ["cuenta"], scheduled: true },
+  { type: "contact_created", group: "Contactos", label: "Contacto creado", description: "Entra un contacto nuevo.", vars: ["contacto", "cuenta"] },
+  { type: "contact_tag_added", group: "Contactos", label: "Etiqueta añadida", description: "Un contacto recibe una etiqueta.", vars: ["contacto", "etiqueta", "cuenta"] },
+  { type: "sale_created", group: "Ventas", label: "Venta registrada", description: "Se registra una venta.", vars: ["contacto", "venta", "cuenta"], mainOnly: true },
+  { type: "wa_message_received", group: "WhatsApp IA", label: "Mensaje recibido", description: "Un cliente escribe por WhatsApp.", vars: ["contacto", "mensaje", "cuenta"], mainOnly: true },
+  { type: "wa_human_handoff", group: "WhatsApp IA", label: "Chat pasa a humano", description: "El agente deja la conversación a una persona.", vars: ["contacto", "aviso", "cuenta"], mainOnly: true },
+  { type: "wa_purchase_intent", group: "WhatsApp IA", label: "Cliente quiere comprar", description: "Quiere pagar y no hay métodos de pago configurados.", vars: ["contacto", "aviso", "cuenta"], mainOnly: true },
+  { type: "wa_payment_received", group: "WhatsApp IA", label: "Comprobante recibido", description: "El cliente envía un comprobante de pago.", vars: ["contacto", "aviso", "cuenta"], mainOnly: true },
+  { type: "wa_sale_registered", group: "WhatsApp IA", label: "Venta del agente IA", description: "El agente registra una venta (confirmada o por revisar).", vars: ["contacto", "aviso", "cuenta"], mainOnly: true },
+  { type: "wa_sale_failed", group: "WhatsApp IA", label: "Venta no registrada", description: "El cliente pagó pero la venta no se pudo guardar.", vars: ["contacto", "aviso", "cuenta"], mainOnly: true },
+  { type: "wa_delivery_failed", group: "WhatsApp IA", label: "Entrega fallida", description: "Un archivo o entregable no le llegó al cliente.", vars: ["contacto", "aviso", "cuenta"], mainOnly: true },
+];
+
+export const TRIGGER_GROUPS: TriggerGroup[] = ["Formularios", "Calendario", "Contactos", "Ventas", "WhatsApp IA", "Programado"];
+
+export const triggerDef = (t: TriggerType | string | null | undefined): TriggerDef | undefined =>
+  TRIGGERS.find((x) => x.type === t);
+
+// ─── Variables ───────────────────────────────────────────────────────────────────────────────────
+
+export type VarGroup = "contacto" | "formulario" | "cita" | "venta" | "mensaje" | "aviso" | "etiqueta" | "cuenta";
+
+export interface VarDef { key: string; label: string; group: VarGroup }
+
+export const VARIABLES: VarDef[] = [
+  { key: "contacto.nombre", label: "Nombre del contacto", group: "contacto" },
+  { key: "contacto.telefono", label: "Teléfono", group: "contacto" },
+  { key: "contacto.email", label: "Correo", group: "contacto" },
+  { key: "contacto.empresa", label: "Empresa / negocio", group: "contacto" },
+  { key: "contacto.etiquetas", label: "Etiquetas", group: "contacto" },
+  { key: "formulario.nombre", label: "Nombre del formulario", group: "formulario" },
+  { key: "formulario.respuestas", label: "Todas las respuestas", group: "formulario" },
+  { key: "cita.fecha_hora", label: "Fecha y hora", group: "cita" },
+  { key: "cita.fecha", label: "Fecha", group: "cita" },
+  { key: "cita.hora", label: "Hora", group: "cita" },
+  { key: "cita.calendario", label: "Calendario", group: "cita" },
+  { key: "cita.estado", label: "Estado (confirmada / cancelada)", group: "cita" },
+  { key: "cita.respuestas", label: "Respuestas del formulario de la cita", group: "cita" },
+  { key: "cita.enlace", label: "Enlace de la vista pública", group: "cita" },
+  { key: "venta.concepto", label: "Concepto", group: "venta" },
+  { key: "venta.monto", label: "Monto", group: "venta" },
+  { key: "venta.estado", label: "Estado", group: "venta" },
+  { key: "mensaje.remitente", label: "Quién escribe (nombre y teléfono)", group: "mensaje" },
+  { key: "mensaje.texto", label: "Texto del mensaje", group: "mensaje" },
+  { key: "mensaje.icono_modo", label: "🤖 (IA) o 🧑 (humano)", group: "mensaje" },
+  { key: "aviso.titulo", label: "Título del aviso", group: "aviso" },
+  { key: "aviso.texto", label: "Detalle del aviso", group: "aviso" },
+  { key: "etiqueta.nombre", label: "Etiqueta añadida", group: "etiqueta" },
+  { key: "cuenta.nombre", label: "Nombre de la cuenta", group: "cuenta" },
+];
+
+/** Variables que se pueden usar en una automatización con este disparador. */
+export function variablesFor(t: TriggerType | string | null | undefined): VarDef[] {
+  const groups = new Set<VarGroup>(triggerDef(t)?.vars ?? ["cuenta"]);
+  return VARIABLES.filter((v) => groups.has(v.group));
+}
+
+/** Respuestas sueltas de un formulario: {{respuesta.Nombre del campo}}. */
+export const answerVarKey = (label: string) => `respuesta.${label}`;
+
+export type Vars = Record<string, string>;
+
+/**
+ * Reemplaza {{variables}}. Una variable desconocida o vacía queda en blanco, y si una línea con variables
+ * se queda vacía (o solo con separadores sueltos como «·»), se quita entera.
+ */
+export function renderTemplate(text: string, vars: Vars): string {
+  if (!text) return "";
+  const lines = text.split("\n").map((line) => {
+    if (!/\{\{[^}]+\}\}/.test(line)) return line;
+    const out = line.replace(/\{\{\s*([^}]+?)\s*\}\}/g, (_, key: string) => vars[key] ?? "");
+    const cleaned = out
+      .replace(/(\s*[·|,-]\s*){2,}/g, " · ")
+      .replace(/^\s*[·|,-]\s*/, "")
+      .replace(/\s*[·|,-]\s*$/, "");
+    return cleaned.trim() ? cleaned : null;
+  });
+  return lines.filter((l): l is string => l !== null).join("\n").trim();
+}
+
+/** Variables {{…}} que aparecen en un texto. */
+export function templateVariables(text: string): string[] {
+  return Array.from(new Set(Array.from(text.matchAll(/\{\{\s*([^}]+?)\s*\}\}/g), (m) => m[1])));
+}
+
+// ─── Pasos ───────────────────────────────────────────────────────────────────────────────────────
+
+export type ConditionOp = "equals" | "not_equals" | "contains" | "not_contains" | "empty" | "not_empty" | "gt" | "lt";
+
+export const CONDITION_OPS: { value: ConditionOp; label: string; needsValue: boolean }[] = [
+  { value: "equals", label: "es igual a", needsValue: true },
+  { value: "not_equals", label: "no es igual a", needsValue: true },
+  { value: "contains", label: "contiene", needsValue: true },
+  { value: "not_contains", label: "no contiene", needsValue: true },
+  { value: "not_empty", label: "tiene un valor", needsValue: false },
+  { value: "empty", label: "está vacío", needsValue: false },
+  { value: "gt", label: "es mayor que", needsValue: true },
+  { value: "lt", label: "es menor que", needsValue: true },
+];
+
+export interface ConditionRule { field: string; op: ConditionOp; value?: string }
+
+export type PushRecipient = "superadmin" | "owner" | "staff";
+export type EmailRecipient = "contact" | "superadmin" | "owner" | "custom";
+export type PhoneRecipient = "contact" | "custom";
+
+export type Step =
+  | { id: string; type: "wait"; mode: "duration"; amount: number; unit: "minutes" | "hours" | "days" }
+  | { id: string; type: "wait"; mode: "until_time"; time: string; days?: number[] }
+  | { id: string; type: "condition"; match: "all" | "any"; rules: ConditionRule[]; yes: Step[]; no: Step[] }
+  | { id: string; type: "push"; to: PushRecipient[]; title: string; body: string; url?: string }
+  | { id: string; type: "email"; to: EmailRecipient; address?: string; subject: string; body: string }
+  | { id: string; type: "whatsapp"; to: PhoneRecipient; phone?: string; mode: "template" | "text"; template_id?: string; template_vars?: string[]; text?: string }
+  | { id: string; type: "sms"; to: PhoneRecipient; phone?: string; text: string };
+
+export type StepType = Step["type"];
+export type ActionType = "push" | "email" | "whatsapp" | "sms";
+
+export const isAction = (s: Step): boolean => s.type === "push" || s.type === "email" || s.type === "whatsapp" || s.type === "sms";
+
+/** Ruta a un paso: índices y ramas, p. ej. [2, "yes", 0] = primer paso de la rama Sí del tercer paso. */
+export type StepPath = (number | "yes" | "no")[];
+
+export function stepAt(steps: Step[], path: StepPath): Step | undefined {
+  let list: Step[] = steps;
+  let current: Step | undefined;
+  for (let i = 0; i < path.length; i++) {
+    const seg = path[i];
+    if (typeof seg === "number") {
+      current = list[seg];
+      if (!current) return undefined;
+    } else {
+      if (!current || current.type !== "condition") return undefined;
+      list = current[seg];
+      current = undefined;
+    }
+  }
+  return current;
+}
+
+/** Siguiente paso después de uno que no es condición; null = la automatización terminó. */
+export function nextPath(steps: Step[], path: StepPath): StepPath | null {
+  if (!path.length) return null;
+  const next = [...path];
+  next[next.length - 1] = (path[path.length - 1] as number) + 1;
+  return stepAt(steps, next) ? next : null;
+}
+
+/** Primer paso de una rama de condición; null si la rama está vacía. */
+export function branchPath(steps: Step[], conditionPath: StepPath, branch: "yes" | "no"): StepPath | null {
+  const p: StepPath = [...conditionPath, branch, 0];
+  return stepAt(steps, p) ? p : null;
+}
+
+/** Todos los pasos (incluidos los de las ramas), en orden. */
+export function flattenSteps(steps: Step[]): Step[] {
+  const out: Step[] = [];
+  for (const s of steps) {
+    out.push(s);
+    if (s.type === "condition") out.push(...flattenSteps(s.yes), ...flattenSteps(s.no));
+  }
+  return out;
+}
+
+// ─── Condiciones ─────────────────────────────────────────────────────────────────────────────────
+
+const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+
+export function evaluateRule(rule: ConditionRule, vars: Vars): boolean {
+  const actual = vars[rule.field] ?? "";
+  const expected = rule.value ?? "";
+  switch (rule.op) {
+    case "equals": return norm(actual) === norm(expected);
+    case "not_equals": return norm(actual) !== norm(expected);
+    case "contains": return norm(actual).includes(norm(expected));
+    case "not_contains": return !norm(actual).includes(norm(expected));
+    case "empty": return actual.trim() === "";
+    case "not_empty": return actual.trim() !== "";
+    case "gt": case "lt": {
+      const a = parseFloat(actual.replace(/[^\d.-]/g, ""));
+      const b = parseFloat(expected.replace(/[^\d.-]/g, ""));
+      if (Number.isNaN(a) || Number.isNaN(b)) return false;
+      return rule.op === "gt" ? a > b : a < b;
+    }
+  }
+  return false;
+}
+
+export function evaluateCondition(step: { match: "all" | "any"; rules: ConditionRule[] }, vars: Vars): boolean {
+  if (!step.rules.length) return true;
+  return step.match === "any"
+    ? step.rules.some((r) => evaluateRule(r, vars))
+    : step.rules.every((r) => evaluateRule(r, vars));
+}
+
+// ─── Tiempo ──────────────────────────────────────────────────────────────────────────────────────
+
+export const UNIT_MS = { minutes: 60_000, hours: 3_600_000, days: 86_400_000 } as const;
+
+export const DEFAULT_TZ = "America/La_Paz";
+
+/** Diferencia entre la hora local de `tz` y UTC en ese instante. */
+function tzOffsetMs(utcMs: number, tz: string): number {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", second: "2-digit",
+  }).formatToParts(new Date(utcMs));
+  const get = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0);
+  return Date.UTC(get("year"), get("month") - 1, get("day"), get("hour") % 24, get("minute"), get("second")) - Math.floor(utcMs / 1000) * 1000;
+}
+
+/** Instante UTC de una hora de reloj en `tz` (año, mes 1-12, día, hora, minuto). */
+export function wallClockToUtc(y: number, m: number, d: number, h: number, min: number, tz: string): number {
+  const guess = Date.UTC(y, m - 1, d, h, min);
+  const off = tzOffsetMs(guess, tz);
+  let res = guess - off;
+  const off2 = tzOffsetMs(res, tz);
+  if (off2 !== off) res = guess - off2;
+  return res;
+}
+
+/** Fecha local (año, mes, día, día de la semana) de un instante en `tz`. */
+export function localDate(utcMs: number, tz: string): { y: number; m: number; d: number; dow: number; key: string } {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", weekday: "short" }).formatToParts(new Date(utcMs));
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
+  const y = Number(get("year")), m = Number(get("month")), d = Number(get("day"));
+  const dow = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(get("weekday"));
+  return { y, m, d, dow, key: `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}` };
+}
+
+function parseTime(time: string | undefined): { h: number; min: number } {
+  const m = /^(\d{1,2}):(\d{2})$/.exec((time ?? "").trim());
+  if (!m) return { h: 9, min: 0 };
+  return { h: Math.min(23, Number(m[1])), min: Math.min(59, Number(m[2])) };
+}
+
+/** Próxima vez (estrictamente después de `nowMs`) que el reloj de `tz` marca `time` en uno de `days` (vacío = cualquier día). */
+export function nextTimeOccurrence(nowMs: number, time: string, days: number[] | undefined, tz: string): number {
+  const { h, min } = parseTime(time);
+  const allowed = days && days.length ? new Set(days) : null;
+  for (let i = 0; i <= 8; i++) {
+    const day = localDate(nowMs + i * UNIT_MS.days, tz);
+    if (allowed && !allowed.has(day.dow)) continue;
+    const at = wallClockToUtc(day.y, day.m, day.d, h, min, tz);
+    if (at > nowMs) return at;
+  }
+  return nowMs + UNIT_MS.days;
+}
+
+/** Cuándo se despierta una ejecución detenida en una espera. */
+export function waitUntil(step: Extract<Step, { type: "wait" }>, nowMs: number, tz: string): number {
+  if (step.mode === "duration") return nowMs + Math.max(0, step.amount || 0) * UNIT_MS[step.unit];
+  return nextTimeOccurrence(nowMs, step.time, step.days, tz);
+}
+
+/** Desfase (en minutos, con signo) de «antes/después de la cita»: antes es negativo. */
+export function appointmentOffsetMinutes(trigger: TriggerType, cfg: TriggerConfig): number {
+  const amount = Math.max(0, Number(cfg.offset_amount ?? 0));
+  const minutes = amount * (UNIT_MS[cfg.offset_unit ?? "hours"] / 60_000);
+  return trigger === "appointment_before" ? -minutes : minutes;
+}
+
+/**
+ * Turno de «repetir cada semana» que toca disparar ahora, o null. Se dispara una sola vez por día (la clave es la fecha local),
+ * dentro de `graceMs` después de la hora y nunca antes de `sinceMs` (cuando se activó la automatización).
+ */
+export function weeklySlotDue(nowMs: number, cfg: TriggerConfig, sinceMs: number, graceMs = 30 * 60_000): { key: string; at: number } | null {
+  const tz = cfg.timezone || DEFAULT_TZ;
+  const day = localDate(nowMs, tz);
+  if (cfg.days && cfg.days.length && !cfg.days.includes(day.dow)) return null;
+  const { h, min } = parseTime(cfg.time);
+  const at = wallClockToUtc(day.y, day.m, day.d, h, min, tz);
+  if (at > nowMs || nowMs - at > graceMs || at < sinceMs) return null;
+  return { key: day.key, at };
+}
+
+export const WEEKDAYS = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
+
+// ─── Validación (antes de activar) ───────────────────────────────────────────────────────────────
+
+export interface AutomationShape {
+  trigger_type: TriggerType | null;
+  trigger_config: TriggerConfig;
+  steps: Step[];
+}
+
+/** Problemas que impiden activar la automatización (vacío = lista para activarse). */
+export function validateAutomation(a: AutomationShape): string[] {
+  const problems: string[] = [];
+  if (!a.trigger_type || !triggerDef(a.trigger_type)) problems.push("Elige un disparador.");
+  if (a.trigger_type === "appointment_before" || a.trigger_type === "appointment_after") {
+    if (!(Number(a.trigger_config.offset_amount) > 0)) problems.push("Indica cuánto tiempo antes o después de la cita.");
+  }
+  if (a.trigger_type === "schedule_weekly") {
+    if (!a.trigger_config.days?.length) problems.push("Elige al menos un día de la semana.");
+    if (!/^\d{1,2}:\d{2}$/.test(a.trigger_config.time ?? "")) problems.push("Indica la hora del disparador.");
+  }
+  const all = flattenSteps(a.steps);
+  if (!all.some(isAction)) problems.push("Añade al menos una acción (push, email, WhatsApp o SMS).");
+  for (const s of all) {
+    if (s.type === "push" && (!s.to.length || !s.title.trim())) problems.push("Una notificación push no tiene destinatario o título.");
+    if (s.type === "email" && (!s.subject.trim() || !s.body.trim() || (s.to === "custom" && !s.address?.trim()))) problems.push("Un email no tiene asunto, mensaje o destinatario.");
+    if (s.type === "whatsapp") {
+      if (s.to === "custom" && !s.phone?.trim()) problems.push("Un WhatsApp no tiene número de destino.");
+      if (s.mode === "template" && !s.template_id) problems.push("Un WhatsApp no tiene plantilla elegida.");
+      if (s.mode === "text" && !s.text?.trim()) problems.push("Un WhatsApp no tiene mensaje.");
+    }
+    if (s.type === "sms") problems.push("El envío de SMS todavía no está disponible.");
+    if (s.type === "condition" && !s.rules.length) problems.push("Una condición no tiene reglas.");
+    if (s.type === "wait" && s.mode === "duration" && !(s.amount > 0)) problems.push("Una espera no tiene duración.");
+  }
+  return Array.from(new Set(problems));
+}

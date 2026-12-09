@@ -1,0 +1,462 @@
+/**
+ * Motor de las Automatizaciones (sección Comunicaciones del CRM).
+ *
+ * Lo llaman pg_cron (cada minuto, solo si hay trabajo) y las funciones que emiten eventos (automation-events.ts).
+ * En cada llamada:
+ *   1. Convierte los eventos pendientes en ejecuciones de las automatizaciones activas que coinciden.
+ *   2. Dispara las automatizaciones por tiempo (antes/después de la cita, repetición semanal), una vez cada una.
+ *   3. Avanza las ejecuciones que toca: esperas, condiciones y acciones (push, email, WhatsApp; SMS aún no).
+ *
+ * Una acción que falla no detiene el flujo: se anota en la automatización (errors_count / last_error) y se sigue.
+ * Las ejecuciones y los eventos se borran al terminar: no se guarda historial.
+ */
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { requireInternal } from "../_shared/internal-auth.ts";
+import { sendPushToUsers } from "../_shared/push.ts";
+import { isBsuid, normalizeWaIdentifier, recipientField } from "../_shared/wa-recipient.ts";
+import { appointmentAnswers } from "../_shared/appointment-answers.ts";
+import { formatWhen } from "../_shared/booking-meta.ts";
+import {
+  DEFAULT_TZ, answerVarKey, appointmentOffsetMinutes, branchPath, evaluateCondition, nextPath,
+  renderTemplate, stepAt, waitUntil, wallClockToUtc, weeklySlotDue,
+  type Step, type StepPath, type TriggerConfig, type TriggerType, type Vars,
+} from "../_shared/automation-core.ts";
+
+const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+const GRAPH = "https://graph.facebook.com/v21.0";
+const SITE_URL = (Deno.env.get("SITE_URL") ?? "").replace(/\/$/, "");
+const TIME_BUDGET_MS = 40_000;
+
+const SCHEDULED: TriggerType[] = ["appointment_before", "appointment_after", "schedule_weekly"];
+
+interface Automation {
+  id: string; user_id: string; status: string; trigger_type: TriggerType;
+  trigger_config: TriggerConfig | null; activated_at: string | null;
+}
+interface EventRow { id: string; user_id: string; type: TriggerType; contact_id: string | null; payload: Record<string, unknown> }
+interface RunRow {
+  id: string; automation_id: string; user_id: string; contact_id: string | null;
+  payload: Record<string, unknown>; steps: Step[]; cursor: StepPath; status: "running" | "waiting";
+}
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+const str = (v: unknown) => (v === null || v === undefined ? "" : String(v)).trim();
+const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+
+// ─── Cachés de esta invocación ───────────────────────────────────────────────────────────────────
+
+const memo = new Map<string, Promise<unknown>>();
+function cached<T>(key: string, load: () => Promise<T>): Promise<T> {
+  if (!memo.has(key)) memo.set(key, load());
+  return memo.get(key) as Promise<T>;
+}
+
+const getAdminId = () => cached("admin", async () => {
+  const { data } = await supabase.rpc("get_admin_user_id");
+  return (data as string | null) ?? null;
+});
+
+const getUserEmail = (userId: string) => cached(`email:${userId}`, async () => {
+  const { data } = await supabase.auth.admin.getUserById(userId);
+  return data?.user?.email ?? null;
+});
+
+const getProfile = (userId: string) => cached(`profile:${userId}`, async () => {
+  const { data } = await supabase.from("crm_business_profile").select("business_name, timezone").eq("user_id", userId).maybeSingle();
+  return (data ?? null) as { business_name: string | null; timezone: string | null } | null;
+});
+
+async function accountName(userId: string): Promise<string> {
+  const p = await getProfile(userId);
+  return str(p?.business_name) || str(await getUserEmail(userId));
+}
+
+async function accountTz(userId: string): Promise<string> {
+  return str((await getProfile(userId))?.timezone) || DEFAULT_TZ;
+}
+
+// ─── Contacto del evento ─────────────────────────────────────────────────────────────────────────
+
+async function findContactId(userId: string, payload: Record<string, unknown>): Promise<string | null> {
+  const email = str(payload.contact_email).toLowerCase();
+  const phone = str(payload.contact_phone);
+  if (email) {
+    const { data } = await supabase.from("crm_contacts").select("id").eq("user_id", userId).ilike("email", email)
+      .order("created_at", { ascending: false }).limit(1).maybeSingle();
+    if (data?.id) return data.id as string;
+  }
+  if (phone) {
+    const digits = normalizeWaIdentifier(phone);
+    const { data } = await supabase.from("crm_contacts").select("id, phone").eq("user_id", userId)
+      .ilike("phone", `%${digits.slice(-8)}%`).order("created_at", { ascending: false }).limit(5);
+    const hit = (data ?? []).find((c) => normalizeWaIdentifier(str(c.phone)).endsWith(digits.slice(-8)));
+    if (hit) return hit.id as string;
+  }
+  return null;
+}
+
+// ─── Variables ───────────────────────────────────────────────────────────────────────────────────
+
+async function buildVars(run: RunRow): Promise<{ vars: Vars; contact: Record<string, unknown> | null }> {
+  const p = run.payload ?? {};
+  const vars: Vars = { "cuenta.nombre": await accountName(run.user_id) };
+
+  const contactId = run.contact_id ?? await findContactId(run.user_id, p);
+  let contact: Record<string, unknown> | null = null;
+  if (contactId) {
+    const { data } = await supabase.from("crm_contacts").select("id, name, email, phone, company, tags, custom_fields")
+      .eq("id", contactId).maybeSingle();
+    contact = data ?? null;
+  }
+  if (contact) {
+    vars["contacto.nombre"] = str(contact.name);
+    vars["contacto.email"] = str(contact.email);
+    vars["contacto.telefono"] = str(contact.phone);
+    vars["contacto.empresa"] = str(contact.company);
+    vars["contacto.etiquetas"] = ((contact.tags as string[] | null) ?? []).join(", ");
+  } else {
+    if (p.contact_email) vars["contacto.email"] = str(p.contact_email);
+    if (p.contact_phone) vars["contacto.telefono"] = str(p.contact_phone);
+    if (p.contact_name) vars["contacto.nombre"] = str(p.contact_name);
+  }
+
+  // Formulario
+  if (p.form_id) {
+    vars["formulario.nombre"] = str(p.form_name);
+    const answers = Array.isArray(p.answers) ? (p.answers as { label: string; value: string }[]) : [];
+    vars["formulario.respuestas"] = answers.map((a) => `• ${a.label}: ${a.value}`).join("\n");
+    for (const a of answers) vars[answerVarKey(a.label)] = str(a.value);
+  }
+
+  // Cita (se lee de nuevo: pudo cambiar de hora o cancelarse mientras se esperaba)
+  if (p.appointment_id) {
+    const { data: appt } = await supabase.from("crm_appointments")
+      .select("id, date, hour, minute, status, calendar_id, form_answers").eq("id", p.appointment_id).maybeSingle();
+    if (appt) {
+      const { data: cal } = appt.calendar_id
+        ? await supabase.from("crm_calendar_config").select("name, timezone, public_view_token, linked_form_id").eq("id", appt.calendar_id).maybeSingle()
+        : { data: null };
+      const tz = str(cal?.timezone) || DEFAULT_TZ;
+      const [y, m, d] = String(appt.date).split("-").map(Number);
+      const startMs = wallClockToUtc(y, m, d, appt.hour, appt.minute ?? 0, tz);
+      let fields: unknown = null;
+      if (cal?.linked_form_id) {
+        const { data: f } = await supabase.from("crm_forms").select("fields").eq("id", cal.linked_form_id).maybeSingle();
+        fields = f?.fields ?? null;
+      }
+      const answers = appointmentAnswers({ stored: appt.form_answers, contact: contact as never, formId: cal?.linked_form_id, fields });
+      vars["cita.fecha_hora"] = formatWhen(startMs, tz);
+      vars["cita.fecha"] = new Intl.DateTimeFormat("es", { timeZone: tz, weekday: "long", day: "numeric", month: "long" }).format(new Date(startMs));
+      vars["cita.hora"] = new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit", timeZoneName: "short" }).format(new Date(startMs));
+      vars["cita.calendario"] = str(cal?.name);
+      vars["cita.estado"] = appt.status === "cancelled" ? "Cancelada" : "Confirmada";
+      vars["cita.respuestas"] = answers.map((a) => `• ${a.label}: ${a.value}`).join("\n");
+      if (cal?.public_view_token) {
+        const path = `/calendario/${cal.public_view_token}?cita=${appt.id}&fecha=${appt.date}`;
+        vars["cita.enlace"] = SITE_URL ? `${SITE_URL}${path}` : path;
+      }
+    }
+  }
+
+  // Venta
+  if (p.sale_id) {
+    const { data: sale } = await supabase.from("crm_sales")
+      .select("service_name, product_name, course_name, notes, amount, currency, status, is_paid").eq("id", p.sale_id).maybeSingle();
+    if (sale) {
+      vars["venta.concepto"] = str(sale.service_name) || str(sale.product_name) || str(sale.course_name) || str(sale.notes);
+      vars["venta.monto"] = `${Number(sale.amount ?? 0).toLocaleString("en-US", { maximumFractionDigits: 2 })} ${str(sale.currency)}`.trim();
+      vars["venta.estado"] = str(sale.status) || (sale.is_paid ? "Pagada" : "Pendiente");
+    }
+  }
+
+  // WhatsApp IA y etiquetas
+  if (p.mensaje_texto !== undefined) vars["mensaje.texto"] = str(p.mensaje_texto);
+  if (p.icono_modo !== undefined) vars["mensaje.icono_modo"] = str(p.icono_modo);
+  if (p.remitente !== undefined) vars["mensaje.remitente"] = str(p.remitente);
+  if (p.aviso_titulo !== undefined) vars["aviso.titulo"] = str(p.aviso_titulo);
+  if (p.aviso_texto !== undefined) vars["aviso.texto"] = str(p.aviso_texto);
+  if (p.tag !== undefined) vars["etiqueta.nombre"] = str(p.tag);
+
+  return { vars, contact };
+}
+
+// ─── Acciones ────────────────────────────────────────────────────────────────────────────────────
+
+async function doPush(step: Extract<Step, { type: "push" }>, run: RunRow, vars: Vars): Promise<void> {
+  const ids = new Set<string>();
+  if (step.to.includes("superadmin")) { const a = await getAdminId(); if (a) ids.add(a); }
+  if (step.to.includes("owner")) ids.add(run.user_id);
+  if (step.to.includes("staff")) {
+    const { data } = await supabase.from("crm_staff").select("staff_user_id").eq("owner_user_id", run.user_id).eq("status", "active");
+    for (const s of data ?? []) if (s.staff_user_id) ids.add(s.staff_user_id as string);
+  }
+  if (!ids.size) throw new Error("La notificación push no tiene a quién enviarse");
+  await sendPushToUsers(supabase, [...ids], {
+    title: (renderTemplate(step.title, vars) || "Aviso").slice(0, 100),
+    body: renderTemplate(step.body, vars).slice(0, 180),
+    url: renderTemplate(step.url ?? "", vars).trim() || "/crm",
+  });
+}
+
+const EMAIL_RE = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
+
+function escapeHtml(s: string): string {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
+function emailHtml(message: string, brand: string): string {
+  return `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /></head>
+<body style="margin:0;padding:0;background:#f4f4f5;font-family:system-ui,-apple-system,sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f5;padding:40px 20px;"><tr><td align="center">
+    <table width="560" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:12px;overflow:hidden;">
+      <tr><td style="background:#18181b;padding:20px 32px;"><p style="margin:0;color:#ffffff;font-size:17px;font-weight:600;">${escapeHtml(brand)}</p></td></tr>
+      <tr><td style="padding:32px;"><p style="margin:0;font-size:15px;color:#18181b;line-height:1.6;white-space:pre-wrap">${escapeHtml(message)}</p></td></tr>
+    </table>
+  </td></tr></table>
+</body></html>`;
+}
+
+async function doEmail(step: Extract<Step, { type: "email" }>, run: RunRow, vars: Vars): Promise<void> {
+  const apiKey = Deno.env.get("RESEND_API_KEY");
+  if (!apiKey) throw new Error("El servicio de email no está configurado");
+  let to: string[] = [];
+  if (step.to === "contact") to = [vars["contacto.email"] ?? ""];
+  else if (step.to === "superadmin") { const a = await getAdminId(); to = [a ? str(await getUserEmail(a)) : ""]; }
+  else if (step.to === "owner") to = [str(await getUserEmail(run.user_id))];
+  else to = renderTemplate(step.address ?? "", vars).split(/[,;\s]+/);
+  to = to.map((x) => x.trim()).filter((x) => EMAIL_RE.test(x));
+  if (!to.length) throw new Error(step.to === "contact" ? "El contacto no tiene un correo válido" : "No hay un correo válido de destino");
+
+  const brand = (vars["cuenta.nombre"] || "Acros Software").replace(/[<>"]/g, "").slice(0, 60);
+  const from = `${brand} <${Deno.env.get("RESEND_FROM_EMAIL") ?? "noreply@acrosoftlabs.com"}>`;
+  const res = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      from, to,
+      subject: renderTemplate(step.subject, vars).slice(0, 200) || brand,
+      html: emailHtml(renderTemplate(step.body, vars), brand),
+    }),
+  });
+  if (!res.ok) throw new Error(`Email ${res.status}: ${(await res.text()).slice(0, 200)}`);
+}
+
+async function doWhatsApp(step: Extract<Step, { type: "whatsapp" }>, vars: Vars): Promise<void> {
+  // Las subcuentas no tienen WhatsApp propio: todo sale por el número del superadmin.
+  const adminId = await getAdminId();
+  if (!adminId) throw new Error("No se encontró al superadmin");
+  const { data: cfg } = await supabase.from("crm_ai_agent_config").select("phone_number_id, access_token").eq("user_id", adminId).maybeSingle();
+  if (!cfg?.phone_number_id || !cfg?.access_token) throw new Error("El WhatsApp del superadmin no está conectado");
+
+  const raw = step.to === "contact" ? (vars["contacto.telefono"] ?? "") : renderTemplate(step.phone ?? "", vars);
+  const phone = normalizeWaIdentifier(raw.trim());
+  if (!isBsuid(phone) && phone.length < 7) throw new Error(step.to === "contact" ? "El contacto no tiene un teléfono válido" : "Número de WhatsApp inválido");
+
+  // deno-lint-ignore no-explicit-any
+  let message: any;
+  let content: string;
+  if (step.mode === "template") {
+    const { data: tpl } = await supabase.from("crm_wa_templates").select("name, language, body_text, user_id, meta_status")
+      .eq("id", step.template_id ?? "").maybeSingle();
+    if (!tpl || tpl.user_id !== adminId || tpl.meta_status !== "APPROVED") throw new Error("La plantilla de WhatsApp no existe o no está aprobada");
+    const params = (step.template_vars ?? []).map((t) => renderTemplate(t, vars) || " ");
+    message = { type: "template", template: { name: tpl.name, language: { code: tpl.language } } };
+    if (params.length) message.template.components = [{ type: "body", parameters: params.map((text) => ({ type: "text", text })) }];
+    content = str(tpl.body_text).replace(/\{\{(\d+)\}\}/g, (_, n) => params[Number(n) - 1] ?? "") || `Plantilla ${tpl.name}`;
+  } else {
+    content = renderTemplate(step.text ?? "", vars);
+    if (!content) throw new Error("El mensaje de WhatsApp quedó vacío");
+    message = { type: "text", text: { body: content, preview_url: true } };
+  }
+
+  const res = await fetch(`${GRAPH}/${cfg.phone_number_id}/messages`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${cfg.access_token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ messaging_product: "whatsapp", ...recipientField(phone), ...message }),
+  });
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const msg = out?.error?.message ?? `Meta ${res.status}`;
+    throw new Error(step.mode === "text" ? `WhatsApp: ${msg} (un texto libre solo llega si el contacto escribió en las últimas 24 h)` : `WhatsApp: ${msg}`);
+  }
+
+  // Queda en la bandeja de WhatsApp IA si ya hay conversación con ese número.
+  const { data: conv } = await supabase.from("crm_wa_conversations").select("id").eq("user_id", adminId).eq("phone", phone).maybeSingle();
+  if (conv?.id) {
+    await supabase.from("crm_wa_messages").insert({
+      conversation_id: conv.id, role: "assistant", content, origin: "automation",
+      wa_message_id: out?.messages?.[0]?.id ?? null, delivery_status: "sent",
+    });
+    await supabase.from("crm_wa_conversations").update({ last_message_at: new Date().toISOString() }).eq("id", conv.id);
+  }
+}
+
+async function runAction(step: Step, run: RunRow, vars: Vars): Promise<void> {
+  if (step.type === "push") return doPush(step, run, vars);
+  if (step.type === "email") return doEmail(step, run, vars);
+  if (step.type === "whatsapp") return doWhatsApp(step, vars);
+  if (step.type === "sms") throw new Error("El envío de SMS todavía no está disponible");
+}
+
+// ─── Ejecuciones ─────────────────────────────────────────────────────────────────────────────────
+
+const getAutomationStatus = (id: string) => cached(`auto:${id}`, async () => {
+  const { data } = await supabase.from("crm_automations").select("status").eq("id", id).maybeSingle();
+  return (data?.status as string | undefined) ?? null;
+});
+
+async function recordError(automationId: string, e: unknown) {
+  const msg = e instanceof Error ? e.message : String(e);
+  console.error(`[run-automations] ${automationId}:`, msg);
+  await supabase.rpc("automation_record_error", { p_automation: automationId, p_error: msg });
+}
+
+async function advanceRun(run: RunRow): Promise<void> {
+  if ((await getAutomationStatus(run.automation_id)) !== "active") {
+    await supabase.from("crm_automation_runs").delete().eq("id", run.id);
+    return;
+  }
+  const steps = Array.isArray(run.steps) ? run.steps : [];
+  let path: StepPath | null = Array.isArray(run.cursor) && run.cursor.length ? run.cursor : [0];
+  // Despertó de una espera: el cursor sigue sobre ella.
+  if (run.status === "waiting") path = nextPath(steps, path);
+
+  const { vars } = await buildVars(run);
+  const tz = await accountTz(run.user_id);
+
+  for (let guard = 0; path && guard < 200; guard++) {
+    const step = stepAt(steps, path);
+    if (!step) break;
+    if (step.type === "wait") {
+      const wake = waitUntil(step, Date.now(), tz);
+      await supabase.from("crm_automation_runs")
+        .update({ cursor: path, status: "waiting", wake_at: new Date(wake).toISOString(), locked_until: null })
+        .eq("id", run.id);
+      return;
+    }
+    if (step.type === "condition") {
+      path = branchPath(steps, path, evaluateCondition(step, vars) ? "yes" : "no");
+      continue;
+    }
+    try {
+      await runAction(step, run, vars);
+    } catch (e) {
+      await recordError(run.automation_id, e);
+    }
+    path = nextPath(steps, path);
+  }
+  await supabase.from("crm_automation_runs").delete().eq("id", run.id);
+}
+
+// ─── Eventos y disparos por tiempo ───────────────────────────────────────────────────────────────
+
+function matchesTrigger(a: Automation, ev: EventRow): boolean {
+  const cfg = a.trigger_config ?? {};
+  const p = ev.payload ?? {};
+  switch (a.trigger_type) {
+    case "form_submitted": return !cfg.form_id || cfg.form_id === p.form_id;
+    case "appointment_booked":
+    case "appointment_rescheduled":
+    case "appointment_cancelled": return !cfg.calendar_id || cfg.calendar_id === p.calendar_id;
+    case "contact_tag_added": return !str(cfg.tag) || norm(str(cfg.tag)) === norm(str(p.tag));
+    default: return true;
+  }
+}
+
+async function processEvents(stats: Record<string, number>): Promise<void> {
+  const { data, error } = await supabase.rpc("automation_claim_events", { p_limit: 100 });
+  if (error) throw error;
+  for (const ev of (data ?? []) as EventRow[]) {
+    try {
+      const { data: autos } = await supabase.from("crm_automations")
+        .select("id, user_id, status, trigger_type, trigger_config, activated_at")
+        .eq("user_id", ev.user_id).eq("status", "active").eq("trigger_type", ev.type);
+      const contactId = ev.contact_id ?? await findContactId(ev.user_id, ev.payload ?? {});
+      for (const a of (autos ?? []) as Automation[]) {
+        if (!matchesTrigger(a, ev)) continue;
+        const { data: runId } = await supabase.rpc("automation_start_run", {
+          p_automation: a.id, p_contact: contactId, p_payload: { ...(ev.payload ?? {}), event_type: ev.type },
+        });
+        if (runId) stats.started++;
+      }
+      await supabase.from("crm_automation_events").delete().eq("id", ev.id);
+      stats.events++;
+    } catch (e) {
+      console.error("[run-automations] evento", ev.id, e);
+    }
+  }
+}
+
+async function processScheduled(stats: Record<string, number>): Promise<void> {
+  const { data } = await supabase.from("crm_automations")
+    .select("id, user_id, status, trigger_type, trigger_config, activated_at")
+    .eq("status", "active").in("trigger_type", SCHEDULED);
+  const now = Date.now();
+  for (const a of (data ?? []) as Automation[]) {
+    const cfg = a.trigger_config ?? {};
+    const since = a.activated_at ? Date.parse(a.activated_at) : now;
+    try {
+      if (a.trigger_type === "schedule_weekly") {
+        const slot = weeklySlotDue(now, { ...cfg, timezone: cfg.timezone || await accountTz(a.user_id) }, since);
+        if (!slot) continue;
+        const { data: runId } = await supabase.rpc("automation_fire_once", {
+          p_automation: a.id, p_key: `semana:${slot.key}`, p_contact: null,
+          p_payload: { event_type: a.trigger_type, scheduled_at: new Date(slot.at).toISOString() },
+        });
+        if (runId) stats.scheduled++;
+        continue;
+      }
+      const { data: due, error } = await supabase.rpc("automation_due_appointments", {
+        p_user: a.user_id, p_calendar: cfg.calendar_id || null,
+        p_offset_minutes: appointmentOffsetMinutes(a.trigger_type, cfg), p_since: new Date(since).toISOString(),
+      });
+      if (error) throw error;
+      for (const appt of (due ?? []) as { appointment_id: string; contact_id: string | null; calendar_id: string | null; starts_at: string }[]) {
+        // La clave lleva la hora de la cita: si se reprograma, el aviso vuelve a salir para la nueva hora.
+        const { data: runId } = await supabase.rpc("automation_fire_once", {
+          p_automation: a.id, p_key: `${appt.appointment_id}@${Date.parse(appt.starts_at)}`, p_contact: appt.contact_id,
+          p_payload: { event_type: a.trigger_type, appointment_id: appt.appointment_id, calendar_id: appt.calendar_id },
+        });
+        if (runId) stats.scheduled++;
+      }
+    } catch (e) {
+      await recordError(a.id, e);
+    }
+  }
+}
+
+async function processRuns(stats: Record<string, number>): Promise<number> {
+  const { data, error } = await supabase.rpc("automation_claim_runs", { p_limit: 50 });
+  if (error) throw error;
+  const runs = (data ?? []) as RunRow[];
+  for (const run of runs) {
+    try {
+      await advanceRun(run);
+      stats.runs++;
+    } catch (e) {
+      console.error("[run-automations] ejecución", run.id, e);
+    }
+  }
+  return runs.length;
+}
+
+Deno.serve(async (req) => {
+  const unauthorized = requireInternal(req);
+  if (unauthorized) return unauthorized;
+  memo.clear();
+  const started = Date.now();
+  const stats = { events: 0, started: 0, scheduled: 0, runs: 0 };
+  try {
+    await processEvents(stats);
+    await processScheduled(stats);
+    for (let i = 0; i < 10 && Date.now() - started < TIME_BUDGET_MS; i++) {
+      if ((await processRuns(stats)) === 0) break;
+    }
+    return json(stats);
+  } catch (e) {
+    console.error("[run-automations]", e);
+    return json({ error: e instanceof Error ? e.message : String(e), ...stats }, 500);
+  }
+});

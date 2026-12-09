@@ -1,6 +1,6 @@
 import { assert, assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import {
-  buildMarketingTreePush, buildSubmissionData, parseMarketingTreeRequest, parseVariant, parseVisitorId, withVariantTag,
+  buildSubmissionData, parseMarketingTreeRequest, parseVariant, parseVisitorId, withVariantTag,
 } from "./marketing-tree.ts";
 
 const body = { name: "Carlos Ramírez", business: "Ramírez Tree Service", location: "Houston, TX 77002", whatsapp: "+1 713 555 0101" };
@@ -11,7 +11,6 @@ Deno.test("acepta el pedido completo y guarda la ubicación", () => {
   assertEquals(buildSubmissionData(r.value), {
     field_name: "Carlos Ramírez", field_business: "Ramírez Tree Service", field_location: "Houston, TX 77002", field_whatsapp: "+1 713 555 0101",
   });
-  assert(buildMarketingTreePush(r.value).body.includes("Houston, TX 77002 · +1 713 555 0101"));
 });
 
 Deno.test("los 4 datos son obligatorios", () => {

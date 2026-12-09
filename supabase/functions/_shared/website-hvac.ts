@@ -141,13 +141,3 @@ export function monthStartIso(nowMs: number, tz: string = WEBSITE_HVAC_TZ): stri
   start = guess - tzOffsetMs(start, tz);
   return new Date(start).toISOString();
 }
-
-export interface WebsiteHvacPushPayload { title: string; body: string; url: string }
-
-export function buildWebsiteHvacPush(v: WebsiteHvacRequest): WebsiteHvacPushPayload {
-  return {
-    title: "🌐 Nuevo pedido · Website HVAC gratis",
-    body: `${v.name} · ${v.business}\n${v.city}`,
-    url: "/crm",
-  };
-}

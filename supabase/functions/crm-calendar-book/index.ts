@@ -3,7 +3,7 @@ import { sanitizeText, isValidUUID, isValidEmail, isValidPhone, isValidDate, isV
 import { PUBLIC_CORS_HEADERS } from "../_shared/cors.ts";
 import { isTenantSuspended } from "../_shared/tenant-access.ts";
 import { applyBookingPlaceholders, buildBookingVars, parseBookingMeta } from "../_shared/booking-meta.ts";
-import { pushBookingToAdmin } from "../_shared/booking-push-supabase.ts";
+import { kickAutomations } from "../_shared/automation-events.ts";
 import { buildFormAnswers } from "../_shared/appointment-answers.ts";
 
 const supabase = createClient(
@@ -523,13 +523,9 @@ Deno.serve(async (req) => {
       body:    JSON.stringify({ appointment_id: appointment.id, action: "create" }),
     }).catch(() => {});
 
-    // ── Aviso push al superadmin (todos los calendarios) ──────────────────────
-    // Va al final y no puede romper la reserva: nunca lanza y espera como máximo unos segundos (ver _shared/booking-push.ts).
-    const pushStatus = await pushBookingToAdmin(supabase, {
-      calendarOwnerId: calendar.user_id, calendarId: calendar_id, appointmentId: appointment.id, date,
-      source: sourceTag, name: name || email || phone, business, scheduledMs, tz: calTz,
-    });
-    if (pushStatus === "timeout" || pushStatus === "error") console.error("[booking-push] resultado:", pushStatus);
+    // Avisos de la cita (push al superadmin, etc.): los maneja Comunicaciones. La cita ya emitió su evento
+    // desde la base de datos; aquí solo se despierta al motor para que el aviso salga al momento.
+    kickAutomations();
 
     return respond({ appointment_id: appointment.id, contact_id: contactId });
   } catch (err) {

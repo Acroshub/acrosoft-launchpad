@@ -1,9 +1,8 @@
 import { resolveAdProduct as resolveAdProductShared } from "../_shared/ad-product.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { normalizeUrl } from "../_shared/wa-url.ts";
-import { sendPushToUsers } from "../_shared/push.ts";
-import { pushBookingToAdmin } from "../_shared/booking-push-supabase.ts";
-import { wallClockToUtcMs } from "../_shared/booking-meta.ts";
+import { emitWaNotice, kickAutomations } from "../_shared/automation-events.ts";
+import type { TriggerType } from "../_shared/automation-core.ts";
 import { requireInternal } from "../_shared/internal-auth.ts";
 import { isTenantSuspended } from "../_shared/tenant-access.ts";
 import { isBsuid, recipientField } from "../_shared/wa-recipient.ts";
@@ -649,13 +648,9 @@ async function firePostBookingActions(
       .eq("id", calendarId)
       .single();
 
-    // Aviso push al superadmin: va antes de las reglas porque sin reglas «al reservar» aquí abajo se sale.
-    const tz = (cal as any)?.timezone ?? "America/La_Paz";
-    await pushBookingToAdmin(supabase, {
-      calendarOwnerId: userId, calendarId, appointmentId, date,
-      source: "Agente IA", name: contactName || contactPhone, business: "",
-      scheduledMs: wallClockToUtcMs(date, hour, minute, tz), tz,
-    });
+    // Avisos de la cita (push al superadmin, etc.): los maneja Comunicaciones. La cita ya emitió su evento
+    // desde la base de datos; aquí solo se despierta al motor. Va antes de las reglas porque sin reglas aquí abajo se sale.
+    kickAutomations();
 
     const allRules = ((cal as any)?.reminder_rules ?? []) as any[];
     const onBookingRules = allRules.filter((r: any) => r.timing === "on_booking");
@@ -2913,19 +2908,10 @@ async function sendTypingIndicator(phone: string, config: AgentConfig): Promise<
   } catch { /* non-critical, no bloqueamos el flujo */ }
 }
 
-// ─── Notificación push al dueño + staff activo (reemplaza el email — siempre activa, sin toggle) ──
-async function notifyOwnerPush(userId: string, title: string, body: string): Promise<void> {
-  try {
-    const { data: staff } = await supabase
-      .from("crm_staff")
-      .select("staff_user_id")
-      .eq("owner_user_id", userId)
-      .eq("status", "active");
-    const userIds = [userId, ...(staff ?? []).map(s => s.staff_user_id as string)];
-    await sendPushToUsers(supabase, userIds, { title, body: body.slice(0, 120), url: "/crm" });
-  } catch (e) {
-    console.error("[ai-agent] error enviando push de notificación:", e);
-  }
+// ─── Avisos al negocio: se emiten como eventos para las Automatizaciones (sección Comunicaciones) ──
+// Antes salían fijos como push al dueño + staff; ahora cada aviso lo maneja la automatización de su disparador.
+async function notifyOwnerPush(userId: string, type: TriggerType, title: string, body: string, phone?: string | null): Promise<void> {
+  await emitWaNotice(supabase, { user_id: userId, type, title, body: body.slice(0, 300), phone: phone ?? null });
 }
 
 // ─── Otorgar acceso a un curso vendido por el agente y disparar su código de
@@ -2992,7 +2978,7 @@ async function transferToHuman(
     .eq("id", conversation_id)
     .single();
   const contactLabel = conv?.contact_name ?? conv?.phone ?? phone;
-  await notifyOwnerPush(config.user_id, notifySubject, `${contactLabel} — ${notifyBody}`);
+  await notifyOwnerPush(config.user_id, "wa_human_handoff", notifySubject, `${contactLabel} — ${notifyBody}`, conv?.phone ?? phone);
 }
 
 /**
@@ -3332,8 +3318,10 @@ Deno.serve(async (req: Request) => {
       .eq("id", conversation_id);
     await notifyOwnerPush(
       tenant_user_id,
+      "wa_human_handoff",
       "⚠️ Conversación pausada",
       `${phone} superó el límite de mensajes por hora del agente. Continúa manualmente.`,
+      phone,
     );
     return new Response(JSON.stringify({ ok: true, reason: "rate_limited" }), { status: 200 });
   }
@@ -3980,7 +3968,7 @@ Deno.serve(async (req: Request) => {
           .from("crm_wa_conversations")
           .update({ mode: "HUMAN", last_message_at: new Date().toISOString() })
           .eq("id", conversation_id);
-        await notifyOwnerPush(config.user_id, "💳 Comprobante recibido", `${phone} — revisa el pago en la conversación`);
+        await notifyOwnerPush(config.user_id, "wa_payment_received", "💳 Comprobante recibido", `${phone} — revisa el pago en la conversación`, phone);
         return new Response(JSON.stringify({ ok: true, reason: "payment_handoff" }), { status: 200 });
       }
     }
@@ -4291,8 +4279,8 @@ Deno.serve(async (req: Request) => {
             console.error(`[ai-agent] error creando venta tras ${saveResult.attempts} intento(s): ${saveResult.error}`);
             // El cliente ya recibió "compra confirmada" y sin venta tampoco sale el entregable
             // ni el acceso al curso — el dueño tiene que enterarse para resolverlo a mano.
-            notifyOwnerPush(config.user_id, `⚠️ Venta no registrada: ${itemName}`,
-              `${resolvedContactName ?? phone} pagó ${amountFormatted} pero la venta no se guardó. Regístrala y envía el pedido a mano.`);
+            notifyOwnerPush(config.user_id, "wa_sale_failed", `⚠️ Venta no registrada: ${itemName}`,
+              `${resolvedContactName ?? phone} pagó ${amountFormatted} pero la venta no se guardó. Regístrala y envía el pedido a mano.`, phone);
           } else if (saveResult.attempts > 1) {
             console.warn(`[ai-agent] venta guardada al intento ${saveResult.attempts}`);
           }
@@ -4311,7 +4299,7 @@ Deno.serve(async (req: Request) => {
               : `${amountFormatted} — revisa los chats del Agente IA para confirmar o rechazar este pago.`;
 
             // Push fire-and-forget ANTES de Promise.allSettled — corre en paralelo con send-deliverable
-            notifyOwnerPush(config.user_id, pushTitle, pushBody);
+            notifyOwnerPush(config.user_id, "wa_sale_registered", pushTitle, pushBody, phone);
 
             // Aprendizaje de patrón de ventas — fire-and-forget, solo con ventas confirmadas
             if (isConfirmed) {
@@ -4331,8 +4319,8 @@ Deno.serve(async (req: Request) => {
                     console.error("[ai-agent] send-deliverable error:", r.error);
                     // El push anterior ya le dijo al dueño "el entregable ya fue enviado" — si en
                     // realidad falló, avisarle para que lo mande a mano en vez de dejarlo en silencio.
-                    notifyOwnerPush(config.user_id, `⚠️ Entregable no enviado: ${itemName}`,
-                      `${amountFormatted} — la venta se confirmó pero el envío automático del archivo falló. Envíalo manualmente desde Ventas.`);
+                    notifyOwnerPush(config.user_id, "wa_delivery_failed", `⚠️ Entregable no enviado: ${itemName}`,
+                      `${amountFormatted} — la venta se confirmó pero el envío automático del archivo falló. Envíalo manualmente desde Ventas.`, phone);
                   } else {
                     console.log("[ai-agent] send-deliverable: ok");
                   }
@@ -4346,8 +4334,8 @@ Deno.serve(async (req: Request) => {
                   .then(r => {
                     if (!r.ok) {
                       console.error("[ai-agent] grantCourseAccessAndNotify error:", r.error);
-                      notifyOwnerPush(config.user_id, `⚠️ Acceso al curso no enviado: ${itemName}`,
-                        `${amountFormatted} — la venta se confirmó pero no se pudo dar acceso automático (${r.error}). Otórgalo manualmente desde el curso.`);
+                      notifyOwnerPush(config.user_id, "wa_delivery_failed", `⚠️ Acceso al curso no enviado: ${itemName}`,
+                        `${amountFormatted} — la venta se confirmó pero no se pudo dar acceso automático (${r.error}). Otórgalo manualmente desde el curso.`, phone);
                     } else {
                       console.log("[ai-agent] grantCourseAccessAndNotify: ok");
                     }
@@ -4382,8 +4370,8 @@ Deno.serve(async (req: Request) => {
         .from("crm_wa_conversations")
         .update({ mode: "HUMAN", last_message_at: new Date().toISOString() })
         .eq("id", conversation_id);
-      await notifyOwnerPush(config.user_id, "💳 Cliente quiere comprar",
-        `${phone} — sin métodos de pago configurados, envíale los datos`);
+      await notifyOwnerPush(config.user_id, "wa_purchase_intent", "💳 Cliente quiere comprar",
+        `${phone} — sin métodos de pago configurados, envíale los datos`, phone);
       return new Response(JSON.stringify({ ok: true, reason: "no_payment" }), { status: 200 });
     }
 

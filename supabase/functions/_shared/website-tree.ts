@@ -166,13 +166,3 @@ export function monthStartIso(nowMs: number, tz: string = WEBSITE_TREE_TZ): stri
   start = guess - tzOffsetMs(start, tz);
   return new Date(start).toISOString();
 }
-
-export interface WebsiteTreePushPayload { title: string; body: string; url: string }
-
-export function buildWebsiteTreePush(v: WebsiteTreeRequest): WebsiteTreePushPayload {
-  return {
-    title: "🌐 Nuevo pedido · Website Tree Service gratis",
-    body: `${v.name} · ${v.business}\n${v.city}`,
-    url: "/crm",
-  };
-}

@@ -1,6 +1,6 @@
 import { assertEquals, assert } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import {
-  parseWebsiteHvacLead, buildSubmissionData, buildWebsiteHvacPush, monthStartIso, parseWebsiteHvacRequest, WH_FIELD,
+  parseWebsiteHvacLead, buildSubmissionData, monthStartIso, parseWebsiteHvacRequest, WH_FIELD,
 } from "./website-hvac.ts";
 
 const ok = {
@@ -73,14 +73,6 @@ Deno.test("mes en hora de Nueva York: invierno (UTC-5) y verano (UTC-4)", () => 
   assertEquals(monthStartIso(Date.UTC(2026, 6, 4, 12)), "2026-07-01T04:00:00.000Z"); // julio: EDT
   // 1 dic 2026 a las 02:00Z todavía es 30 nov en Nueva York → sigue siendo el mes de noviembre
   assertEquals(monthStartIso(Date.UTC(2026, 11, 1, 2)), "2026-11-01T04:00:00.000Z");
-});
-
-Deno.test("aviso push: sin conteo de cupos", () => {
-  const r = parseWebsiteHvacRequest(ok);
-  assert(r.ok);
-  if (!r.ok) return;
-  assertEquals(buildWebsiteHvacPush(r.value).body, "Carlos Ramírez · Ramírez Heating & Air\nHouston, TX");
-  assert(!buildWebsiteHvacPush(r.value).body.includes("cupos"));
 });
 
 Deno.test("paso 1 (lead): solo pide contacto y negocio", () => {

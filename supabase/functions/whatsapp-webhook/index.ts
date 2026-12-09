@@ -2,7 +2,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { crypto } from "https://deno.land/std@0.208.0/crypto/mod.ts";
 import { encodeHex } from "https://deno.land/std@0.208.0/encoding/hex.ts";
 import { encodeBase64 } from "https://deno.land/std@0.208.0/encoding/base64.ts";
-import { sendPushToUsers } from "../_shared/push.ts";
+import { emitAutomationEvent, emitWaNotice } from "../_shared/automation-events.ts";
 import { isInternalCall } from "../_shared/internal-auth.ts";
 import { isTenantSuspended } from "../_shared/tenant-access.ts";
 import { enrichAdFromMeta, fetchAdThumbnail } from "../_shared/meta-ads.ts";
@@ -818,37 +818,30 @@ const DEBOUNCE_MS = 25_000;
 
 const waitUntilFn = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime?.waitUntil;
 
-/** Push al negocio (dueño + staff activo) por cada mensaje que le llega al Agente IA. Siempre activo, sin toggle. */
+/**
+ * Mensaje recibido → evento para las Automatizaciones (sección Comunicaciones). El push que antes salía fijo al
+ * dueño + staff ahora lo manda la automatización «Mensaje recibido» (y se puede pausar o cambiar desde ahí).
+ */
 async function notifyNewMessage(tenantUserId: string, phone: string, contactName: string | null, preview: string, mode: string) {
-  const { data: staff } = await supabase
-    .from("crm_staff")
-    .select("staff_user_id")
-    .eq("owner_user_id", tenantUserId)
-    .eq("status", "active");
-  const userIds = [tenantUserId, ...(staff ?? []).map((s) => s.staff_user_id as string)];
-
   // 🤖 = responde la IA (modo AI/FLOW) — 🧑 = modo Manual, necesita respuesta humana.
   const modeEmoji = mode === "AI" || mode === "FLOW" ? "🤖" : "🧑";
   // Un BSUID (ver wa-recipient.ts) no tiene nada legible que mostrar en la notificación.
   const phoneLabel = isBsuid(phone) ? "Usuario de WhatsApp" : phone;
   const contactLabel = contactName ? `${contactName} (${phoneLabel})` : phoneLabel;
 
-  await sendPushToUsers(supabase, userIds, {
-    title: `${modeEmoji} ${contactLabel}`,
-    body: preview.slice(0, 120),
-    url: "/crm",
+  await emitAutomationEvent(supabase, {
+    user_id: tenantUserId,
+    type: "wa_message_received",
+    payload: {
+      mensaje_texto: preview.slice(0, 300), icono_modo: modeEmoji, remitente: contactLabel,
+      contact_phone: phone, contact_name: contactName,
+    },
   });
 }
 
-/** Push al dueño + staff activo — mismo patrón que notifyNewMessage, para avisos puntuales. */
-async function notifyOwnerAlert(tenantUserId: string, title: string, body: string) {
-  const { data: staff } = await supabase
-    .from("crm_staff")
-    .select("staff_user_id")
-    .eq("owner_user_id", tenantUserId)
-    .eq("status", "active");
-  const userIds = [tenantUserId, ...(staff ?? []).map((s) => s.staff_user_id as string)];
-  await sendPushToUsers(supabase, userIds, { title, body: body.slice(0, 120), url: "/crm" }).catch(() => {});
+/** Aviso puntual al negocio → evento para la automatización «Entrega fallida». */
+async function notifyOwnerAlert(tenantUserId: string, title: string, body: string, phone?: string | null) {
+  await emitWaNotice(supabase, { user_id: tenantUserId, type: "wa_delivery_failed", title, body, phone: phone ?? null });
 }
 
 /**
@@ -915,7 +908,7 @@ async function maybeRetryFailedDeliverable(
   } else {
     console.error(`[webhook] reintento de entregable falló: ${result.error}`);
     await notifyOwnerAlert(tenantUserId, `⚠️ Archivo no entregado: ${msg.content}`,
-      `WhatsApp no pudo descargar el archivo ni al reintentar. Envíalo manualmente desde la conversación.`);
+      `WhatsApp no pudo descargar el archivo ni al reintentar. Envíalo manualmente desde la conversación.`, conv.phone);
   }
 }
 

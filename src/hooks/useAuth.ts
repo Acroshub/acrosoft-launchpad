@@ -61,6 +61,17 @@ export const useAccountId = (): string | null => {
   return ctx?.account.id ?? user?.id ?? null
 }
 
+/**
+ * Superadmin en su cuenta o dentro de una de sus subcuentas (nunca como staff): lo único que ve Comunicaciones
+ * (las Automatizaciones). Ni el dueño de la subcuenta ni el staff las ven.
+ */
+export const useIsAgencyAdmin = (): boolean => {
+  const { user } = useCurrentUser()
+  const ctx = useAccount()
+  if (user?.email !== SUPER_ADMIN_EMAIL) return false
+  return !ctx || ctx.account.role === 'owner' || ctx.account.role === 'agency_admin'
+}
+
 /** Superadmin trabajando en su propia cuenta: lo único que ve Servicios, Ventas y WhatsApp IA. */
 export const useIsMainAdmin = (): boolean => {
   const { user } = useCurrentUser()

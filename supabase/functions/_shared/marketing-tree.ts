@@ -79,11 +79,3 @@ export function buildSubmissionData(v: MarketingTreeRequest): Record<string, str
     ...(v.email ? { [MT_FIELD.email]: v.email } : {}),
   };
 }
-
-export function buildMarketingTreePush(v: MarketingTreeRequest): { title: string; body: string; url: string } {
-  return {
-    title: "🌳 Nuevo lead · Marketing Tree Service",
-    body: `${v.name} · ${v.business}\n${[v.location, v.whatsapp].filter(Boolean).join(" · ")}`,
-    url: "/crm",
-  };
-}

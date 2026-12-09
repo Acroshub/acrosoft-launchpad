@@ -67,10 +67,11 @@ export const AccountProvider = ({ children }: { children: ReactNode }) => {
     );
   }
 
-  const switchAccount = (accountId: string) => {
+  const switchAccount = (accountId: string, opts?: { view?: string; openAutomationId?: string }) => {
     if (accountId === state.account.id) return;
     saveAccountId(state.userId, accountId);
-    localStorage.setItem("crm_view", "overview");
+    localStorage.setItem("crm_view", opts?.view ?? "overview");
+    if (opts?.openAutomationId) sessionStorage.setItem("crm_open_automation", opts.openAutomationId);
     // Recarga completa: nada de la cuenta anterior queda en memoria.
     window.location.assign("/crm");
   };

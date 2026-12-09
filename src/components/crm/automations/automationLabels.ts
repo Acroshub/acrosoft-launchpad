@@ -1,0 +1,122 @@
+// Textos e íconos del editor de Automatizaciones.
+import {
+  Bell, Mail, MessageCircle, MessageSquare, Clock, GitBranch, Zap,
+  ClipboardList, CalendarDays, Users, DollarSign, Bot, Repeat,
+} from "lucide-react";
+import {
+  CONDITION_OPS, VARIABLES, WEEKDAYS, triggerDef,
+  type Step, type TriggerConfig, type TriggerGroup, type TriggerType, type VarDef, type VarGroup,
+} from "../../../../supabase/functions/_shared/automation-core";
+
+export const STEP_META: Record<Step["type"], { label: string; icon: React.ElementType; tone: string }> = {
+  push: { label: "Notificación push", icon: Bell, tone: "bg-violet-500/10 text-violet-600 dark:text-violet-400" },
+  email: { label: "Enviar email", icon: Mail, tone: "bg-sky-500/10 text-sky-600 dark:text-sky-400" },
+  whatsapp: { label: "Enviar WhatsApp", icon: MessageCircle, tone: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" },
+  sms: { label: "Enviar SMS", icon: MessageSquare, tone: "bg-slate-500/10 text-slate-500" },
+  wait: { label: "Esperar", icon: Clock, tone: "bg-amber-500/10 text-amber-600 dark:text-amber-400" },
+  condition: { label: "Condición Si / No", icon: GitBranch, tone: "bg-orange-500/10 text-orange-600 dark:text-orange-400" },
+};
+
+export const TRIGGER_ICON = Zap;
+
+export const GROUP_ICON: Record<TriggerGroup, React.ElementType> = {
+  Formularios: ClipboardList,
+  Calendario: CalendarDays,
+  Contactos: Users,
+  Ventas: DollarSign,
+  "WhatsApp IA": Bot,
+  Programado: Repeat,
+};
+
+export const VAR_GROUP_LABEL: Record<VarGroup, string> = {
+  contacto: "Contacto",
+  formulario: "Formulario",
+  cita: "Cita",
+  venta: "Venta",
+  mensaje: "Mensaje de WhatsApp",
+  aviso: "Aviso del agente IA",
+  etiqueta: "Etiqueta",
+  cuenta: "Cuenta",
+};
+
+const UNIT_LABEL = { minutes: ["minuto", "minutos"], hours: ["hora", "horas"], days: ["día", "días"] } as const;
+
+export const unitText = (amount: number, unit: keyof typeof UNIT_LABEL) =>
+  `${amount} ${UNIT_LABEL[unit][amount === 1 ? 0 : 1]}`;
+
+export const daysText = (days: number[] | undefined) =>
+  !days || !days.length || days.length === 7 ? "todos los días" : [...days].sort().map((d) => WEEKDAYS[d]).join(", ");
+
+export interface LabelCtx {
+  forms: { id: string; name: string }[];
+  calendars: { id: string; name: string }[];
+  templates: { id: string; name: string }[];
+}
+
+export function triggerSummary(type: TriggerType | null, cfg: TriggerConfig, ctx: LabelCtx): string {
+  if (!type) return "Elige qué pone en marcha esta automatización";
+  const calendar = cfg.calendar_id ? ctx.calendars.find((c) => c.id === cfg.calendar_id)?.name ?? "un calendario" : "cualquier calendario";
+  switch (type) {
+    case "form_submitted":
+      return cfg.form_id ? ctx.forms.find((f) => f.id === cfg.form_id)?.name ?? "Un formulario" : "Cualquier formulario";
+    case "appointment_booked":
+    case "appointment_rescheduled":
+    case "appointment_cancelled":
+      return `En ${calendar}`;
+    case "appointment_before":
+    case "appointment_after":
+      return `${unitText(Number(cfg.offset_amount ?? 0), cfg.offset_unit ?? "hours")} ${type === "appointment_before" ? "antes" : "después"} · ${calendar}`;
+    case "schedule_weekly":
+      return `${daysText(cfg.days)} a las ${cfg.time ?? "09:00"}`;
+    case "contact_tag_added":
+      return cfg.tag ? `Etiqueta «${cfg.tag}»` : "Cualquier etiqueta";
+    default:
+      return triggerDef(type)?.description ?? "";
+  }
+}
+
+const varLabel = (key: string) =>
+  VARIABLES.find((v) => v.key === key)?.label ?? (key.startsWith("respuesta.") ? `Respuesta «${key.slice(10)}»` : key);
+
+export function stepSummary(step: Step, ctx: LabelCtx): string {
+  switch (step.type) {
+    case "push": {
+      const who = step.to.map((t) => (t === "superadmin" ? "Superadmin" : t === "owner" ? "Dueño" : "Staff")).join(", ");
+      return `${who || "Sin destinatario"} · ${step.title || "Sin título"}`;
+    }
+    case "email": {
+      const who = step.to === "contact" ? "Contacto" : step.to === "superadmin" ? "Superadmin" : step.to === "owner" ? "Dueño" : step.address || "Otro correo";
+      return `${who} · ${step.subject || "Sin asunto"}`;
+    }
+    case "whatsapp": {
+      const who = step.to === "contact" ? "Contacto" : step.phone || "Otro número";
+      if (step.mode === "template") return `${who} · Plantilla ${ctx.templates.find((t) => t.id === step.template_id)?.name ?? "sin elegir"}`;
+      return `${who} · ${step.text || "Sin mensaje"}`;
+    }
+    case "sms":
+      return "Próximamente";
+    case "wait":
+      return step.mode === "duration"
+        ? `Esperar ${unitText(step.amount, step.unit)}`
+        : `Esperar hasta las ${step.time} (${daysText(step.days)})`;
+    case "condition": {
+      if (!step.rules.length) return "Sin reglas";
+      const r = step.rules[0];
+      const op = CONDITION_OPS.find((o) => o.value === r.op);
+      const first = `${varLabel(r.field)} ${op?.label ?? r.op}${op?.needsValue ? ` «${r.value ?? ""}»` : ""}`;
+      return step.rules.length > 1 ? `${first} ${step.match === "all" ? "y" : "o"} ${step.rules.length - 1} más` : first;
+    }
+  }
+}
+
+/** Variables de los textos: las del disparador + cada respuesta del formulario elegido. */
+export function availableVars(type: TriggerType | null, cfg: TriggerConfig, forms: { id: string; fields: unknown }[]): VarDef[] {
+  const base = VARIABLES.filter((v) => (triggerDef(type)?.vars ?? ["cuenta"]).includes(v.group));
+  if (type !== "form_submitted" || !cfg.form_id) return base;
+  const form = forms.find((f) => f.id === cfg.form_id);
+  const fields = Array.isArray(form?.fields) ? (form!.fields as { label?: string; type?: string }[]) : [];
+  const answers: VarDef[] = fields
+    .filter((f) => f.label && f.type !== "heading")
+    .map((f) => ({ key: `respuesta.${f.label}`, label: f.label!, group: "formulario" as VarGroup }));
+  return [...base, ...answers];
+}
