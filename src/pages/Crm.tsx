@@ -1,9 +1,9 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   LayoutDashboard, CalendarDays, Users, LogOut, ClipboardList,
   Settings, DollarSign, ShieldOff, Loader2,
-  PlayCircle, GraduationCap, Menu, X, ChevronRight, Briefcase,
+  PlayCircle, GraduationCap, Menu, X, Briefcase,
   Mail,
 } from "lucide-react";
 import AcrosoftLogo from "@/components/shared/AcrosoftLogo";
@@ -25,8 +25,8 @@ import { useBusinessProfile, useMyClientAccount, useMyAccessBlocked, useAiPendin
 
 export type View = "overview" | "mi_cuenta" | "business" | "servicios" | "calendar" | "forms" | "contacts" | "ventas" | "settings" | "agente_ia" | "comunicaciones";
 
-type NavChild = { id: View; label: string; icon: React.ElementType };
-type NavItem = { id: string; label: string; icon: React.ElementType; group: string; children?: NavChild[] };
+// `group` agrupa las opciones: entre un grupo y otro el menú dibuja una línea separadora.
+type NavItem = { id: View; label: string; icon: React.ElementType; group: number; adminOnly?: boolean };
 
 // Vistas accesibles solo desde el menú de cuenta (foto + correo), no desde el sidebar principal.
 const ACCOUNT_MENU_VIEW_META: Partial<Record<View, { label: string; icon: React.ElementType }>> = {
@@ -35,30 +35,20 @@ const ACCOUNT_MENU_VIEW_META: Partial<Record<View, { label: string; icon: React.
   settings:  { label: "Ajustes", icon: Settings },
 };
 
-const CRM_CHILDREN: NavChild[] = [
-  { id: "contacts",             label: "Contactos",           icon: Users         },
-  { id: "calendar",             label: "Calendarios",         icon: CalendarDays  },
-  { id: "forms",                label: "Formularios",         icon: ClipboardList },
-  { id: "comunicaciones",       label: "Comunicaciones",      icon: Mail          },
-];
-
 const navItems: NavItem[] = [
-  { id: "overview",         label: "Inicio",        icon: LayoutDashboard, group: "Principal", },
-  { id: "servicios",        label: "Servicios",     icon: Briefcase,       group: "Principal", },
-  { id: "ventas",           label: "Ventas",        icon: DollarSign,      group: "Principal", },
-  { id: "crm_menu",         label: "CRM",           icon: Users,           group: "Principal", children: CRM_CHILDREN },
-  { id: "agente_ia",        label: "WhatsApp IA",   icon: WhatsAppIcon,    group: "Principal", },
+  // 0 · Resumen
+  { id: "overview",       label: "Inicio",         icon: LayoutDashboard, group: 0 },
+  // 1 · Trabajo diario con clientes
+  { id: "contacts",       label: "Contactos",      icon: Users,           group: 1 },
+  { id: "calendar",       label: "Calendarios",    icon: CalendarDays,    group: 1 },
+  { id: "forms",          label: "Formularios",    icon: ClipboardList,   group: 1 },
+  // 2 · Mensajería (solo el superadmin)
+  { id: "agente_ia",      label: "WhatsApp IA",    icon: WhatsAppIcon,    group: 2, adminOnly: true },
+  { id: "comunicaciones", label: "Comunicaciones", icon: Mail,            group: 2, adminOnly: true },
+  // 3 · Negocio (solo el superadmin)
+  { id: "servicios",      label: "Servicios",      icon: Briefcase,       group: 3, adminOnly: true },
+  { id: "ventas",         label: "Ventas",         icon: DollarSign,      group: 3, adminOnly: true },
 ];
-
-// Condiciones extra de visibilidad para items hijos, más allá del permiso base del staff.
-const EXTRA_CHILD_VISIBILITY: Partial<Record<View, (ctx: { effectiveIsAdmin: boolean; isSaasClient: boolean }) => boolean>> = {
-  // En desarrollo — visible solo para el admin de Acrosoft, no para clientes SaaS ni staff.
-  comunicaciones: ({ effectiveIsAdmin }) => effectiveIsAdmin,
-};
-
-const flatNavItems: NavChild[] = navItems.flatMap(n => (n.children ?? [n]) as NavChild[]);
-
-const groups = [...new Set(navItems.map(n => n.group))];
 
 const CrmApp = () => {
   const navigate = useNavigate();
@@ -78,21 +68,6 @@ const CrmApp = () => {
   });
   const [pendingContactId, setPendingContactId]   = useState<string | undefined>(undefined);
   const [sidebarOpen, setSidebarOpen]             = useState(false);
-  const [openMenus, setOpenMenus]                 = useState<Set<string>>(() => {
-    const owner = navItems.find(n => n.children?.some(c => c.id === view));
-    return owner ? new Set([owner.id]) : new Set();
-  });
-
-  const toggleMenu = (id: string) => setOpenMenus(prev => {
-    const next = new Set(prev);
-    if (next.has(id)) next.delete(id); else next.add(id);
-    return next;
-  });
-
-  useEffect(() => {
-    const owner = navItems.find(n => n.children?.some(c => c.id === view));
-    if (owner) setOpenMenus(prev => prev.has(owner.id) ? prev : new Set(prev).add(owner.id));
-  }, [view]);
 
   const setView = (v: View) => {
     localStorage.setItem("crm_view", v);
@@ -187,6 +162,11 @@ const CrmApp = () => {
     }
   };
 
+  // Opciones que esta persona puede ver, agrupadas; los grupos vacíos no se dibujan
+  const visibleGroups = [...new Set(navItems.map(n => n.group))]
+    .map(g => navItems.filter(n => n.group === g && allowedNavItems.has(n.id) && (!n.adminOnly || effectiveIsAdmin)))
+    .filter(items => items.length > 0);
+
   // Mi Cuenta y Mi Negocio son pestañas de Ajustes
   const inSettings = view === "settings" || view === "mi_cuenta" || view === "business";
 
@@ -212,101 +192,38 @@ const CrmApp = () => {
       <AccountSwitcher />
 
       {/* Nav */}
-      <nav className="flex-1 px-3 pb-2 overflow-y-auto space-y-4">
-        {groups.map(group => {
-          const items = navItems
-            .filter(n => n.group === group)
-            .map(n => {
-              if (n.children) {
-                const visibleChildren = n.children.filter(c =>
-                  allowedNavItems.has(c.id) &&
-                  (EXTRA_CHILD_VISIBILITY[c.id]?.({ effectiveIsAdmin, isSaasClient }) ?? true)
+      <nav className="flex-1 px-3 pb-2 overflow-y-auto">
+        {visibleGroups.map((items, i) => (
+          <div key={items[0].group}>
+            {i > 0 && <div className="h-px bg-border/70 mx-3 my-2.5" />}
+            <div className="space-y-0.5">
+              {items.map(item => {
+                const Icon = item.icon;
+                const active = view === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    onClick={() => handleNavClick(item.id)}
+                    style={active && brandPrimary ? { backgroundColor: `${brandPrimary}18`, color: brandPrimary, borderLeftColor: brandPrimary } : {}}
+                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all group relative ${
+                      active
+                        ? brandPrimary
+                          ? "border-l-2"
+                          : "bg-primary/8 text-primary border-l-2 border-primary"
+                        : "text-muted-foreground hover:text-foreground hover:bg-secondary/80"
+                    }`}
+                  >
+                    <Icon size={15} className={`shrink-0 transition-transform ${active ? "" : "group-hover:scale-110"}`} />
+                    <span className="flex-1 text-left truncate">{item.label}</span>
+                    {item.id === "agente_ia" && pendingPaymentsBadge > 0 && (
+                      <span className="w-2 h-2 rounded-full shrink-0 animate-pulse bg-amber-500" />
+                    )}
+                  </button>
                 );
-                return visibleChildren.length ? { ...n, children: visibleChildren } : null;
-              }
-              if (!allowedNavItems.has(n.id)) return null;
-              if (["servicios", "ventas", "agente_ia"].includes(n.id) && !effectiveIsAdmin) return null;
-              return n;
-            })
-            .filter((n): n is NavItem => n !== null);
-          if (!items.length) return null;
-          return (
-            <div key={group}>
-              <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground/40 px-3 mb-1">
-                {group}
-              </p>
-              <div className="space-y-0.5">
-                {items.map(item => {
-                  const Icon = item.icon;
-
-                  if (item.children) {
-                    const isOpen = openMenus.has(item.id);
-                    const hasActiveChild = item.children.some(c => c.id === view);
-                    return (
-                      <div key={item.id}>
-                        <button
-                          onClick={() => toggleMenu(item.id)}
-                          className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all group relative ${
-                            hasActiveChild ? "text-primary" : "text-muted-foreground hover:text-foreground hover:bg-secondary/80"
-                          }`}
-                        >
-                          <Icon size={15} className="shrink-0" />
-                          <span className="flex-1 text-left truncate">{item.label}</span>
-                          <ChevronRight size={13} className={`shrink-0 transition-transform ${isOpen ? "rotate-90" : ""}`} />
-                        </button>
-                        {isOpen && (
-                          <div className="mt-0.5 ml-4 pl-2 border-l border-border/60 space-y-0.5">
-                            {item.children.map(child => {
-                              const ChildIcon = child.icon;
-                              const childActive = view === child.id;
-                              return (
-                                <button
-                                  key={child.id}
-                                  onClick={() => handleNavClick(child.id)}
-                                  style={childActive && brandPrimary ? { backgroundColor: `${brandPrimary}18`, color: brandPrimary } : {}}
-                                  className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium transition-all ${
-                                    childActive
-                                      ? brandPrimary ? "" : "bg-primary/8 text-primary"
-                                      : "text-muted-foreground hover:text-foreground hover:bg-secondary/80"
-                                  }`}
-                                >
-                                  <ChildIcon size={14} className="shrink-0" />
-                                  <span className="flex-1 text-left truncate">{child.label}</span>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  }
-
-                  const active = view === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      onClick={() => handleNavClick(item.id as View)}
-                      style={active && brandPrimary ? { backgroundColor: `${brandPrimary}18`, color: brandPrimary, borderLeftColor: brandPrimary } : {}}
-                      className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all group relative ${
-                        active
-                          ? brandPrimary
-                            ? "border-l-2"
-                            : "bg-primary/8 text-primary border-l-2 border-primary"
-                          : "text-muted-foreground hover:text-foreground hover:bg-secondary/80"
-                      }`}
-                    >
-                      <Icon size={15} className={`shrink-0 transition-transform ${active ? "" : "group-hover:scale-110"}`} />
-                      <span className="flex-1 text-left truncate">{item.label}</span>
-                      {item.id === "agente_ia" && pendingPaymentsBadge > 0 && (
-                        <span className="w-2 h-2 rounded-full shrink-0 animate-pulse bg-amber-500" />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
+              })}
             </div>
-          );
-        })}
+          </div>
+        ))}
       </nav>
 
       {/* Ajustes y salida */}
@@ -336,8 +253,8 @@ const CrmApp = () => {
     </div>
   );
 
-  const currentLabel = flatNavItems.find(n => n.id === view)?.label ?? ACCOUNT_MENU_VIEW_META[view]?.label ?? "";
-  const CurrentIcon  = flatNavItems.find(n => n.id === view)?.icon ?? ACCOUNT_MENU_VIEW_META[view]?.icon ?? LayoutDashboard;
+  const currentLabel = navItems.find(n => n.id === view)?.label ?? ACCOUNT_MENU_VIEW_META[view]?.label ?? "";
+  const CurrentIcon  = navItems.find(n => n.id === view)?.icon ?? ACCOUNT_MENU_VIEW_META[view]?.icon ?? LayoutDashboard;
 
   return (
     <div className="flex h-screen bg-background overflow-hidden">
