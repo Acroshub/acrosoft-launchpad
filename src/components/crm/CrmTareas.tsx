@@ -1,4 +1,15 @@
-import { useState, useMemo, Fragment } from "react";
+import { useState, useMemo, useRef, useEffect, useSyncExternalStore } from "react";
+import {
+  DndContext, DragOverlay, MouseSensor, TouchSensor, KeyboardSensor, MeasuringStrategy,
+  useSensor, useSensors, pointerWithin, rectIntersection, closestCenter, getFirstCollision,
+  defaultDropAnimationSideEffects,
+  type CollisionDetection, type DragStartEvent, type DragOverEvent, type DragEndEvent, type UniqueIdentifier,
+} from "@dnd-kit/core";
+import {
+  SortableContext, useSortable, arrayMove, sortableKeyboardCoordinates,
+  verticalListSortingStrategy, horizontalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -11,8 +22,9 @@ import {
 import {
   useTaskBoards, useCreateTaskBoard, useUpdateTaskBoard, useDeleteTaskBoard,
   useTasks, useCreateTask, useUpdateTask, useDeleteTask,
-  useContacts, useBatchUpdateTaskStage, useBatchUpdateTaskPositions,
+  useContacts, useBatchUpdateTaskStage, useMoveTasks,
 } from "@/hooks/useCrmData";
+import { planTaskMoves } from "@/lib/taskOrder";
 import type { CrmTaskBoard, CrmContact, CrmTask } from "@/lib/supabase";
 import { toast } from "sonner";
 import DeleteConfirmDialog from "@/components/shared/DeleteConfirmDialog";
@@ -25,41 +37,50 @@ const PRIORITY_STYLES: Record<string, { label: string; className: string; icon: 
   high:   { label: "Alta",  className: "bg-destructive/10 text-destructive border-destructive/20",         icon: AlertCircle },
 };
 
-const PRIORITY_ORDER: Record<string, number> = { high: 0, medium: 1, low: 2 };
+// ─── Utilidades del tablero ───────────────────────────────────
+// Cada columna se identifica como "col:<nombre>" para no confundirla con el id de una tarea (uuid).
+const colId   = (name: string) => `col:${name}`;
+const isColId = (id: UniqueIdentifier) => typeof id === "string" && id.startsWith("col:");
+const colName = (id: UniqueIdentifier) => String(id).slice(4);
 
-// ─── Tarjeta de tarea y columna ───────────────────────────────
-const TaskCard = ({
-  task, contact, allContacts, onDelete, onDragStart, onDragOverCard, onDragEnd,
-  columns, currentCol, onMoveToCol, canEdit,
+/** Ids de las tarjetas de cada columna, en orden. */
+type ColumnMap = Record<string, string[]>;
+
+const hasKey = (map: ColumnMap, id: UniqueIdentifier) => Object.prototype.hasOwnProperty.call(map, id);
+const findContainer = (id: UniqueIdentifier, map: ColumnMap): string | undefined =>
+  hasKey(map, id) ? String(id) : Object.keys(map).find((k) => map[k].includes(String(id)));
+
+const DESKTOP_QUERY = "(min-width: 1024px)";
+const subscribeDesktop = (cb: () => void) => {
+  const mql = window.matchMedia(DESKTOP_QUERY);
+  mql.addEventListener("change", cb);
+  return () => mql.removeEventListener("change", cb);
+};
+/** Solo se dibuja un diseño (escritorio o celular): dos a la vez repetirían los ids de arrastre. */
+const useIsDesktop = () =>
+  useSyncExternalStore(subscribeDesktop, () => window.matchMedia(DESKTOP_QUERY).matches, () => true);
+
+const DROP_ANIMATION = {
+  duration: 180,
+  easing: "cubic-bezier(0.2, 0, 0, 1)",
+  sideEffects: defaultDropAnimationSideEffects({ styles: { active: { opacity: "0" } } }),
+};
+
+const ANNOUNCEMENTS = {
+  onDragStart: () => "Tarjeta levantada",
+  onDragOver: () => undefined,
+  onDragEnd: () => "Tarjeta soltada",
+  onDragCancel: () => "Movimiento cancelado",
+};
+
+// ─── Vista de una tarjeta (sin lógica de arrastre) ────────────
+const TaskView = ({
+  task, contact, canEdit, onEdit, onDelete, draggable, columns, currentCol, onMoveToCol,
 }: {
-  task: CrmTask; contact?: CrmContact | null; allContacts: CrmContact[];
-  onDelete?: () => void; onDragStart?: () => void;
-  onDragOverCard?: () => void; onDragEnd: () => void;
-  columns?: string[]; currentCol?: string; onMoveToCol?: (col: string) => void; canEdit?: boolean;
+  task: CrmTask; contact?: CrmContact | null;
+  canEdit?: boolean; onEdit?: () => void; onDelete?: () => void; draggable?: boolean;
+  columns?: string[]; currentCol?: string; onMoveToCol?: (col: string) => void;
 }) => {
-  const updateTask = useUpdateTask();
-  const [isEditing,   setIsEditing]   = useState(false);
-  const [editTitle,   setEditTitle]   = useState(task.title);
-  const [editDesc,    setEditDesc]    = useState(task.description ?? "");
-  const [editPri,     setEditPri]     = useState<CrmTask["priority"]>(task.priority);
-  const [editContact, setEditContact] = useState(task.contact_id ?? "");
-
-  const openEdit = () => {
-    setEditTitle(task.title);
-    setEditDesc(task.description ?? "");
-    setEditPri(task.priority);
-    setEditContact(task.contact_id ?? "");
-    setIsEditing(true);
-  };
-
-  const handleSaveEdit = async () => {
-    if (!editTitle.trim()) return;
-    try {
-      await updateTask.mutateAsync({ id: task.id, title: editTitle.trim(), description: editDesc.trim() || null, priority: editPri, contact_id: editContact || null });
-      setIsEditing(false);
-    } catch { toast.error("Error al guardar los cambios"); }
-  };
-
   const priority = task.priority ? PRIORITY_STYLES[task.priority] : null;
   const PriorityIcon = priority?.icon;
 
@@ -71,59 +92,10 @@ const TaskCard = ({
     ? "border-l-[3px] border-l-muted-foreground/30"
     : "";
 
-  // ── Inline edit mode ─────────────────────────────────────────
-  if (isEditing) {
-    return (
-      <div
-        className="bg-card border rounded-2xl p-3.5 space-y-2.5 shadow-sm animate-in fade-in zoom-in-95"
-        onKeyDown={(e) => { if (e.key === "Escape") setIsEditing(false); }}
-      >
-        <Input autoFocus value={editTitle} onChange={(e) => setEditTitle(e.target.value)} placeholder="Título *" className="h-8 text-sm" />
-        <Textarea value={editDesc} onChange={(e) => setEditDesc(e.target.value)} placeholder="Descripción (opcional)" rows={2} className="text-xs resize-none min-h-0" />
-        <div className="flex gap-1.5">
-          {(["", "low", "medium", "high"] as const).map((p) => {
-            const style  = p ? PRIORITY_STYLES[p] : null;
-            const active = editPri === (p || null);
-            return (
-              <button key={p} type="button" onClick={() => setEditPri(p || null)}
-                className={`flex-1 text-[10px] font-semibold rounded-xl border py-2 transition-all ${active ? (p ? style!.className : "bg-secondary text-foreground border-border") : "text-muted-foreground border-transparent hover:bg-secondary/50"}`}
-              >
-                {p ? style!.label : "—"}
-              </button>
-            );
-          })}
-        </div>
-        {allContacts.length > 0 && (
-          <div className="relative">
-            <select value={editContact} onChange={(e) => setEditContact(e.target.value)}
-              className="w-full h-9 rounded-xl border bg-background text-xs pl-3 pr-7 appearance-none focus:outline-none focus:ring-1 focus:ring-primary text-muted-foreground">
-              <option value="">Sin contacto</option>
-              {allContacts.map((c) => <option key={c.id} value={c.id}>{c.name}{c.email ? ` — ${c.email}` : ""}</option>)}
-            </select>
-            <ChevronDown size={11} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
-          </div>
-        )}
-        <div className="flex gap-2 pt-0.5">
-          <Button size="sm" className="flex-1 h-9 rounded-xl" disabled={!editTitle.trim() || updateTask.isPending} onClick={handleSaveEdit}>
-            {updateTask.isPending ? <Loader2 size={12} className="animate-spin mr-1" /> : null} Guardar
-          </Button>
-          <button onClick={() => setIsEditing(false)} className="h-9 px-3 rounded-xl border text-muted-foreground hover:bg-secondary transition-colors"><X size={13} /></button>
-        </div>
-      </div>
-    );
-  }
-
-  // ── View mode ────────────────────────────────────────────────
   return (
-    <div
-      draggable={!!onDragStart}
-      onDragStart={onDragStart}
-      onDragOver={onDragOverCard ? (e) => { e.preventDefault(); onDragOverCard(); } : undefined}
-      onDragEnd={onDragEnd}
-      className={`bg-card border rounded-2xl overflow-hidden transition-all hover:shadow-sm ${priorityBorderClass} ${onDragStart ? "cursor-grab active:cursor-grabbing" : ""}`}
-    >
+    <div className={`bg-card border rounded-2xl overflow-hidden ${priorityBorderClass}`}>
       <div className="flex items-start gap-2.5 px-3.5 py-3">
-        {onDragStart && <GripVertical size={13} className="text-muted-foreground/25 mt-0.5 shrink-0" />}
+        {draggable && <GripVertical size={13} className="text-muted-foreground/25 mt-0.5 shrink-0" />}
         <div className="flex-1 min-w-0">
           <p className="text-sm font-semibold leading-tight">{task.title}</p>
           {task.description && (
@@ -145,23 +117,23 @@ const TaskCard = ({
           )}
         </div>
         <div className="flex items-center shrink-0">
-          {canEdit && (
-            <button onClick={openEdit} className="w-8 h-8 flex items-center justify-center rounded-xl text-muted-foreground hover:bg-secondary transition-colors">
+          {canEdit && onEdit && (
+            <button onClick={onEdit} aria-label="Editar tarea" className="w-8 h-8 flex items-center justify-center rounded-xl text-muted-foreground hover:bg-secondary transition-colors">
               <Pencil size={13} />
             </button>
           )}
           {onDelete && (
-            <button onClick={onDelete} className="w-8 h-8 flex items-center justify-center rounded-xl text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors">
+            <button onClick={onDelete} aria-label="Eliminar tarea" className="w-8 h-8 flex items-center justify-center rounded-xl text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors">
               <X size={14} />
             </button>
           )}
         </div>
       </div>
-      {/* Mobile: mover a columna */}
+      {/* Celular: mover a otra columna */}
       {onMoveToCol && columns && columns.length > 1 && (
         <div className="lg:hidden flex items-center gap-2 px-3.5 pb-3 flex-wrap">
           <span className="text-[10px] text-muted-foreground/60 shrink-0">Mover:</span>
-          {columns.filter(c => c !== currentCol).map(col => (
+          {columns.filter((c) => c !== currentCol).map((col) => (
             <button
               key={col}
               onClick={(e) => { e.stopPropagation(); onMoveToCol(col); }}
@@ -176,38 +148,134 @@ const TaskCard = ({
   );
 };
 
-// ─── Board Column (desktop) ───────────────────────────────────
-const BoardColumn = ({
-  name, count, cardDragOver, colDragOver, isBeingDragged,
-  onCardDragOver, onCardDrop, onCardDragLeave,
-  onColDragStart, onColDragEnd, onRename, onDelete, children, footer,
+// ─── Tarjeta arrastrable, con edición en línea ────────────────
+const TaskCard = ({
+  task, contact, allContacts, onDelete, columns, currentCol, onMoveToCol, canEdit,
 }: {
-  name: string; count: number; cardDragOver: boolean; colDragOver: boolean; isBeingDragged: boolean;
-  onCardDragOver: () => void; onCardDrop: () => void; onCardDragLeave: () => void;
-  onColDragStart?: () => void; onColDragEnd?: () => void;
+  task: CrmTask; contact?: CrmContact | null; allContacts: CrmContact[];
+  onDelete?: () => void;
+  columns?: string[]; currentCol?: string; onMoveToCol?: (col: string) => void; canEdit?: boolean;
+}) => {
+  const updateTask = useUpdateTask();
+  const [isEditing,   setIsEditing]   = useState(false);
+  const [editTitle,   setEditTitle]   = useState(task.title);
+  const [editDesc,    setEditDesc]    = useState(task.description ?? "");
+  const [editPri,     setEditPri]     = useState<CrmTask["priority"]>(task.priority);
+  const [editContact, setEditContact] = useState(task.contact_id ?? "");
+
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: task.id, data: { type: "task" }, disabled: !canEdit || isEditing,
+  });
+  const style = { transform: CSS.Translate.toString(transform), transition };
+
+  const openEdit = () => {
+    setEditTitle(task.title);
+    setEditDesc(task.description ?? "");
+    setEditPri(task.priority);
+    setEditContact(task.contact_id ?? "");
+    setIsEditing(true);
+  };
+
+  // Se cierra al instante: el cambio ya se ve y se guarda detrás
+  const handleSaveEdit = () => {
+    if (!editTitle.trim()) return;
+    setIsEditing(false);
+    updateTask
+      .mutateAsync({ id: task.id, title: editTitle.trim(), description: editDesc.trim() || null, priority: editPri, contact_id: editContact || null })
+      .catch(() => toast.error("Error al guardar los cambios"));
+  };
+
+  if (isEditing) {
+    return (
+      <div
+        ref={setNodeRef} style={style}
+        className="bg-card border rounded-2xl p-3.5 space-y-2.5 shadow-sm animate-in fade-in zoom-in-95"
+        onKeyDown={(e) => { if (e.key === "Escape") setIsEditing(false); }}
+      >
+        <Input autoFocus value={editTitle} onChange={(e) => setEditTitle(e.target.value)} placeholder="Título *" className="h-8 text-sm" />
+        <Textarea value={editDesc} onChange={(e) => setEditDesc(e.target.value)} placeholder="Descripción (opcional)" rows={2} className="text-xs resize-none min-h-0" />
+        <div className="flex gap-1.5">
+          {(["", "low", "medium", "high"] as const).map((p) => {
+            const pStyle = p ? PRIORITY_STYLES[p] : null;
+            const active = editPri === (p || null);
+            return (
+              <button key={p} type="button" onClick={() => setEditPri(p || null)}
+                className={`flex-1 text-[10px] font-semibold rounded-xl border py-2 transition-all ${active ? (p ? pStyle!.className : "bg-secondary text-foreground border-border") : "text-muted-foreground border-transparent hover:bg-secondary/50"}`}
+              >
+                {p ? pStyle!.label : "—"}
+              </button>
+            );
+          })}
+        </div>
+        {allContacts.length > 0 && (
+          <div className="relative">
+            <select value={editContact} onChange={(e) => setEditContact(e.target.value)}
+              className="w-full h-9 rounded-xl border bg-background text-xs pl-3 pr-7 appearance-none focus:outline-none focus:ring-1 focus:ring-primary text-muted-foreground">
+              <option value="">Sin contacto</option>
+              {allContacts.map((c) => <option key={c.id} value={c.id}>{c.name}{c.email ? ` — ${c.email}` : ""}</option>)}
+            </select>
+            <ChevronDown size={11} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+          </div>
+        )}
+        <div className="flex gap-2 pt-0.5">
+          <Button size="sm" className="flex-1 h-9 rounded-xl" disabled={!editTitle.trim()} onClick={handleSaveEdit}>
+            Guardar
+          </Button>
+          <button onClick={() => setIsEditing(false)} className="h-9 px-3 rounded-xl border text-muted-foreground hover:bg-secondary transition-colors"><X size={13} /></button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      ref={setNodeRef} style={style} {...attributes} {...listeners}
+      className={`select-none outline-none rounded-2xl focus-visible:ring-2 focus-visible:ring-primary/50 ${
+        canEdit ? "cursor-grab active:cursor-grabbing" : ""
+      } ${isDragging ? "opacity-30" : "hover:shadow-sm"}`}
+    >
+      <TaskView
+        task={task} contact={contact} canEdit={canEdit} draggable={canEdit}
+        onEdit={openEdit} onDelete={onDelete}
+        columns={columns} currentCol={currentCol} onMoveToCol={onMoveToCol}
+      />
+    </div>
+  );
+};
+
+// ─── Columna (escritorio): arrastrable por su asa ─────────────
+const KanbanColumn = ({
+  name, count, active, canReorder, onRename, onDelete, ids, children, footer,
+}: {
+  name: string; count: number; active: boolean; canReorder: boolean;
   onRename?: (newName: string) => void; onDelete?: () => void;
-  children: React.ReactNode; footer: React.ReactNode;
+  ids: string[]; children: React.ReactNode; footer: React.ReactNode;
 }) => {
   const [editing, setEditing] = useState(false);
   const [val, setVal] = useState(name);
   const commit = () => { if (val.trim() && val.trim() !== name) onRename?.(val.trim()); setEditing(false); };
 
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
+    id: colId(name), data: { type: "column" }, disabled: !canReorder,
+  });
+  const style = { transform: CSS.Translate.toString(transform), transition };
+
   return (
     <div
-      className={`flex flex-col w-72 rounded-2xl border bg-secondary/30 overflow-hidden transition-all duration-150 ${
-        colDragOver ? "ring-2 ring-primary/60 scale-[1.01]" : cardDragOver ? "ring-2 ring-primary/40" : ""
-      } ${isBeingDragged ? "opacity-40" : ""}`}
-      onDragOver={(e) => { e.preventDefault(); onCardDragOver(); }}
-      onDrop={onCardDrop}
-      onDragLeave={onCardDragLeave}
+      ref={setNodeRef} style={style}
+      className={`flex flex-col w-72 shrink-0 rounded-2xl border bg-secondary/30 overflow-hidden transition-shadow duration-150 ${
+        active ? "ring-2 ring-primary/40" : ""
+      } ${isDragging ? "opacity-40" : ""}`}
     >
-      {/* Header */}
       <div className="px-4 py-3.5 flex items-center gap-2 bg-card border-b">
-        {onColDragStart && (
-          <div draggable onDragStart={(e) => { e.stopPropagation(); onColDragStart(); }} onDragEnd={onColDragEnd}
-            className="cursor-grab active:cursor-grabbing p-0.5 rounded text-muted-foreground/25 hover:text-muted-foreground/60 transition-colors shrink-0">
+        {canReorder && (
+          <button
+            ref={setActivatorNodeRef} {...attributes} {...listeners}
+            aria-label="Mover columna"
+            className="cursor-grab active:cursor-grabbing p-0.5 rounded text-muted-foreground/25 hover:text-muted-foreground/60 transition-colors shrink-0 touch-none"
+          >
             <GripVertical size={14} />
-          </div>
+          </button>
         )}
         {editing ? (
           <div className="flex items-center gap-2 flex-1">
@@ -227,22 +295,24 @@ const BoardColumn = ({
             )}
             <span className="text-[11px] font-semibold text-muted-foreground bg-secondary w-6 h-6 rounded-full flex items-center justify-center shrink-0">{count}</span>
             {onDelete && (
-              <button onClick={onDelete} className="w-6 h-6 flex items-center justify-center rounded-lg text-muted-foreground/40 hover:text-destructive hover:bg-destructive/10 transition-colors shrink-0">
+              <button onClick={onDelete} aria-label="Eliminar columna" className="w-6 h-6 flex items-center justify-center rounded-lg text-muted-foreground/40 hover:text-destructive hover:bg-destructive/10 transition-colors shrink-0">
                 <X size={12} />
               </button>
             )}
           </>
         )}
       </div>
-      {/* Cards */}
       <div className="flex-1 p-3 space-y-2.5 min-h-[120px]">
-        {children}
+        <SortableContext items={ids} strategy={verticalListSortingStrategy}>
+          {children}
+        </SortableContext>
         {footer}
       </div>
     </div>
   );
 };
 
+// ─── Tablero ──────────────────────────────────────────────────
 const TasksBoard = ({
   board, allContacts, onUpdateBoard, canCreate, canEdit, canDelete,
 }: {
@@ -252,114 +322,227 @@ const TasksBoard = ({
 }) => {
   const { data: tasks = [] } = useTasks(board.id);
   const createTask            = useCreateTask();
-  const updateTask            = useUpdateTask();
   const deleteTask            = useDeleteTask();
   const batchUpdateTasks      = useBatchUpdateTaskStage();
-  const batchUpdateTaskPos    = useBatchUpdateTaskPositions();
+  const moveTasks             = useMoveTasks();
+  const isDesktop             = useIsDesktop();
 
-  const [dragCard, setDragCard]             = useState<{ id: string; fromCol: string } | null>(null);
-  const [dragOver, setDragOver]             = useState<string | null>(null);
-  const [dragOverCardId, setDragOverCardId] = useState<string | null>(null);
-  const [addingTo, setAddingTo]             = useState<string | null>(null);
-  const [newTitle, setNewTitle]             = useState("");
-  const [newDesc, setNewDesc]               = useState("");
-  const [newPri, setNewPri]                 = useState<"low" | "medium" | "high" | "">("");
-  const [newContactId, setNewContactId]     = useState("");
-  const [deleteTarget, setDeleteTarget]     = useState<{ id: string; name: string } | null>(null);
+  const columns = board.columns;
 
-  const resetDrag = () => { setDragCard(null); setDragOver(null); setDragOverCardId(null); };
-  const columns   = board.columns;
+  const taskById = useMemo(() => new Map(tasks.map((t) => [t.id, t])), [tasks]);
 
-  const sortTasks = (list: CrmTask[]) =>
-    [...list].sort((a, b) =>
-      (PRIORITY_ORDER[a.priority ?? ""] ?? 3) - (PRIORITY_ORDER[b.priority ?? ""] ?? 3) ||
-      (a.position ?? 0) - (b.position ?? 0) ||
-      new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
-    );
+  // Orden de cada columna según lo guardado (solo cuenta la posición)
+  const baseMap = useMemo<ColumnMap>(() => {
+    const map: ColumnMap = {};
+    columns.forEach((c) => { map[colId(c)] = []; });
+    [...tasks]
+      .sort((a, b) => (a.position ?? 0) - (b.position ?? 0) || new Date(a.created_at).getTime() - new Date(b.created_at).getTime())
+      .forEach((t) => { map[colId(t.stage)]?.push(t.id); });
+    return map;
+  }, [tasks, columns]);
 
-  const handleReorder = async (col: string, draggedId: string, targetId: string) => {
-    const sorted = sortTasks(tasks.filter((t) => t.stage === col));
-    const draggedTask = sorted.find((t) => t.id === draggedId);
-    const targetTask  = sorted.find((t) => t.id === targetId);
-    if (!draggedTask || !targetTask || draggedTask.priority !== targetTask.priority) return;
-    const group   = sorted.filter((t) => t.priority === draggedTask.priority);
-    const without = group.filter((t) => t.id !== draggedId);
-    const targetIdx = without.findIndex((t) => t.id === targetId);
-    if (targetIdx === -1) return;
-    without.splice(targetIdx, 0, draggedTask);
-    try { await batchUpdateTaskPos.mutateAsync(without.map((t, idx) => ({ id: t.id, position: idx * 10, boardId: board.id }))); }
-    catch { toast.error("Error al reordenar"); }
+  // Mientras se arrastra (y un instante después de soltar) manda este orden local
+  const [dragItems, setDragItems] = useState<ColumnMap | null>(null);
+  const [activeId, setActiveId]   = useState<UniqueIdentifier | null>(null);
+  const view = dragItems ?? baseMap;
+
+  const settling    = useRef(false);
+  const settleTimer = useRef<ReturnType<typeof setTimeout>>();
+  const lastOverId  = useRef<UniqueIdentifier | null>(null);
+  const endDrag = () => {
+    settling.current = false;
+    clearTimeout(settleTimer.current);
+    setActiveId(null);
+    setDragItems(null);
+    lastOverId.current = null;
   };
+  // Al soltar se escribe el cambio en memoria; en cuanto las tareas se actualizan se suelta el orden local
+  useEffect(() => { if (settling.current) endDrag(); }, [tasks]);
+  useEffect(() => () => clearTimeout(settleTimer.current), []);
 
-  const handleDrop = async (toCol: string) => {
-    if (!dragCard || !canEdit) { resetDrag(); return; }
-    if (dragCard.fromCol === toCol) {
-      if (dragOverCardId && dragOverCardId !== dragCard.id) await handleReorder(toCol, dragCard.id, dragOverCardId);
-    } else {
-      try { await updateTask.mutateAsync({ id: dragCard.id, stage: toCol }); }
-      catch { toast.error("Error al mover tarea"); }
-    }
-    resetDrag();
-  };
-
-  const handleRenameCol = async (oldName: string, newName: string) => {
-    try {
-      await onUpdateBoard({ columns: columns.map((c) => (c === oldName ? newName : c)) });
-      await batchUpdateTasks.mutateAsync({ boardId: board.id, oldStage: oldName, newStage: newName });
-      toast.success("Columna renombrada");
-    } catch { toast.error("Error al renombrar"); }
-  };
-
+  const [addingTo, setAddingTo]         = useState<string | null>(null);
+  const [newTitle, setNewTitle]         = useState("");
+  const [newDesc, setNewDesc]           = useState("");
+  const [newPri, setNewPri]             = useState<"low" | "medium" | "high" | "">("");
+  const [newContactId, setNewContactId] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
   const [deleteColTarget, setDeleteColTarget] = useState<string | null>(null);
-  const handleDeleteCol = (colName: string) => {
-    if (tasks.filter((t) => t.stage === colName).length > 0) { toast.error(`"${colName}" tiene tareas — muévelas antes.`); return; }
-    setDeleteColTarget(colName);
+  const [addingCol, setAddingCol]       = useState(false);
+  const [newColName, setNewColName]     = useState("");
+  const [mobileCol, setMobileCol]       = useState(columns[0] ?? "");
+  const activeMobileCol = columns.includes(mobileCol) ? mobileCol : (columns[0] ?? "");
+
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+
+  const activeType = activeId == null ? null : isColId(activeId) ? "column" : "task";
+
+  const collisionDetection: CollisionDetection = (args) => {
+    if (activeType === "column") {
+      return closestCenter({
+        ...args,
+        droppableContainers: args.droppableContainers.filter((c) => isColId(c.id)),
+      });
+    }
+    // Tarjetas: lo que está bajo el puntero; si no hay nada, lo más cercano por intersección
+    const pointer = pointerWithin(args);
+    const collisions = pointer.length > 0 ? pointer : rectIntersection(args);
+    let overId = getFirstCollision(collisions, "id");
+    if (overId != null) {
+      // Sobre una columna: apuntar a la tarjeta más cercana de esa columna
+      if (isColId(overId) && hasKey(view, overId) && view[String(overId)].length > 0) {
+        const own = view[String(overId)];
+        overId = closestCenter({
+          ...args,
+          droppableContainers: args.droppableContainers.filter((c) => c.id !== overId && own.includes(String(c.id))),
+        })[0]?.id ?? overId;
+      }
+      lastOverId.current = overId;
+      return [{ id: overId }];
+    }
+    return lastOverId.current != null ? [{ id: lastOverId.current }] : [];
   };
-  const handleConfirmDeleteCol = async () => {
+
+  const handleDragStart = ({ active }: DragStartEvent) => {
+    settling.current = false;
+    clearTimeout(settleTimer.current);
+    setActiveId(active.id);
+    if (!isColId(active.id)) setDragItems(baseMap);
+  };
+
+  // La tarjeta cambia de columna mientras se arrastra: así las demás se apartan en vivo
+  const handleDragOver = ({ active, over }: DragOverEvent) => {
+    if (!over || isColId(active.id)) return;
+    setDragItems((prev) => {
+      if (!prev) return prev;
+      const from = findContainer(active.id, prev);
+      const to   = findContainer(over.id, prev);
+      if (!from || !to || from === to) return prev;
+      const fromItems = prev[from];
+      const toItems   = prev[to];
+      let index: number;
+      if (hasKey(prev, over.id)) {
+        index = toItems.length;
+      } else {
+        const overIndex = toItems.indexOf(String(over.id));
+        const translated = active.rect.current.translated;
+        const below = !!translated && translated.top > over.rect.top + over.rect.height / 2;
+        index = overIndex >= 0 ? overIndex + (below ? 1 : 0) : toItems.length;
+      }
+      return {
+        ...prev,
+        [from]: fromItems.filter((id) => id !== String(active.id)),
+        [to]: [...toItems.slice(0, index), String(active.id), ...toItems.slice(index)],
+      };
+    });
+  };
+
+  const handleDragEnd = ({ active, over }: DragEndEvent) => {
+    // Columna: nuevo orden de columnas
+    if (isColId(active.id)) {
+      if (over && active.id !== over.id && isColId(over.id)) {
+        const next = arrayMove(columns, columns.indexOf(colName(active.id)), columns.indexOf(colName(over.id)));
+        onUpdateBoard({ columns: next }).catch(() => toast.error("Error al reordenar las columnas"));
+      }
+      endDrag();
+      return;
+    }
+
+    // Tarjeta
+    const map = dragItems;
+    if (!map) { endDrag(); return; }
+    let finalMap = map;
+    if (over) {
+      const from = findContainer(active.id, map);
+      const to   = findContainer(over.id, map);
+      if (from && to && from === to) {
+        const a = map[from].indexOf(String(active.id));
+        const o = map[to].indexOf(String(over.id));
+        if (o >= 0 && a !== o) finalMap = { ...map, [from]: arrayMove(map[from], a, o) };
+      }
+    }
+
+    const dest = findContainer(active.id, finalMap);
+    const moves = dest ? planTaskMoves(colName(dest), finalMap[dest], String(active.id), taskById) : [];
+
+    if (moves.length === 0) { endDrag(); return; }
+    // moveTasks escribe en memoria al momento; el orden local se suelta cuando las tareas ya lo reflejan
+    setDragItems(finalMap);
+    setActiveId(null);
+    settling.current = true;
+    settleTimer.current = setTimeout(endDrag, 600);
+    moveTasks(board.id, moves).catch(() => toast.error("No se pudo guardar el movimiento"));
+  };
+
+  const handleRenameCol = (oldName: string, newName: string) => {
+    if (columns.includes(newName)) { toast.error("Esa columna ya existe"); return; }
+    Promise.all([
+      onUpdateBoard({ columns: columns.map((c) => (c === oldName ? newName : c)) }),
+      batchUpdateTasks.mutateAsync({ boardId: board.id, oldStage: oldName, newStage: newName }),
+    ])
+      .then(() => toast.success("Columna renombrada"))
+      .catch(() => toast.error("Error al renombrar"));
+  };
+  const handleDeleteCol = (name: string) => {
+    if ((view[colId(name)]?.length ?? 0) > 0) { toast.error(`"${name}" tiene tareas — muévelas antes.`); return; }
+    setDeleteColTarget(name);
+  };
+  const handleConfirmDeleteCol = () => {
     if (!deleteColTarget) return;
-    try { await onUpdateBoard({ columns: columns.filter((c) => c !== deleteColTarget) }); toast.success("Columna eliminada"); }
-    catch { toast.error("Error al eliminar"); }
+    onUpdateBoard({ columns: columns.filter((c) => c !== deleteColTarget) })
+      .then(() => toast.success("Columna eliminada"))
+      .catch(() => toast.error("Error al eliminar"));
     setDeleteColTarget(null);
   };
-  const handleAddCol = async (name: string) => {
+  const handleAddCol = (name: string) => {
     if (columns.includes(name)) { toast.error("Esa columna ya existe"); return; }
-    await onUpdateBoard({ columns: [...columns, name] });
-  };
-  const handleSaveCard = async (col: string) => {
-    if (!newTitle.trim()) return;
-    const priority = newPri || null;
-    const group = tasks.filter((t) => t.stage === col && t.priority === priority);
-    const maxPos = group.length > 0 ? Math.max(...group.map((t) => t.position ?? 0)) : -10;
-    try {
-      await createTask.mutateAsync({ board_id: board.id, title: newTitle.trim(), description: newDesc.trim() || null, priority, stage: col, contact_id: newContactId || null, position: maxPos + 10 });
-      toast.success("Tarea creada");
-      setAddingTo(null);
-    } catch { toast.error("Error al crear tarea"); }
-  };
-  const handleConfirmDelete = async () => {
-    if (!deleteTarget) return;
-    try { await deleteTask.mutateAsync({ id: deleteTarget.id, boardId: board.id }); toast.success("Tarea eliminada"); }
-    catch { toast.error("Error al eliminar"); }
-    setDeleteTarget(null);
+    onUpdateBoard({ columns: [...columns, name] }).catch(() => toast.error("Error al añadir la columna"));
   };
 
-  const handleMoveMobile = async (taskId: string, toCol: string) => {
-    try { await updateTask.mutateAsync({ id: taskId, stage: toCol }); }
-    catch { toast.error("Error al mover tarea"); }
+  const handleSaveCard = (col: string) => {
+    if (!newTitle.trim()) return;
+    const ids = view[colId(col)] ?? [];
+    const last = ids.length > 0 ? taskById.get(ids[ids.length - 1])?.position ?? 0 : -10;
+    const task = {
+      id: crypto.randomUUID(), created_at: new Date().toISOString(),
+      board_id: board.id, title: newTitle.trim(), description: newDesc.trim() || null,
+      priority: newPri || null, stage: col, contact_id: newContactId || null, position: last + 10,
+    };
+    setAddingTo(null);
+    createTask.mutateAsync(task).catch(() => toast.error("Error al crear tarea"));
+  };
+  const handleConfirmDelete = () => {
+    if (!deleteTarget) return;
+    const { id } = deleteTarget;
+    setDeleteTarget(null);
+    deleteTask.mutateAsync({ id, boardId: board.id })
+      .then(() => toast.success("Tarea eliminada"))
+      .catch(() => toast.error("Error al eliminar"));
+  };
+
+  // Celular: mover al final de otra columna
+  const handleMoveMobile = (taskId: string, toCol: string) => {
+    const ids = view[colId(toCol)] ?? [];
+    const last = ids.length > 0 ? taskById.get(ids[ids.length - 1])?.position ?? 0 : -10;
+    moveTasks(board.id, [{ id: taskId, stage: toCol, position: last + 10 }]).catch(() => toast.error("Error al mover tarea"));
   };
 
   const renderAddForm = (col: string) =>
     canCreate && addingTo === col ? (
       <div className="bg-card border rounded-2xl p-3.5 space-y-2.5 shadow-sm animate-in fade-in zoom-in-95">
-        <Input autoFocus placeholder="Título *" value={newTitle} onChange={(e) => setNewTitle(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") setAddingTo(null); }} className="h-9 text-sm" />
+        <Input autoFocus placeholder="Título *" value={newTitle} onChange={(e) => setNewTitle(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Escape") setAddingTo(null); if (e.key === "Enter" && newTitle.trim()) handleSaveCard(col); }} className="h-9 text-sm" />
         <Textarea placeholder="Descripción (opcional)" value={newDesc} onChange={(e) => setNewDesc(e.target.value)} rows={2} className="text-xs resize-none min-h-0" />
         <div className="flex gap-1.5">
           {(["", "low", "medium", "high"] as const).map((p) => {
-            const style = p ? PRIORITY_STYLES[p] : null;
+            const pStyle = p ? PRIORITY_STYLES[p] : null;
             return (
               <button key={p} onClick={() => setNewPri(p)}
-                className={`flex-1 text-[10px] font-semibold rounded-xl border py-2 transition-all ${newPri === p ? (p ? style!.className : "bg-secondary text-foreground border-border") : "text-muted-foreground border-transparent hover:bg-secondary/50"}`}>
-                {p ? style!.label : "—"}
+                className={`flex-1 text-[10px] font-semibold rounded-xl border py-2 transition-all ${newPri === p ? (p ? pStyle!.className : "bg-secondary text-foreground border-border") : "text-muted-foreground border-transparent hover:bg-secondary/50"}`}>
+                {p ? pStyle!.label : "—"}
               </button>
             );
           })}
@@ -375,8 +558,8 @@ const TasksBoard = ({
           </div>
         )}
         <div className="flex gap-2">
-          <Button size="sm" className="flex-1 h-9 rounded-xl" disabled={!newTitle.trim() || createTask.isPending} onClick={() => handleSaveCard(col)}>
-            {createTask.isPending ? <Loader2 size={12} className="animate-spin mr-1" /> : null} Guardar
+          <Button size="sm" className="flex-1 h-9 rounded-xl" disabled={!newTitle.trim()} onClick={() => handleSaveCard(col)}>
+            Guardar
           </Button>
           <button onClick={() => setAddingTo(null)} className="h-9 px-3 rounded-xl border text-muted-foreground hover:bg-secondary"><X size={13} /></button>
         </div>
@@ -390,210 +573,168 @@ const TasksBoard = ({
       </button>
     ) : null;
 
-  return (
-    <>
-      <DeleteConfirmDialog open={!!deleteTarget} onOpenChange={(o) => { if (!o) setDeleteTarget(null); }} onConfirm={handleConfirmDelete} isPending={deleteTask.isPending} description="Se eliminará la tarea permanentemente." />
-      <DeleteConfirmDialog open={!!deleteColTarget} onOpenChange={(o) => { if (!o) setDeleteColTarget(null); }} onConfirm={handleConfirmDeleteCol} isPending={false} description={`¿Eliminar la columna "${deleteColTarget}"?`} />
-      <BoardGrid
-        columns={columns}
-        dragOver={dragOver}
-        onDragOver={canEdit ? setDragOver : () => {}}
-        onDrop={handleDrop}
-        onDragLeave={() => { setDragOver(null); setDragOverCardId(null); }}
-        onRenameCol={canEdit ? handleRenameCol : undefined}
-        onDeleteCol={canDelete ? handleDeleteCol : undefined}
-        onAddCol={canCreate ? handleAddCol : undefined}
-        onReorderCols={canEdit ? (newOrder) => onUpdateBoard({ columns: newOrder }) : undefined}
-        getCount={(col) => tasks.filter((t) => t.stage === col).length}
-        renderCards={(col) => {
-          const sorted = sortTasks(tasks.filter((t) => t.stage === col));
-          const draggedTask = dragCard ? tasks.find((t) => t.id === dragCard.id) : null;
-          return (
-            <>
-              {sorted.map((task) => {
-                const showIndicator = dragCard?.fromCol === col && dragOverCardId === task.id && dragCard.id !== task.id && draggedTask?.priority === task.priority;
-                return (
-                  <Fragment key={task.id}>
-                    {showIndicator && <div className="h-0.5 bg-primary/60 rounded-full mx-1" />}
-                    <TaskCard task={task}
-                      contact={task.contact_id ? (allContacts.find((c) => c.id === task.contact_id) ?? null) : null}
-                      allContacts={allContacts}
-                      canEdit={canEdit}
-                      onDelete={canDelete ? () => setDeleteTarget({ id: task.id, name: task.title }) : undefined}
-                      onDragStart={canEdit ? () => { setDragCard({ id: task.id, fromCol: col }); setDragOverCardId(null); } : undefined}
-                      onDragOverCard={canEdit ? () => setDragOverCardId(task.id) : undefined}
-                      onDragEnd={resetDrag}
-                      columns={columns} currentCol={col}
-                      onMoveToCol={canEdit ? (toCol) => handleMoveMobile(task.id, toCol) : undefined} />
-                  </Fragment>
-                );
-              })}
-            </>
-          );
-        }}
-        renderCreation={renderAddForm}
-      />
-    </>
+  const renderCards = (col: string) =>
+    (view[colId(col)] ?? []).map((id) => {
+      const task = taskById.get(id);
+      if (!task) return null;
+      return (
+        <TaskCard key={id} task={task}
+          contact={task.contact_id ? (allContacts.find((c) => c.id === task.contact_id) ?? null) : null}
+          allContacts={allContacts}
+          canEdit={canEdit}
+          onDelete={canDelete ? () => setDeleteTarget({ id: task.id, name: task.title }) : undefined}
+          columns={columns} currentCol={col}
+          onMoveToCol={canEdit ? (toCol) => handleMoveMobile(task.id, toCol) : undefined} />
+      );
+    });
+
+  const activeColumnOfCard = activeType === "task" && activeId != null ? findContainer(activeId, view) : undefined;
+  const activeTask = activeType === "task" && activeId != null ? taskById.get(String(activeId)) : undefined;
+
+  const addColumnForm = (
+    <div className="w-72 shrink-0 rounded-2xl border bg-card p-4 h-fit space-y-3">
+      <Input placeholder="Nombre de la columna" value={newColName} onChange={(e) => setNewColName(e.target.value)}
+        onKeyDown={(e) => { if (e.key === "Enter" && newColName.trim()) { handleAddCol(newColName.trim()); setNewColName(""); setAddingCol(false); } if (e.key === "Escape") setAddingCol(false); }}
+        className="h-9 text-sm" autoFocus />
+      <div className="flex gap-2">
+        <Button size="sm" onClick={() => { handleAddCol(newColName.trim()); setNewColName(""); setAddingCol(false); }} className="flex-1 h-8 text-xs rounded-xl" disabled={!newColName.trim()}>Añadir</Button>
+        <button onClick={() => { setAddingCol(false); setNewColName(""); }} className="px-3 rounded-xl border text-muted-foreground hover:bg-secondary transition-colors"><X size={13} /></button>
+      </div>
+    </div>
   );
-};
-
-// ─── Board Grid ───────────────────────────────────────────────
-const BoardGrid = ({
-  columns, dragOver, onDragOver, onDrop, onDragLeave,
-  onRenameCol, onDeleteCol, onAddCol, onReorderCols,
-  getCount, renderCards, renderCreation,
-}: {
-  columns: string[]; dragOver: string | null;
-  onDragOver: (col: string) => void; onDrop: (col: string) => void; onDragLeave: () => void;
-  onRenameCol?: (old: string, next: string) => void; onDeleteCol?: (col: string) => void;
-  onAddCol?: (name: string) => void; onReorderCols?: (newOrder: string[]) => void;
-  getCount: (col: string) => number;
-  renderCards: (col: string) => React.ReactNode;
-  renderCreation: (col: string) => React.ReactNode;
-}) => {
-  const [addingCol, setAddingCol]     = useState(false);
-  const [newColName, setNewColName]   = useState("");
-  const [draggingCol, setDraggingCol] = useState<string | null>(null);
-  const [colDragOver, setColDragOver] = useState<string | null>(null);
-  const [mobileCol, setMobileCol]     = useState(columns[0] ?? "");
-
-  const activeMobileCol = columns.includes(mobileCol) ? mobileCol : (columns[0] ?? "");
-
-  const handleColDrop = (targetCol: string) => {
-    if (!draggingCol || draggingCol === targetCol) return;
-    const from = columns.indexOf(draggingCol);
-    const to   = columns.indexOf(targetCol);
-    const next = [...columns];
-    next.splice(from, 1);
-    next.splice(to, 0, draggingCol);
-    onReorderCols?.(next);
-    setDraggingCol(null);
-    setColDragOver(null);
-  };
 
   return (
     <>
-      {/* ── Mobile ── */}
-      <div className="lg:hidden space-y-4">
-        {/* Column tabs + add button */}
-        <div className="flex items-center gap-2">
-          <div className="flex-1 overflow-x-auto scrollbar-none">
-            <div className="flex gap-1 bg-secondary/60 rounded-xl p-1 w-max">
-              {columns.map((col) => {
-                const count    = getCount(col);
-                const isActive = col === activeMobileCol;
-                return (
-                  <button key={col} onClick={() => setMobileCol(col)}
-                    className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${
-                      isActive ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
-                    }`}
+      <DeleteConfirmDialog open={!!deleteTarget} onOpenChange={(o) => { if (!o) setDeleteTarget(null); }} onConfirm={handleConfirmDelete} isPending={false} description="Se eliminará la tarea permanentemente." />
+      <DeleteConfirmDialog open={!!deleteColTarget} onOpenChange={(o) => { if (!o) setDeleteColTarget(null); }} onConfirm={handleConfirmDeleteCol} isPending={false} description={`¿Eliminar la columna "${deleteColTarget}"?`} />
+
+      <DndContext
+        sensors={sensors}
+        collisionDetection={collisionDetection}
+        measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
+        onDragStart={handleDragStart}
+        onDragOver={handleDragOver}
+        onDragEnd={handleDragEnd}
+        onDragCancel={endDrag}
+        accessibility={{
+          announcements: ANNOUNCEMENTS,
+          screenReaderInstructions: { draggable: "Pulsa espacio para levantar la tarjeta, las flechas para moverla y espacio para soltarla." },
+        }}
+      >
+        {isDesktop ? (
+          <div className="overflow-x-auto pb-4">
+            <div className="flex gap-4 min-w-max items-start">
+              <SortableContext items={columns.map(colId)} strategy={horizontalListSortingStrategy}>
+                {columns.map((col) => (
+                  <KanbanColumn
+                    key={col} name={col}
+                    count={view[colId(col)]?.length ?? 0}
+                    ids={view[colId(col)] ?? []}
+                    active={activeColumnOfCard === colId(col)}
+                    canReorder={canEdit}
+                    onRename={canEdit ? (next) => handleRenameCol(col, next) : undefined}
+                    onDelete={canDelete ? () => handleDeleteCol(col) : undefined}
+                    footer={renderAddForm(col)}
                   >
-                    {col}
-                    <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full min-w-[18px] text-center ${
-                      isActive ? "bg-white/20" : "bg-background text-muted-foreground"
-                    }`}>{count}</span>
-                  </button>
-                );
-              })}
+                    {renderCards(col)}
+                    {(view[colId(col)]?.length ?? 0) === 0 && (
+                      <div className="flex flex-col items-center justify-center py-8 text-center">
+                        <p className="text-xs text-muted-foreground/50">Sin elementos</p>
+                      </div>
+                    )}
+                  </KanbanColumn>
+                ))}
+              </SortableContext>
+              {canCreate && (addingCol ? addColumnForm : (
+                <button onClick={() => setAddingCol(true)}
+                  className="flex items-center gap-2 h-10 px-4 rounded-2xl border border-dashed text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-secondary/40 transition-colors self-start shrink-0">
+                  <Plus size={14} /> Nueva columna
+                </button>
+              ))}
             </div>
           </div>
-          {onAddCol && !addingCol && (
-            <button
-              onClick={() => setAddingCol(true)}
-              className="w-9 h-9 rounded-xl bg-secondary/60 hover:bg-secondary flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors shrink-0"
-              title="Nueva columna"
-            >
-              <Plus size={16} />
-            </button>
-          )}
-        </div>
+        ) : (
+          <div className="space-y-4">
+            <div className="flex items-center gap-2">
+              <div className="flex-1 overflow-x-auto scrollbar-none">
+                <div className="flex gap-1 bg-secondary/60 rounded-xl p-1 w-max">
+                  {columns.map((col) => {
+                    const isActive = col === activeMobileCol;
+                    return (
+                      <button key={col} onClick={() => setMobileCol(col)}
+                        className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${
+                          isActive ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        {col}
+                        <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full min-w-[18px] text-center ${
+                          isActive ? "bg-white/20" : "bg-background text-muted-foreground"
+                        }`}>{view[colId(col)]?.length ?? 0}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              {canCreate && !addingCol && (
+                <button
+                  onClick={() => setAddingCol(true)}
+                  className="w-9 h-9 rounded-xl bg-secondary/60 hover:bg-secondary flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors shrink-0"
+                  title="Nueva columna"
+                >
+                  <Plus size={16} />
+                </button>
+              )}
+            </div>
 
-        {/* Add column inline form */}
-        {addingCol && onAddCol && (
-          <div className="bg-card border rounded-2xl p-4 space-y-3">
-            <p className="text-xs font-semibold">Nueva columna</p>
-            <Input placeholder="Nombre de la columna" value={newColName} onChange={(e) => setNewColName(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter" && newColName.trim()) { onAddCol(newColName.trim()); setNewColName(""); setAddingCol(false); } if (e.key === "Escape") { setAddingCol(false); setNewColName(""); } }}
-              className="h-10" autoFocus />
-            <div className="flex gap-2">
-              <Button className="flex-1 h-10 rounded-xl" disabled={!newColName.trim()} onClick={() => { onAddCol(newColName.trim()); setNewColName(""); setAddingCol(false); }}>Añadir</Button>
-              <button onClick={() => { setAddingCol(false); setNewColName(""); }} className="px-4 h-10 rounded-xl border text-muted-foreground hover:bg-secondary transition-colors"><X size={14} /></button>
+            {addingCol && canCreate && (
+              <div className="bg-card border rounded-2xl p-4 space-y-3">
+                <p className="text-xs font-semibold">Nueva columna</p>
+                <Input placeholder="Nombre de la columna" value={newColName} onChange={(e) => setNewColName(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Enter" && newColName.trim()) { handleAddCol(newColName.trim()); setNewColName(""); setAddingCol(false); } if (e.key === "Escape") { setAddingCol(false); setNewColName(""); } }}
+                  className="h-10" autoFocus />
+                <div className="flex gap-2">
+                  <Button className="flex-1 h-10 rounded-xl" disabled={!newColName.trim()} onClick={() => { handleAddCol(newColName.trim()); setNewColName(""); setAddingCol(false); }}>Añadir</Button>
+                  <button onClick={() => { setAddingCol(false); setNewColName(""); }} className="px-4 h-10 rounded-xl border text-muted-foreground hover:bg-secondary transition-colors"><X size={14} /></button>
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-2.5 min-h-[200px]">
+              <SortableContext items={view[colId(activeMobileCol)] ?? []} strategy={verticalListSortingStrategy}>
+                {renderCards(activeMobileCol)}
+              </SortableContext>
+              {renderAddForm(activeMobileCol)}
+              {(view[colId(activeMobileCol)]?.length ?? 0) === 0 && (
+                <div className="flex flex-col items-center justify-center py-16 text-center">
+                  <div className="w-12 h-12 rounded-2xl bg-secondary flex items-center justify-center mb-3">
+                    <Kanban size={20} className="text-muted-foreground/40" />
+                  </div>
+                  <p className="text-xs text-muted-foreground">Sin elementos en esta columna</p>
+                </div>
+              )}
             </div>
           </div>
         )}
 
-        {/* Active column cards */}
-        <div
-          onDragOver={(e) => { e.preventDefault(); onDragOver(activeMobileCol); }}
-          onDrop={() => onDrop(activeMobileCol)}
-          onDragLeave={onDragLeave}
-          className="space-y-2.5 min-h-[200px]"
-        >
-          {renderCards(activeMobileCol)}
-          {renderCreation(activeMobileCol)}
-          {getCount(activeMobileCol) === 0 && (
-            <div className="flex flex-col items-center justify-center py-16 text-center">
-              <div className="w-12 h-12 rounded-2xl bg-secondary flex items-center justify-center mb-3">
-                <Kanban size={20} className="text-muted-foreground/40" />
-              </div>
-              <p className="text-xs text-muted-foreground">Sin elementos en esta columna</p>
+        <DragOverlay dropAnimation={DROP_ANIMATION}>
+          {activeTask ? (
+            <div className="rotate-[1.5deg] scale-[1.02] shadow-2xl rounded-2xl cursor-grabbing">
+              <TaskView
+                task={activeTask} draggable
+                contact={activeTask.contact_id ? (allContacts.find((c) => c.id === activeTask.contact_id) ?? null) : null}
+              />
             </div>
-          )}
-        </div>
-      </div>
-
-      {/* ── Desktop: horizontal scroll kanban ── */}
-      <div className="hidden lg:block overflow-x-auto pb-4">
-        <div className="flex gap-4 min-w-max">
-          {columns.map((col) => (
-            <div key={col}
-              onDragOver={(e) => { e.preventDefault(); if (draggingCol) setColDragOver(col); }}
-              onDrop={() => { if (draggingCol) handleColDrop(col); else onDrop(col); }}
-              onDragLeave={() => { if (draggingCol) setColDragOver(null); else onDragLeave(); }}
-            >
-              <BoardColumn
-                name={col} count={getCount(col)}
-                cardDragOver={!draggingCol && dragOver === col}
-                colDragOver={!!draggingCol && colDragOver === col}
-                isBeingDragged={draggingCol === col}
-                onCardDragOver={() => { if (!draggingCol) onDragOver(col); }}
-                onCardDrop={() => { if (!draggingCol) onDrop(col); }}
-                onCardDragLeave={() => { if (!draggingCol) onDragLeave(); }}
-                onColDragStart={onReorderCols ? () => setDraggingCol(col) : undefined}
-                onColDragEnd={onReorderCols ? () => { setDraggingCol(null); setColDragOver(null); } : undefined}
-                onRename={onRenameCol ? (next) => onRenameCol(col, next) : undefined}
-                onDelete={onDeleteCol ? () => onDeleteCol(col) : undefined}
-                footer={renderCreation(col)}
-              >
-                {renderCards(col)}
-                {getCount(col) === 0 && (
-                  <div className="flex flex-col items-center justify-center py-8 text-center">
-                    <p className="text-xs text-muted-foreground/50">Sin elementos</p>
-                  </div>
-                )}
-              </BoardColumn>
+          ) : activeType === "column" && activeId != null ? (
+            <div className="rounded-2xl border bg-card shadow-2xl px-4 py-3.5 flex items-center gap-2 cursor-grabbing">
+              <GripVertical size={14} className="text-muted-foreground/50 shrink-0" />
+              <span className="text-sm font-semibold flex-1 truncate">{colName(activeId)}</span>
+              <span className="text-[11px] font-semibold text-muted-foreground bg-secondary w-6 h-6 rounded-full flex items-center justify-center shrink-0">
+                {view[String(activeId)]?.length ?? 0}
+              </span>
             </div>
-          ))}
-
-          {/* Add column (desktop) */}
-          {onAddCol && (addingCol ? (
-            <div className="w-72 rounded-2xl border bg-card p-4 h-fit space-y-3">
-              <Input placeholder="Nombre de la columna" value={newColName} onChange={(e) => setNewColName(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Enter" && newColName.trim()) { onAddCol(newColName.trim()); setNewColName(""); setAddingCol(false); } if (e.key === "Escape") setAddingCol(false); }}
-                className="h-9 text-sm" autoFocus />
-              <div className="flex gap-2">
-                <Button size="sm" onClick={() => { onAddCol(newColName.trim()); setNewColName(""); setAddingCol(false); }} className="flex-1 h-8 text-xs rounded-xl" disabled={!newColName.trim()}>Añadir</Button>
-                <button onClick={() => { setAddingCol(false); setNewColName(""); }} className="px-3 rounded-xl border text-muted-foreground hover:bg-secondary transition-colors"><X size={13} /></button>
-              </div>
-            </div>
-          ) : (
-            <button onClick={() => setAddingCol(true)}
-              className="flex items-center gap-2 h-10 px-4 rounded-2xl border border-dashed text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-secondary/40 transition-colors self-start">
-              <Plus size={14} /> Nueva columna
-            </button>
-          ))}
-        </div>
-      </div>
+          ) : null}
+        </DragOverlay>
+      </DndContext>
     </>
   );
 };
@@ -781,7 +922,10 @@ const CrmTareas = () => {
             />
 
             <p className="hidden lg:block text-[11px] text-muted-foreground/60">
-              Arrastra las tarjetas entre columnas · Haz clic en el nombre de una columna para renombrarla
+              Arrastra las tarjetas entre columnas · Arrastra el asa de una columna para reordenarla · Haz clic en su nombre para renombrarla
+            </p>
+            <p className="lg:hidden text-[11px] text-muted-foreground/60">
+              Mantén pulsada una tarjeta para reordenarla · Usa «Mover» para cambiarla de columna
             </p>
           </>
         )}
