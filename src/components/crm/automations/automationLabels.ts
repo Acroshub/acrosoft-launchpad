@@ -1,8 +1,9 @@
 // Textos e íconos del editor de Automatizaciones.
 import {
   Bell, Mail, MessageCircle, MessageSquare, Clock, GitBranch, Zap,
-  ClipboardList, CalendarDays, Users, DollarSign, Bot, Repeat,
+  ClipboardList, CalendarDays, Users, DollarSign, Repeat,
 } from "lucide-react";
+import WhatsAppIcon from "@/components/shared/WhatsAppIcon";
 import {
   CONDITION_OPS, VARIABLES, WEEKDAYS, triggerDef, variablesFor,
   type Step, type Trigger, type TriggerGroup, type VarDef, type VarGroup,
@@ -24,7 +25,7 @@ export const GROUP_ICON: Record<TriggerGroup, React.ElementType> = {
   Calendario: CalendarDays,
   Contactos: Users,
   Ventas: DollarSign,
-  "WhatsApp IA": Bot,
+  "WhatsApp IA": WhatsAppIcon,
   Programado: Repeat,
 };
 

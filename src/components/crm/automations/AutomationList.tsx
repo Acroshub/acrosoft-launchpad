@@ -22,8 +22,28 @@ import {
   type AutomationStatus, type AutomationSummary, type CrmAutomation,
 } from "@/hooks/useAutomations";
 import { cloneSteps } from "@/lib/automationTree";
-import { triggerDef, validateAutomation } from "../../../../supabase/functions/_shared/automation-core";
+import {
+  TRIGGER_GROUPS, triggerDef, validateAutomation, type TriggerGroup,
+} from "../../../../supabase/functions/_shared/automation-core";
 import { GROUP_ICON, TRIGGER_ICON } from "./automationLabels";
+
+// Tipo de disparador para organizar el listado. "none" = todavía sin disparador.
+type GroupKey = TriggerGroup | "none";
+type GroupFilter = "all" | GroupKey;
+const GROUP_ORDER: GroupKey[] = [...TRIGGER_GROUPS, "none"];
+const GROUP_TITLE = (g: GroupKey) => (g === "none" ? "Sin disparador" : g);
+const GROUP_ICON_OF = (g: GroupKey) => (g === "none" ? TRIGGER_ICON : GROUP_ICON[g]);
+const GROUP_FILTER_KEY = "crm_automations_group";
+
+/** Tipos de disparador que tiene una automatización (sin repetir, en orden de aparición). */
+const groupsOf = (row: AutomationSummary): GroupKey[] => {
+  const out: GroupKey[] = [];
+  for (const t of row.triggers) {
+    const g = triggerDef(t.type)?.group;
+    if (g && !out.includes(g)) out.push(g);
+  }
+  return out.length ? out : ["none"];
+};
 
 const STATUS_LABEL: Record<AutomationStatus, string> = { active: "Activa", paused: "Pausada", draft: "Borrador" };
 const STATUS_TONE: Record<AutomationStatus, string> = {
@@ -44,6 +64,14 @@ const AutomationList = ({ onOpen }: { onOpen: (id: string) => void }) => {
 
   const [search, setSearch] = useState("");
   const [accountFilter, setAccountFilter] = useState<AccountFilter>("all");
+  const [groupFilter, setGroupFilterState] = useState<GroupFilter>(() => {
+    const saved = localStorage.getItem(GROUP_FILTER_KEY);
+    return saved && (saved === "all" || (GROUP_ORDER as string[]).includes(saved)) ? (saved as GroupFilter) : "all";
+  });
+  const setGroupFilter = (g: GroupFilter) => {
+    setGroupFilterState(g);
+    localStorage.setItem(GROUP_FILTER_KEY, g);
+  };
   const [toDelete, setToDelete] = useState<AutomationSummary | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -64,6 +92,27 @@ const AutomationList = ({ onOpen }: { onOpen: (id: string) => void }) => {
       .sort((a, b) => Number(b.is_own) - Number(a.is_own) || a.account_name.localeCompare(b.account_name, "es")
         || b.updated_at.localeCompare(a.updated_at));
   }, [rows, search, accountFilter]);
+
+  // Cuántas hay de cada tipo (una con disparadores de dos tipos cuenta en ambos)
+  const groupCounts = useMemo(() => {
+    const counts = new Map<GroupKey, number>();
+    filtered.forEach((r) => groupsOf(r).forEach((g) => counts.set(g, (counts.get(g) ?? 0) + 1)));
+    return counts;
+  }, [filtered]);
+
+  // Pestañas: solo los tipos que existen, más el que está elegido aunque quede vacío
+  const groupTabs = GROUP_ORDER.filter((g) => groupCounts.has(g) || g === groupFilter);
+
+  // "Todas" = secciones por el tipo del primer disparador; un tipo = las que tienen alguno de ese tipo
+  const sections = useMemo((): { group: GroupKey; rows: AutomationSummary[] }[] => {
+    if (groupFilter !== "all") {
+      return [{ group: groupFilter, rows: filtered.filter((r) => groupsOf(r).includes(groupFilter)) }];
+    }
+    return GROUP_ORDER
+      .map((g) => ({ group: g, rows: filtered.filter((r) => groupsOf(r)[0] === g) }))
+      .filter((s) => s.rows.length > 0);
+  }, [filtered, groupFilter]);
+  const visibleCount = sections.reduce((n, s) => n + s.rows.length, 0);
 
   const handleCreate = async () => {
     try {
@@ -135,6 +184,10 @@ const AutomationList = ({ onOpen }: { onOpen: (id: string) => void }) => {
 
   const openElsewhere = (row: AutomationSummary) =>
     ctx?.switchAccount(row.user_id, { view: "comunicaciones", openAutomationId: row.id });
+  const open = (row: AutomationSummary) => {
+    if (row.is_own) onOpen(row.id);
+    else openElsewhere(row);
+  };
 
   return (
     <div className="space-y-5">
@@ -168,114 +221,74 @@ const AutomationList = ({ onOpen }: { onOpen: (id: string) => void }) => {
         )}
       </div>
 
+      {!isLoading && rows.length > 0 && (
+        <div className="-mx-1 px-1 overflow-x-auto scrollbar-none">
+          <div className="flex gap-1.5 w-max" role="tablist" aria-label="Tipo de disparador">
+            {(["all", ...groupTabs] as GroupFilter[]).map((g) => {
+              const active = groupFilter === g;
+              const Icon = g === "all" ? Workflow : GROUP_ICON_OF(g);
+              const count = g === "all" ? filtered.length : groupCounts.get(g) ?? 0;
+              return (
+                <button
+                  key={g}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setGroupFilter(g)}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors",
+                    active
+                      ? "bg-foreground text-background border-foreground"
+                      : "bg-card text-muted-foreground hover:text-foreground hover:border-foreground/30",
+                  )}
+                >
+                  <Icon size={13} />
+                  {g === "all" ? "Todas" : GROUP_TITLE(g)}
+                  <span className={cn("tabular-nums", active ? "opacity-70" : "opacity-60")}>{count}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {isLoading ? (
         <div className="flex justify-center py-16"><Loader2 size={22} className="animate-spin text-muted-foreground" /></div>
-      ) : filtered.length === 0 ? (
+      ) : visibleCount === 0 ? (
         <div className="rounded-2xl border border-dashed py-14 px-6 text-center space-y-3">
           <div className="w-11 h-11 rounded-xl bg-primary/10 text-primary flex items-center justify-center mx-auto">
             <Workflow size={20} />
           </div>
           <div className="space-y-1">
-            <p className="text-sm font-medium">{rows.length ? "Nada coincide con la búsqueda" : "Todavía no hay automatizaciones"}</p>
+            <p className="text-sm font-medium">
+              {!rows.length
+                ? "Todavía no hay automatizaciones"
+                : filtered.length && groupFilter !== "all"
+                  ? `No hay automatizaciones de ${GROUP_TITLE(groupFilter)}`
+                  : "Nada coincide con la búsqueda"}
+            </p>
             {!rows.length && (
               <p className="text-xs text-muted-foreground">Crea una para avisar de formularios, citas, ventas o mensajes de WhatsApp.</p>
             )}
           </div>
         </div>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {filtered.map((row) => {
-            const def = triggerDef(row.triggers[0]?.type);
-            const Icon = def ? GROUP_ICON[def.group] : TRIGGER_ICON;
-            const triggerText = def
-              ? `${def.label}${row.triggers.length > 1 ? ` y ${row.triggers.length - 1} más` : ""}`
-              : "Sin disparador";
-            const busy = busyId === row.id;
+        <div className="space-y-6">
+          {sections.map(({ group, rows: sectionRows }) => {
+            const SectionIcon = GROUP_ICON_OF(group);
             return (
-              <div
-                key={row.id}
-                role="button"
-                tabIndex={0}
-                onClick={() => (row.is_own ? onOpen(row.id) : openElsewhere(row))}
-                onKeyDown={(e) => { if (e.key === "Enter") (row.is_own ? onOpen(row.id) : openElsewhere(row)); }}
-                className="group rounded-2xl border bg-card p-4 flex flex-col gap-3 cursor-pointer transition-all hover:border-primary/40 hover:shadow-sm"
-              >
-                <div className="flex items-start gap-3">
-                  <span className="w-9 h-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                    <Icon size={16} />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold leading-snug line-clamp-2 break-words">{row.name}</p>
-                    <p className="text-xs text-muted-foreground truncate mt-0.5">{triggerText}</p>
-                  </div>
-                  {row.is_own ? (
-                    <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
-                      {busy ? (
-                        <Loader2 size={15} className="animate-spin text-muted-foreground m-1.5" />
-                      ) : row.status !== "draft" && (
-                        // Pausar / reanudar lo publicado. Un borrador se publica desde el editor.
-                        <Switch
-                          checked={row.status === "active"}
-                          onCheckedChange={(on) => handleToggle(row, on)}
-                          aria-label={row.status === "active" ? "Pausar" : "Activar"}
-                        />
-                      )}
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <button type="button" aria-label="Más opciones" className="p-1.5 rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground">
-                            <MoreHorizontal size={16} />
-                          </button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem onClick={() => onOpen(row.id)}><Pencil size={14} className="mr-2" />Editar</DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => handleDuplicate(row)}><Copy size={14} className="mr-2" />Duplicar</DropdownMenuItem>
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem onClick={() => setToDelete(row)} className="text-destructive focus:text-destructive">
-                            <Trash2 size={14} className="mr-2" />Eliminar
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </div>
-                  ) : (
-                    <span className="shrink-0 text-muted-foreground group-hover:text-primary p-1" title={`Abrir en ${row.account_name}`}>
-                      <ExternalLink size={15} />
-                    </span>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                  <span className={cn("rounded-full px-2 py-0.5 font-medium", STATUS_TONE[row.status])}>{STATUS_LABEL[row.status]}</span>
-                  {row.has_draft && row.status !== "draft" && (
-                    <span className="rounded-full px-2 py-0.5 font-medium bg-amber-500/10 text-amber-700 dark:text-amber-400">Cambios sin publicar</span>
-                  )}
-                  {isMain && (
-                    <span className={cn("rounded-full px-2 py-0.5 font-medium",
-                      row.is_own ? "bg-secondary text-muted-foreground" : "bg-sky-500/10 text-sky-700 dark:text-sky-400")}>
-                      {row.is_own ? "Esta cuenta" : row.account_name}
-                    </span>
-                  )}
-                  {row.errors_count > 0 && (
-                    <span
-                      className="rounded-full px-2 py-0.5 font-medium bg-destructive/10 text-destructive inline-flex items-center gap-1"
-                      title={row.last_error ?? undefined}
-                    >
-                      <AlertTriangle size={11} /> {row.errors_count} {row.errors_count === 1 ? "error" : "errores"}
-                    </span>
-                  )}
-                </div>
-
-                <div className="mt-auto pt-2 border-t flex items-center justify-between text-[11px] text-muted-foreground">
-                  <span>{row.runs_count} {row.runs_count === 1 ? "ejecución" : "ejecuciones"}</span>
-                  <span>
-                    {row.last_run_at
-                      ? `Última ${formatDistanceToNow(new Date(row.last_run_at), { addSuffix: true, locale: es })}`
-                      : "Sin ejecuciones"}
-                  </span>
-                </div>
-                {!row.is_own && (
-                  <p className="-mt-1 text-[11px] text-muted-foreground">Se edita dentro de {row.account_name}.</p>
+              <section key={group} className="space-y-2.5">
+                {groupFilter === "all" && (
+                  <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    <SectionIcon size={14} />
+                    {GROUP_TITLE(group)}
+                    <span className="font-normal tabular-nums">{sectionRows.length}</span>
+                  </h2>
                 )}
-              </div>
+                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                  {sectionRows.map(renderCard)}
+                </div>
+              </section>
             );
           })}
         </div>
@@ -290,6 +303,101 @@ const AutomationList = ({ onOpen }: { onOpen: (id: string) => void }) => {
       />
     </div>
   );
+
+  function renderCard(row: AutomationSummary) {
+    const def = triggerDef(row.triggers[0]?.type);
+    const Icon = def ? GROUP_ICON[def.group] : TRIGGER_ICON;
+    const triggerText = def
+      ? `${def.label}${row.triggers.length > 1 ? ` y ${row.triggers.length - 1} más` : ""}`
+      : "Sin disparador";
+    const busy = busyId === row.id;
+    return (
+      <div
+        key={row.id}
+        role="button"
+        tabIndex={0}
+        onClick={() => open(row)}
+        onKeyDown={(e) => { if (e.key === "Enter") open(row); }}
+        className="group rounded-2xl border bg-card p-4 flex flex-col gap-3 cursor-pointer transition-all hover:border-primary/40 hover:shadow-sm"
+      >
+        <div className="flex items-start gap-3">
+          <span className="w-9 h-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
+            <Icon size={16} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold leading-snug line-clamp-2 break-words">{row.name}</p>
+            <p className="text-xs text-muted-foreground truncate mt-0.5">{triggerText}</p>
+          </div>
+          {row.is_own ? (
+            <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+              {busy ? (
+                <Loader2 size={15} className="animate-spin text-muted-foreground m-1.5" />
+              ) : row.status !== "draft" && (
+                // Pausar / reanudar lo publicado. Un borrador se publica desde el editor.
+                <Switch
+                  checked={row.status === "active"}
+                  onCheckedChange={(on) => handleToggle(row, on)}
+                  aria-label={row.status === "active" ? "Pausar" : "Activar"}
+                />
+              )}
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button type="button" aria-label="Más opciones" className="p-1.5 rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground">
+                    <MoreHorizontal size={16} />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onClick={() => onOpen(row.id)}><Pencil size={14} className="mr-2" />Editar</DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => handleDuplicate(row)}><Copy size={14} className="mr-2" />Duplicar</DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={() => setToDelete(row)} className="text-destructive focus:text-destructive">
+                    <Trash2 size={14} className="mr-2" />Eliminar
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          ) : (
+            <span className="shrink-0 text-muted-foreground group-hover:text-primary p-1" title={`Abrir en ${row.account_name}`}>
+              <ExternalLink size={15} />
+            </span>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+          <span className={cn("rounded-full px-2 py-0.5 font-medium", STATUS_TONE[row.status])}>{STATUS_LABEL[row.status]}</span>
+          {row.has_draft && row.status !== "draft" && (
+            <span className="rounded-full px-2 py-0.5 font-medium bg-amber-500/10 text-amber-700 dark:text-amber-400">Cambios sin publicar</span>
+          )}
+          {isMain && (
+            <span className={cn("rounded-full px-2 py-0.5 font-medium",
+              row.is_own ? "bg-secondary text-muted-foreground" : "bg-sky-500/10 text-sky-700 dark:text-sky-400")}>
+              {row.is_own ? "Esta cuenta" : row.account_name}
+            </span>
+          )}
+          {row.errors_count > 0 && (
+            <span
+              className="rounded-full px-2 py-0.5 font-medium bg-destructive/10 text-destructive inline-flex items-center gap-1"
+              title={row.last_error ?? undefined}
+            >
+              <AlertTriangle size={11} /> {row.errors_count} {row.errors_count === 1 ? "error" : "errores"}
+            </span>
+          )}
+        </div>
+
+        <div className="mt-auto pt-2 border-t flex items-center justify-between text-[11px] text-muted-foreground">
+          <span>{row.runs_count} {row.runs_count === 1 ? "ejecución" : "ejecuciones"}</span>
+          <span>
+            {row.last_run_at
+              ? `Última ${formatDistanceToNow(new Date(row.last_run_at), { addSuffix: true, locale: es })}`
+              : "Sin ejecuciones"}
+          </span>
+        </div>
+        {!row.is_own && (
+          <p className="-mt-1 text-[11px] text-muted-foreground">Se edita dentro de {row.account_name}.</p>
+        )}
+      </div>
+    );
+  }
 };
 
 export default AutomationList;
