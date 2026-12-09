@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { useStaffPermissions } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Code, Copy, Check, Globe, Clock, Calendar, ArrowLeft, Link2, Loader2, Trash2, CheckCircle2, Unlink, Bell, ShieldAlert, ChevronRight, ChevronLeft } from "lucide-react";
+import { Copy, Globe, Clock, Calendar, ArrowLeft, Link2, Loader2, Trash2, CheckCircle2, Unlink, ShieldAlert, ChevronRight, ChevronLeft } from "lucide-react";
 import { useCreateCalendarConfig, useUpdateCalendarConfig, useDeleteCalendarConfig, useForms, useCreateForm, useBusinessProfile } from "@/hooks/useCrmData";
 import type { CrmCalendarConfig as CalendarData } from "@/lib/supabase";
 import { americaTimezones, browserAmericaTimezone, timezoneLabel } from "@/lib/timezones";
@@ -10,7 +10,6 @@ import { toast } from "sonner";
 import DeleteConfirmDialog from "@/components/shared/DeleteConfirmDialog";
 import PublicViewLinkCard from "./PublicViewLinkCard";
 import WeeklySchedulePicker, { WeeklySchedule, DEFAULT_WEEKLY_SCHEDULE } from "@/components/shared/WeeklySchedulePicker";
-import ReminderRulesEditor, { ReminderRule } from "@/components/shared/ReminderRulesEditor";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -72,12 +71,11 @@ interface Props {
   /** Called when Google Calendar connection is updated */
   onGoogleConnected?: () => void;
   /** Jump directly to this sidebar section when opening an existing calendar */
-  initialSection?: "general" | "horarios" | "integraciones" | "enlace" | "notificaciones";
+  initialSection?: "general" | "horarios" | "integraciones" | "enlace";
 }
 
 const CrmCalendarConfig = ({ onBack, existingCalendar, onCreated, onGoogleConnected, initialSection }: Props) => {
-  const { can, canItem } = useStaffPermissions();
-  const canEditReminders = can("recordatorios", "create");
+  const { canItem } = useStaffPermissions();
   const { data: forms = [] } = useForms();
   const { data: businessProfile } = useBusinessProfile();
   const createConfig = useCreateCalendarConfig();
@@ -85,7 +83,7 @@ const CrmCalendarConfig = ({ onBack, existingCalendar, onCreated, onGoogleConnec
   const deleteConfig = useDeleteCalendarConfig();
   const createForm   = useCreateForm();
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
-  type Section = "general" | "horarios" | "integraciones" | "enlace" | "notificaciones" | "avanzado";
+  type Section = "general" | "horarios" | "integraciones" | "enlace" | "avanzado";
   const [activeSection, setActiveSection] = useState<Section>(
     initialSection && existingCalendar ? initialSection : "general"
   );
@@ -93,12 +91,9 @@ const CrmCalendarConfig = ({ onBack, existingCalendar, onCreated, onGoogleConnec
   const isNew = existingCalendar === null;
 
   const [name, setName]                   = useState("");
-  const [description, setDescription]     = useState("");
   const [duration, setDuration]           = useState<15 | 30 | 60>(30);
-  const [bufferTime, setBufferTime]       = useState(0);
   const [linkedFormId, setLinkedFormId]   = useState<string | null>(null);
   const [availability, setAvailability]   = useState<WeeklySchedule>(DEFAULT_WEEKLY_SCHEDULE);
-  const [reminderRules, setReminderRules] = useState<ReminderRule[]>([]);
   const [timezone, setTimezone]               = useState(() => browserAmericaTimezone());
   // For new calendars, inherit business profile timezone once it loads
   useEffect(() => {
@@ -106,11 +101,7 @@ const CrmCalendarConfig = ({ onBack, existingCalendar, onCreated, onGoogleConnec
   }, [isNew, businessProfile?.timezone]);
   const [minAdvanceHours, setMinAdvanceHours] = useState(1);
   const [maxFutureDays, setMaxFutureDays]     = useState(60);
-  const [embedTab, setEmbedTab]           = useState<"iframe" | "js">("iframe");
-  const [copied, setCopied]               = useState(false);
   const [saving, setSaving]               = useState(false);
-  const [pixelId, setPixelId]             = useState("");
-  const [useFormPixel, setUseFormPixel]   = useState(false);
   const [mobileShowContent, setMobileShowContent] = useState(!!initialSection && !!existingCalendar);
   const [autoSaveStatus, setAutoSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
 
@@ -119,26 +110,20 @@ const CrmCalendarConfig = ({ onBack, existingCalendar, onCreated, onGoogleConnec
   const autoSaveTimer   = useRef<ReturnType<typeof setTimeout>>();
   const updateConfigRef = useRef(updateConfig);
   updateConfigRef.current = updateConfig;
-  const formsRef = useRef(forms);
-  formsRef.current = forms;
 
   // Populate form when editing an existing calendar
   useEffect(() => {
     if (existingCalendar) {
       setName(existingCalendar.name ?? "");
-      setDescription(existingCalendar.description ?? "");
       {
         const raw = existingCalendar.duration_min ?? 30;
         setDuration(raw === 15 || raw === 60 ? raw : 30);
       }
-      setBufferTime(existingCalendar.buffer_min ?? 10);
       setLinkedFormId(existingCalendar.linked_form_id ?? null);
       setAvailability(normalizeAvail(existingCalendar.availability));
-      setReminderRules((existingCalendar.reminder_rules as unknown as ReminderRule[] | null) ?? []);
       setTimezone(existingCalendar.timezone ?? browserAmericaTimezone());
       setMinAdvanceHours(existingCalendar.min_advance_hours ?? 1);
       setMaxFutureDays(existingCalendar.max_future_days ?? 60);
-      setPixelId(existingCalendar.facebook_pixel_id ?? "");
     }
   }, [existingCalendar]);
 
@@ -150,24 +135,17 @@ const CrmCalendarConfig = ({ onBack, existingCalendar, onCreated, onGoogleConnec
     setAutoSaveStatus("saving");
     autoSaveTimer.current = setTimeout(async () => {
       try {
-        const linkedForm = formsRef.current.find(f => f.id === linkedFormId);
-        const fbPixel = useFormPixel && linkedForm?.facebook_pixel_id
-          ? linkedForm.facebook_pixel_id
-          : pixelId.replace(/\D/g, "") || null;
         await updateConfigRef.current.mutateAsync({
           id: existingCalendar!.id,
           name: name.trim() || "Sin nombre",
-          description: description || null,
           duration_min: duration,
-          buffer_min: bufferTime,
+          buffer_min: 0, // sin margen entre citas
           timezone,
           min_advance_hours: minAdvanceHours,
           max_future_days: maxFutureDays,
           linked_form_id: linkedFormId,
           availability,
           schedule_interval: duration,
-          reminder_rules: reminderRules as unknown as any,
-          facebook_pixel_id: fbPixel,
         });
         setAutoSaveStatus("saved");
         setTimeout(() => setAutoSaveStatus("idle"), 2000);
@@ -177,27 +155,9 @@ const CrmCalendarConfig = ({ onBack, existingCalendar, onCreated, onGoogleConnec
     }, 800);
     return () => clearTimeout(autoSaveTimer.current);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [name, description, duration, bufferTime, linkedFormId, availability, timezone, minAdvanceHours, maxFutureDays, pixelId, useFormPixel, reminderRules]);
+  }, [name, duration, linkedFormId, availability, timezone, minAdvanceHours, maxFutureDays]);
 
   const calendarUid = existingCalendar?.id ?? "";
-  const makeIframe = (lang: "es" | "en") => calendarUid
-    ? `<iframe\n  src="${window.location.origin}/book/${calendarUid}?lang=${lang}"\n  width="100%"\n  height="700"\n  frameborder="0"\n  style="border:none;border-radius:12px;"\n></iframe>`
-    : "";
-  const makeJs = (lang: "es" | "en") => calendarUid
-    ? `<div id="acrosoft-cal-${calendarUid}-${lang}"></div>\n<script>\n  (function(){\n    var i=document.createElement('iframe');\n    i.src='${window.location.origin}/book/${calendarUid}?lang=${lang}';\n    i.width='100%';i.height='700';i.frameBorder='0';\n    i.style.borderRadius='12px';\n    document.getElementById('acrosoft-cal-${calendarUid}-${lang}').appendChild(i);\n  })();\n</script>`
-    : "";
-  const iframeCodeEs = makeIframe("es");
-  const iframeCodeEn = makeIframe("en");
-  const jsCodeEs = makeJs("es");
-  const jsCodeEn = makeJs("en");
-  const activeCodeEs = embedTab === "iframe" ? iframeCodeEs : jsCodeEs;
-  const activeCodeEn = embedTab === "iframe" ? iframeCodeEn : jsCodeEn;
-
-  const handleCopy = () => {
-    navigator.clipboard.writeText(activeCodeEs + "\n\n" + activeCodeEn);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
 
   const resolveFormId = async (): Promise<string | null> => {
     if (linkedFormId) return linkedFormId;
@@ -237,21 +197,14 @@ const CrmCalendarConfig = ({ onBack, existingCalendar, onCreated, onGoogleConnec
       const formId = await resolveFormId();
       const payload = {
         name: name.trim(),
-        description: description || null,
         duration_min: duration,
-        buffer_min: bufferTime,
+        buffer_min: 0, // sin margen entre citas
         timezone,
         min_advance_hours: minAdvanceHours,
         max_future_days: maxFutureDays,
         linked_form_id: formId,
         availability,
         schedule_interval: duration,
-        reminder_rules: reminderRules as unknown as any,
-        facebook_pixel_id: (() => {
-          const linkedForm = forms.find(f => f.id === formId);
-          if (useFormPixel && linkedForm?.facebook_pixel_id) return linkedForm.facebook_pixel_id;
-          return pixelId.replace(/\D/g, "") || null;
-        })(),
       };
 
       if (isNew) {
@@ -267,10 +220,6 @@ const CrmCalendarConfig = ({ onBack, existingCalendar, onCreated, onGoogleConnec
     } finally {
       setSaving(false);
     }
-  };
-
-  const handleRulesChange = (newRules: ReminderRule[]) => {
-    setReminderRules(newRules);
   };
 
   const handleConfirmDelete = async () => {
@@ -292,8 +241,7 @@ const CrmCalendarConfig = ({ onBack, existingCalendar, onCreated, onGoogleConnec
     { id: "general",        label: "General",         desc: "Nombre, duración y formulario",   icon: Calendar },
     { id: "horarios",       label: "Disponibilidad",  desc: "Días y horarios de atención",      icon: Clock },
     { id: "integraciones",  label: "Integraciones",   desc: "Google Calendar y sincronización", icon: Link2,       onlyEdit: true },
-    { id: "enlace",         label: "Enlace & Embed",  desc: "Reservas, solo lectura e iFrame",             icon: Globe,       onlyEdit: true },
-    { id: "notificaciones", label: "Notificaciones",  desc: "Recordatorios automáticos",        icon: Bell,        onlyEdit: true },
+    { id: "enlace",         label: "Enlace",  desc: "Reservas y solo lectura",   icon: Globe,       onlyEdit: true },
     { id: "avanzado",       label: "Avanzado",        desc: "Zona de peligro",                  icon: ShieldAlert, onlyEdit: true },
   ];
   const visibleNav = navItems.filter(n => !n.onlyEdit || !isNew);
@@ -455,19 +403,10 @@ const CrmCalendarConfig = ({ onBack, existingCalendar, onCreated, onGoogleConnec
                 />
               </Field>
 
-              <Field label="Descripción breve">
-                <Input
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  className="h-10 text-base md:text-sm"
-                  placeholder="Ej: Consulta inicial sin costo"
-                />
-              </Field>
-
               <Field label="Formulario vinculado">
                 <select
                   value={linkedFormId ?? ""}
-                  onChange={(e) => { setLinkedFormId(e.target.value || null); setUseFormPixel(false); }}
+                  onChange={(e) => setLinkedFormId(e.target.value || null)}
                   className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-base md:text-sm focus:outline-none focus:ring-2 focus:ring-ring appearance-none"
                 >
                   <option value="">Sin formulario (se creará uno básico)</option>
@@ -476,40 +415,6 @@ const CrmCalendarConfig = ({ onBack, existingCalendar, onCreated, onGoogleConnec
                   ))}
                 </select>
               </Field>
-
-              {(() => {
-                const linkedForm = forms.find(f => f.id === linkedFormId);
-                const formPixel = linkedForm?.facebook_pixel_id ?? null;
-                return (
-                  <Field label="Pixel de Facebook (opcional)">
-                    {formPixel && (
-                      <label className="flex items-center gap-2 mb-2 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={useFormPixel}
-                          onChange={(e) => setUseFormPixel(e.target.checked)}
-                          className="rounded border-input"
-                        />
-                        <span className="text-xs text-muted-foreground">
-                          Usar pixel del formulario vinculado
-                          <span className="ml-1 font-mono text-[11px] text-foreground/60">({formPixel})</span>
-                        </span>
-                      </label>
-                    )}
-                    {!useFormPixel && (
-                      <Input
-                        value={pixelId}
-                        onChange={(e) => setPixelId(e.target.value)}
-                        placeholder="Ej: 1234567890123456"
-                        className="h-10 text-base md:text-sm font-mono"
-                      />
-                    )}
-                    <p className="text-[10px] text-muted-foreground mt-1">
-                      Se activa ViewContent al cargar el calendario y Lead al confirmar una cita.
-                    </p>
-                  </Field>
-                );
-              })()}
 
               <Field label="Zona horaria del negocio">
                 <select
@@ -526,7 +431,7 @@ const CrmCalendarConfig = ({ onBack, existingCalendar, onCreated, onGoogleConnec
                 </p>
               </Field>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4">
                 <Field label="Duración de cada cita">
                   <select
                     value={duration}
@@ -539,18 +444,6 @@ const CrmCalendarConfig = ({ onBack, existingCalendar, onCreated, onGoogleConnec
                   </select>
                   <p className="text-[10px] text-muted-foreground mt-1">
                     Cada cita dura este tiempo y la grilla arranca un slot cada este intervalo.
-                  </p>
-                </Field>
-                <Field label="Tiempo entre citas (min)">
-                  <Input
-                    type="number"
-                    min={0}
-                    value={bufferTime}
-                    onChange={(e) => setBufferTime(Number(e.target.value))}
-                    className="h-10 text-base md:text-sm"
-                  />
-                  <p className="text-[10px] text-muted-foreground mt-1">
-                    Margen adicional entre citas consecutivas.
                   </p>
                 </Field>
               </div>
@@ -716,58 +609,6 @@ const CrmCalendarConfig = ({ onBack, existingCalendar, onCreated, onGoogleConnec
                 canEdit={canItem("calendarios", existingCalendar!.id, "edit")}
               />
 
-              {/* Embed */}
-              <div className="bg-card border rounded-2xl p-6 space-y-4">
-                <div className="flex items-center gap-2">
-                  <Code size={15} className="text-muted-foreground" />
-                  <h2 className="text-sm font-semibold">Incrustar en tu sitio web</h2>
-                </div>
-                <p className="text-[11px] text-muted-foreground -mt-1">
-                  Elige el tipo de código e incorpóralo donde quieras en tu sitio.
-                </p>
-                <div className="flex gap-2">
-                  {(["iframe", "js"] as const).map((tab) => (
-                    <button
-                      key={tab}
-                      onClick={() => setEmbedTab(tab)}
-                      className={`px-4 py-2 rounded-lg text-xs font-semibold border transition-all ${
-                        embedTab === tab ? "bg-primary text-white border-primary" : "border-border text-muted-foreground hover:text-foreground"
-                      }`}
-                    >
-                      {tab === "iframe" ? "iFrame" : "JavaScript"}
-                    </button>
-                  ))}
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  {embedTab === "iframe"
-                    ? "Copia y pega el código del idioma que necesites. Ambos apuntan al mismo calendario."
-                    : "Ideal si quieres mayor control sobre el estilo y comportamiento del calendario."}
-                </p>
-                <div className="space-y-3">
-                  {(["es", "en"] as const).map((lang) => {
-                    const code = lang === "es" ? activeCodeEs : activeCodeEn;
-                    return (
-                      <div key={lang} className="space-y-1">
-                        <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide">
-                          {lang === "es" ? "🇪🇸 Español" : "🇺🇸 English"}
-                        </p>
-                        <div className="relative">
-                          <pre className="bg-secondary/40 border rounded-xl p-4 pr-20 text-xs font-mono text-foreground overflow-x-auto leading-relaxed whitespace-pre">
-                            {code}
-                          </pre>
-                          <button
-                            onClick={() => { navigator.clipboard.writeText(code); setCopied(true); setTimeout(() => setCopied(false), 2000); }}
-                            className="absolute top-3 right-3 flex items-center gap-1.5 text-[11px] font-medium border rounded-lg px-3 py-1.5 bg-background hover:bg-secondary transition-all"
-                          >
-                            {copied ? <Check size={12} /> : <Copy size={12} />}
-                            {copied ? "Copiado" : "Copiar"}
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
             </div>
           )}
 
@@ -792,29 +633,6 @@ const CrmCalendarConfig = ({ onBack, existingCalendar, onCreated, onGoogleConnec
                   <Trash2 size={13} /> Eliminar calendario
                 </Button>
               </div>
-            </div>
-          )}
-
-          {/* ── Notificaciones ── */}
-          {activeSection === "notificaciones" && !isNew && (
-            <div className="bg-card border rounded-2xl p-6 space-y-4">
-              <div className="flex items-center gap-2">
-                <Bell size={15} className="text-muted-foreground" />
-                <h2 className="text-sm font-semibold">Notificaciones automáticas</h2>
-              </div>
-              <p className="text-xs text-muted-foreground -mt-2">
-                Se enviarán automáticamente antes o después de cada cita agendada en este calendario.
-              </p>
-              {canEditReminders ? (
-                <>
-                  <ReminderRulesEditor rules={reminderRules} onChange={handleRulesChange} />
-                  {isNew && (
-                    <p className="text-xs text-muted-foreground">Las notificaciones se guardarán al crear el calendario.</p>
-                  )}
-                </>
-              ) : (
-                <p className="text-xs text-muted-foreground">No tienes permiso para editar notificaciones.</p>
-              )}
             </div>
           )}
 
