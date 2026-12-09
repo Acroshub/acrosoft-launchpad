@@ -15,6 +15,7 @@ import DeleteConfirmDialog from "@/components/shared/DeleteConfirmDialog";
 import { useForms, useCreateForm, useUpdateForm, useDeleteForm, useServices } from "@/hooks/useCrmData";
 import { useIsMainAdmin, useStaffPermissions } from "@/hooks/useAuth";
 import type { CrmForm } from "@/lib/supabase";
+import FormCanvas from "./FormCanvas";
 
 const ONBOARDING_FORM_ID = "b733e0c5-60d4-414d-896a-5ce459b07eaf";
 import { toast } from "sonner";
@@ -22,7 +23,7 @@ import type { ReminderRule } from "@/components/shared/ReminderRulesEditor";
 
 // {VAR_DB} — campos del formulario se guardarán en Supabase por negocio
 
-interface FormSection {
+export interface FormSection {
   id: string;
   name: string;
   subtitle?: string;
@@ -61,7 +62,7 @@ interface SubField {
   type: SubFieldType;
 }
 
-interface FormField {
+export interface FormField {
   id: string;
   label: string;
   type: FieldType;
@@ -191,6 +192,7 @@ const FieldRow = ({
   onChangeDocKey,
   onDelete,
   isExistingForm = false,
+  variant = "row",
 }: {
   field: FormField;
   onToggleRequired: () => void;
@@ -209,7 +211,11 @@ const FieldRow = ({
   onChangeDocKey: (v: string) => void;
   onDelete: () => void;
   isExistingForm?: boolean;
+  /** "panel": versión apilada para el panel lateral de configuración (sin sangría ni asa de arrastre). */
+  variant?: "row" | "panel";
 }) => {
+  const isPanel = variant === "panel";
+  const indent = isPanel ? "" : "pl-11";
   // Los servicios son solo del superadmin: nadie más puede poner ese campo en un formulario.
   const canUseServices = useIsMainAdmin();
   const Icon = typeIcon(field.type);
@@ -218,30 +224,30 @@ const FieldRow = ({
   const [docKeyEditState, setDocKeyEditState] = useState<"idle" | "warning" | "editing">("idle");
 
   return (
-    <div className="bg-card border rounded-2xl p-4 space-y-3">
-      <div className="flex items-center gap-3 flex-wrap">
-        <GripVertical size={14} className="text-muted-foreground/30 shrink-0 cursor-grab" />
+    <div className={isPanel ? "space-y-4" : "bg-card border rounded-2xl p-4 space-y-3"}>
+      <div className={isPanel ? "flex flex-col gap-3" : "flex items-center gap-3 flex-wrap"}>
+        {!isPanel && <GripVertical size={14} className="text-muted-foreground/30 shrink-0 cursor-grab" />}
 
         {/* Type icon */}
-        <div className="w-8 h-8 rounded-lg bg-secondary flex items-center justify-center shrink-0">
+        {!isPanel && <div className="w-8 h-8 rounded-lg bg-secondary flex items-center justify-center shrink-0">
           <Icon size={13} className="text-muted-foreground" />
-        </div>
+        </div>}
 
         {/* Label */}
         <Input
           value={field.label}
           onChange={(e) => onChangeLabel(e.target.value)}
-          className="h-9 text-base md:text-sm flex-1 min-w-[140px]"
+          className={`h-9 text-base md:text-sm ${isPanel ? "w-full" : "flex-1 min-w-[140px]"}`}
           placeholder="Nombre del campo"
         />
 
         {/* Type selector */}
-        <div className="relative shrink-0">
+        <div className={`relative ${isPanel ? "w-full" : "shrink-0"}`}>
           <select
             value={field.type}
             onChange={(e) => onChangeType(e.target.value as FieldType)}
             disabled={field.locked}
-            className={`h-9 rounded-lg border bg-background text-base md:text-xs pl-3 pr-8 appearance-none focus:outline-none focus:ring-1 focus:ring-primary ${field.locked ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}
+            className={`h-9 ${isPanel ? "w-full" : ""} rounded-lg border bg-background text-base md:text-xs pl-3 pr-8 appearance-none focus:outline-none focus:ring-1 focus:ring-primary ${field.locked ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}
           >
             {FIELD_TYPES.filter((t) => t.value !== "services" || canUseServices || field.type === "services").map((t) => (
               <option key={t.value} value={t.value}>{t.label}</option>
@@ -287,19 +293,19 @@ const FieldRow = ({
           ) : (
             <button
               onClick={() => setPendingDelete(true)}
-              className="p-1.5 rounded-lg hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors shrink-0"
+              className={`rounded-lg hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors shrink-0 ${isPanel ? "flex items-center gap-1.5 text-xs font-medium px-2.5 py-2 self-start" : "p-1.5"}`}
             >
-              <Trash2 size={13} />
+              <Trash2 size={13} />{isPanel && " Eliminar campo"}
             </button>
           )
         ) : (
-          <div className="w-7 shrink-0" />
+          isPanel ? <p className="text-[11px] text-muted-foreground">Campo obligatorio del sistema: no se puede eliminar ni cambiar de tipo.</p> : <div className="w-7 shrink-0" />
         )}
       </div>
 
       {/* Placeholder */}
       {!["date", "time", "heading", "file", "checkbox", "color", "services", "radio", "schedule", "repeatable"].includes(field.type) && (
-        <div className="pl-11">
+        <div className={`${indent}`}>
           <Input
             value={field.placeholder ?? ""}
             onChange={(e) => onChangePlaceholder(e.target.value)}
@@ -310,7 +316,7 @@ const FieldRow = ({
       )}
 
       {/* doc_key toggle + panel — only for super admin onboarding form */}
-      {isExistingForm && <div className="pl-11">
+      {isExistingForm && <div className={`${indent}`}>
         <button
           type="button"
           onClick={() => setShowDocKey(v => !v)}
@@ -402,7 +408,7 @@ const FieldRow = ({
 
       {/* Select options + multi-select toggle */}
       {field.type === "select" && (
-        <div className="pl-11 space-y-3">
+        <div className={`${indent} space-y-3`}>
           {/* Multi-select toggle */}
           <div className="flex items-center gap-3">
             <span className="text-xs text-muted-foreground">Selección:</span>
@@ -453,7 +459,7 @@ const FieldRow = ({
 
       {/* Radio options */}
       {field.type === "radio" && (
-        <div className="pl-11 space-y-3">
+        <div className={`${indent} space-y-3`}>
           <div className="bg-primary/5 border border-primary/15 rounded-xl px-4 py-2.5">
             <p className="text-[11px] text-primary font-medium flex items-center gap-1.5">
               <Circle size={11} />
@@ -490,7 +496,7 @@ const FieldRow = ({
 
       {/* Color picker info */}
       {field.type === "color" && (
-        <div className="pl-11">
+        <div className={`${indent}`}>
           <div className="bg-gradient-to-r from-pink-50 to-violet-50 dark:from-pink-950/20 dark:to-violet-950/20 border border-pink-200/40 dark:border-pink-800/30 rounded-xl px-4 py-3">
             <p className="text-[11px] text-muted-foreground leading-relaxed">
               El cliente podrá seleccionar un color usando un selector visual. Útil para branding, preferencias, etc.
@@ -501,7 +507,7 @@ const FieldRow = ({
 
       {/* Services field config */}
       {field.type === "services" && (
-        <div className="pl-11 space-y-3">
+        <div className={`${indent} space-y-3`}>
           <div className="bg-primary/5 border border-primary/15 rounded-xl px-4 py-3 space-y-3">
             <p className="text-xs font-semibold text-primary flex items-center gap-1.5">
               <Briefcase size={12} />
@@ -517,7 +523,7 @@ const FieldRow = ({
 
       {/* File upload info */}
       {field.type === "file" && (
-        <div className="pl-11 space-y-2">
+        <div className={`${indent} space-y-2`}>
           <div className="bg-amber-50 dark:bg-amber-950/20 border border-amber-200/50 dark:border-amber-800/30 rounded-xl px-4 py-3 space-y-2">
             <p className="text-xs font-semibold text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
               <Upload size={12} />
@@ -532,7 +538,7 @@ const FieldRow = ({
 
       {/* Heading info */}
       {field.type === "heading" && (
-        <div className="pl-11">
+        <div className={`${indent}`}>
           <p className="text-[11px] text-muted-foreground">
             Este campo se mostrará como un título de sección para organizar visualmente el formulario.
           </p>
@@ -541,7 +547,7 @@ const FieldRow = ({
 
       {/* Schedule info */}
       {field.type === "schedule" && (
-        <div className="pl-11">
+        <div className={`${indent}`}>
           <div className="bg-primary/5 border border-primary/10 rounded-xl px-4 py-3">
             <p className="text-[11px] text-primary font-medium flex items-center gap-1.5">
               <Calendar size={12} />
@@ -556,7 +562,7 @@ const FieldRow = ({
 
       {/* Repeatable group */}
       {field.type === "repeatable" && (
-        <div className="pl-11 space-y-3">
+        <div className={`${indent} space-y-3`}>
           <div className="bg-primary/5 border border-primary/15 rounded-xl px-4 py-2.5 flex items-start gap-2">
             <List size={12} className="text-primary mt-0.5 shrink-0" />
             <p className="text-[11px] text-primary font-medium leading-relaxed">
@@ -628,9 +634,8 @@ const FormBuilder = ({ form, onBack, onUpdate, showDocKeys = false, readOnly = f
   const [showConfirmationStep, setShowConfirmationStep] = useState(form.showConfirmationStep ?? false);
   const [confirmationMessage, setConfirmationMessage]   = useState(form.confirmationMessage ?? "");
   const [sections, setSections]   = useState<FormSection[]>(form.sections ?? [{ id: "sec-1", name: "Página 1" }]);
-  const [editingSectionId, setEditingSectionId] = useState<string | null>(null);
+  const [editingFieldId, setEditingFieldId] = useState<string | null>(null);
   const [deletingSectionId, setDeletingSectionId] = useState<string | null>(null);
-  const [deletingFieldId, setDeletingFieldId] = useState<string | null>(null);
   const [formTab, setFormTab] = useState<"campos" | "configuracion" | "compartir">(initialTab ?? "campos");
 
   const [submitButtonText, setSubmitButtonText] = useState(form.submitButtonText || "Enviar mensaje");
@@ -673,6 +678,8 @@ const FormBuilder = ({ form, onBack, onUpdate, showDocKeys = false, readOnly = f
   }, [fields, name, multiPage, showConfirmationStep, confirmationMessage, submitButtonText, successAction, successPopupMessage, successImageType, successRedirectUrl, autoTags, sections, readOnly]);
 
 
+  const editingField = fields.find((f) => f.id === editingFieldId);
+
   const update = (id: string, patch: Partial<FormField>) =>
     setFields((fs) => fs.map((f) => (f.id === id ? { ...f, ...patch } : f)));
 
@@ -700,15 +707,45 @@ const FormBuilder = ({ form, onBack, onUpdate, showDocKeys = false, readOnly = f
     onChangeMaxItems: (n: number) => update(fieldId, { maxItems: n }),
   });
 
-  const addField = (sectionId?: string) =>
+  const addField = (sectionId?: string): string => {
+    const id = `f-${Date.now()}`;
     setFields((fs) => {
       const base = slugifyDocKey("Nuevo campo");
       const existing = new Set(fs.map(f => f.doc_key).filter(Boolean));
       let docKey = base;
       let i = 2;
       while (existing.has(docKey)) docKey = `${base}_${i++}`;
-      return [...fs, { id: `f-${Date.now()}`, label: "Nuevo campo", type: "text", required: false, placeholder: "", options: [], sectionId, doc_key: docKey }];
+      return [...fs, { id, label: "Nuevo campo", type: "text", required: false, placeholder: "", options: [], sectionId, doc_key: docKey }];
     });
+    return id;
+  };
+
+  /** Todas las props de FieldRow para un campo (se usan en el panel de configuración). */
+  const fieldRowProps = (field: FormField) => ({
+    onToggleRequired: () => update(field.id, { required: !field.required }),
+    onChangeLabel: (v: string) => update(field.id, { label: v }),
+    onChangeType: (v: FieldType) =>
+      update(field.id, {
+        type: v,
+        options: (v === "select" || v === "radio") ? (field.options?.length ? field.options : ["", ""]) : field.options,
+        multiSelect: v === "select" ? (field.multiSelect ?? false) : undefined,
+      }),
+    onToggleMultiSelect: () => update(field.id, { multiSelect: !field.multiSelect }),
+    onAddOption: () => update(field.id, { options: [...(field.options ?? []), ""] }),
+    onChangeOption: (i: number, v: string) => {
+      const opts = [...(field.options ?? [])];
+      opts[i] = v;
+      update(field.id, { options: opts });
+    },
+    onRemoveOption: (i: number) =>
+      update(field.id, { options: (field.options ?? []).filter((_, idx) => idx !== i) }),
+    onChangePlaceholder: (v: string) => update(field.id, { placeholder: v }),
+    onChangeDocKey: (v: string) => update(field.id, { doc_key: v }),
+    isExistingForm: showDocKeys,
+    ...subFieldCallbacks(field.id),
+    ...serviceCallbacks(field.id),
+    onDelete: () => { setFields((fs) => fs.filter((f) => f.id !== field.id)); setEditingFieldId(null); },
+  });
 
   const handleSave = async () => {
     // Validate: form must have at least 1 real field (heading doesn't count)
@@ -830,6 +867,7 @@ const FormBuilder = ({ form, onBack, onUpdate, showDocKeys = false, readOnly = f
           { id: "configuracion"  as const, label: "Configuración",  desc: "Etiquetas y éxito",  icon: Settings },
           { id: "compartir"      as const, label: "Compartir",      desc: "Link directo",  icon: LinkIcon },
         ];
+        const panelOpen = formTab === "campos" && !!editingField;
         return (
           <>
             {/* Mobile: iOS Settings menu */}
@@ -856,8 +894,34 @@ const FormBuilder = ({ form, onBack, onUpdate, showDocKeys = false, readOnly = f
 
             {/* Desktop sidebar + Content (on mobile: shown only when tab is selected) */}
             <div className={`${mobileShowTabContent ? "flex flex-col" : "hidden lg:flex"} lg:flex-row gap-6 items-start`}>
+              {/* Panel izquierdo de configuración del campo (reemplaza al menú lateral mientras está abierto) */}
+              {panelOpen && editingField && (
+                <aside
+                  data-testid="field-settings-panel"
+                  className="fixed inset-0 z-50 bg-background overflow-y-auto lg:static lg:inset-auto lg:z-auto lg:w-80 lg:shrink-0 lg:sticky lg:top-4 lg:self-start lg:max-h-[calc(100vh-2rem)] lg:rounded-2xl lg:border lg:bg-card"
+                >
+                  <div className="sticky top-0 z-10 flex items-center justify-between gap-2 px-4 py-3 border-b bg-background/95 lg:bg-card/95 backdrop-blur">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold leading-tight">Configuración del campo</p>
+                      <p className="text-[11px] text-muted-foreground truncate">{editingField.label || "Sin nombre"}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setEditingFieldId(null)}
+                      aria-label="Cerrar configuración"
+                      className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors shrink-0"
+                    >
+                      <X size={16} />
+                    </button>
+                  </div>
+                  <div className="p-4">
+                    <FieldRow key={editingField.id} field={editingField} variant="panel" {...fieldRowProps(editingField)} />
+                  </div>
+                </aside>
+              )}
+
               {/* Desktop sidebar */}
-              <nav className="hidden lg:block lg:w-48 shrink-0">
+              <nav className={`hidden ${panelOpen ? "" : "lg:block"} lg:w-48 shrink-0`}>
                 <div className="flex flex-col gap-0.5">
                   {tabItems.map(({ id, label, icon: Icon }) => {
                     const active = formTab === id;
@@ -913,243 +977,26 @@ const FormBuilder = ({ form, onBack, onUpdate, showDocKeys = false, readOnly = f
                   </button>
                 </div>
               </div>
-              {/* Fields editor */}
-              {!multiPage ? (
-            <>
-              <div className="space-y-3">
-                {fields.map((field) => (
-                  <FieldRow
-                    key={field.id}
-                    field={field}
-                    onToggleRequired={() => update(field.id, { required: !field.required })}
-                    onChangeLabel={(v) => update(field.id, { label: v })}
-                    onChangeType={(v) =>
-                      update(field.id, {
-                        type: v,
-                        options: (v === "select" || v === "radio") ? (field.options?.length ? field.options : ["", ""]) : field.options,
-                        multiSelect: v === "select" ? (field.multiSelect ?? false) : undefined,
-                      })
-                    }
-                    onToggleMultiSelect={() => update(field.id, { multiSelect: !field.multiSelect })}
-                    onAddOption={() => update(field.id, { options: [...(field.options ?? []), ""] })}
-                    onChangeOption={(i, v) => {
-                      const opts = [...(field.options ?? [])];
-                      opts[i] = v;
-                      update(field.id, { options: opts });
-                    }}
-                    onRemoveOption={(i) =>
-                      update(field.id, { options: (field.options ?? []).filter((_, idx) => idx !== i) })
-                    }
-                    onChangePlaceholder={(v) => update(field.id, { placeholder: v })}
-                    onChangeDocKey={(v) => update(field.id, { doc_key: v })}
-                    isExistingForm={showDocKeys}
-                    {...subFieldCallbacks(field.id)}
-                    {...serviceCallbacks(field.id)}
-                    onDelete={() => setFields((fs) => fs.filter((f) => f.id !== field.id))}
-                  />
-                ))}
-              </div>
-              <button
-                onClick={() => addField()}
-                className="w-full flex items-center justify-center gap-2 border-2 border-dashed border-border rounded-2xl py-4 text-sm text-muted-foreground hover:text-foreground hover:border-primary/40 hover:bg-primary/5 transition-all"
-              >
-                <Plus size={15} />
-                Añadir campo
-              </button>
-            </>
-          ) : (
-            <div className="space-y-6">
-              {sections.map((sec, secIdx) => {
-                const sectionFields = fields.filter(f => f.sectionId === sec.id);
-                return (
-                  <div key={sec.id} className={`border rounded-2xl overflow-hidden ${sec.isConfirmation ? "border-amber-300/60 dark:border-amber-700/40 bg-amber-50/30 dark:bg-amber-950/10" : "bg-card"}`}>
-                    {/* Section header */}
-                    <div className={`border-b group/secheader ${sec.isConfirmation ? "bg-amber-100/40 dark:bg-amber-900/20 border-amber-200/50 dark:border-amber-800/30" : "bg-secondary/30"}`}>
-                      {/* Name row */}
-                      <div className="flex items-center gap-3 px-5 py-3">
-                        {sec.isConfirmation
-                          ? <CheckSquare size={14} className="text-amber-500 shrink-0" />
-                          : <Layers size={14} className="text-primary shrink-0" />
-                        }
-                        <div className="flex-1 flex items-center gap-2">
-                          {!sec.isConfirmation && editingSectionId === sec.id ? (
-                            <Input
-                              value={sec.name}
-                              onChange={(e) => renameSection(sec.id, e.target.value)}
-                              onBlur={() => setEditingSectionId(null)}
-                              onKeyDown={(e) => { if (e.key === "Enter" || e.key === "Escape") setEditingSectionId(null); }}
-                              autoFocus
-                              className="h-8 text-base md:text-sm font-semibold border-none bg-background px-2 -ml-2 focus-visible:ring-1 max-w-[250px]"
-                              placeholder="Nombre de la sección"
-                            />
-                          ) : (
-                            <>
-                              <h2 className="text-sm font-semibold text-foreground leading-8">
-                                {sec.name || "Sin título"}
-                              </h2>
-                              {!sec.isConfirmation && (
-                                <button
-                                  onClick={() => setEditingSectionId(sec.id)}
-                                  className="p-1 rounded-md text-muted-foreground opacity-40 group-hover/secheader:opacity-100 hover:bg-black/5 dark:hover:bg-white/10 transition-all"
-                                >
-                                  <Pencil size={13} />
-                                </button>
-                              )}
-                            </>
-                          )}
-                        </div>
-                        <span className="text-[10px] text-muted-foreground shrink-0 font-medium">
-                          Página {secIdx + 1}
-                        </span>
-                        {!sec.isConfirmation && (
-                          <div className="flex items-center gap-0.5 shrink-0">
-                            <button
-                              onClick={() => moveSection(sec.id, -1)}
-                              disabled={secIdx === 0}
-                              className="p-1 rounded hover:bg-secondary text-muted-foreground disabled:opacity-20 transition-colors"
-                              title="Mover arriba"
-                            >
-                              <ChevronUp size={13} />
-                            </button>
-                            <button
-                              onClick={() => moveSection(sec.id, 1)}
-                              disabled={secIdx === sections.filter(s => !s.isConfirmation).length - 1}
-                              className="p-1 rounded hover:bg-secondary text-muted-foreground disabled:opacity-20 transition-colors"
-                              title="Mover abajo"
-                            >
-                              <ChevronDown size={13} />
-                            </button>
-                          </div>
-                        )}
-                        {sectionFields.some(f => f.locked) ? (
-                          <div
-                            title="Esta página contiene campos obligatorios del sistema (Nombre y Correo) y no puede eliminarse."
-                            className="p-1.5 rounded-lg text-muted-foreground/25 cursor-not-allowed shrink-0"
-                          >
-                            <Trash2 size={13} />
-                          </div>
-                        ) : (
-                          <button
-                            onClick={() => setDeletingSectionId(sec.id)}
-                            className="p-1.5 rounded-lg hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors shrink-0"
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        )}
-                      </div>
-                      {/* Subtitle row — editable, only on non-confirmation sections */}
-                      {!sec.isConfirmation && (
-                        <div className="px-5 pb-2.5 pl-[52px]">
-                          <input
-                            value={sec.subtitle ?? ""}
-                            onChange={(e) => updateSectionSubtitle(sec.id, e.target.value)}
-                            placeholder="Descripción de la página (opcional)…"
-                            className="w-full text-base md:text-xs text-muted-foreground bg-transparent border-none outline-none placeholder:text-muted-foreground/30 focus:text-foreground transition-colors"
-                          />
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Confirmation page preview */}
-                    {sec.isConfirmation ? (
-                      <div className="p-6 space-y-3">
-                        <p className="text-xs text-amber-700 dark:text-amber-400 font-medium flex items-center gap-1.5">
-                          <CheckSquare size={12} /> Resumen automático de respuestas
-                        </p>
-                        <div className="bg-background/60 border border-amber-200/40 dark:border-amber-800/30 rounded-xl p-4 space-y-2">
-                          {sections.filter(s => !s.isConfirmation).map((s) => (
-                            <div key={s.id} className="flex items-center gap-2 text-xs text-muted-foreground">
-                              <div className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" />
-                              <span className="font-medium text-foreground">{s.name}</span>
-                              <span className="text-muted-foreground/60">— {fields.filter(f => f.sectionId === s.id && f.type !== "heading").length} campo{fields.filter(f => f.sectionId === s.id && f.type !== "heading").length !== 1 ? "s" : ""}</span>
-                            </div>
-                          ))}
-                        </div>
-                        <p className="text-[10px] text-muted-foreground leading-relaxed">
-                          El usuario verá un resumen de todo lo ingresado antes de confirmar el envío. No se pueden añadir campos aquí.
-                        </p>
-                        <div className="space-y-1.5 pt-1">
-                          <label className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">
-                            Mensaje antes de enviar (opcional)
-                          </label>
-                          <textarea
-                            value={confirmationMessage}
-                            onChange={(e) => setConfirmationMessage(e.target.value)}
-                            rows={3}
-                            placeholder="Ej: Al confirmar, nuestro equipo comenzará a trabajar en tu proyecto. Recibirás un correo de confirmación."
-                            className="w-full rounded-xl border border-amber-200/60 dark:border-amber-800/40 bg-background/80 text-base md:text-sm px-3 py-2 resize-none focus:outline-none focus:ring-1 focus:ring-amber-400/60 placeholder:text-muted-foreground/50"
-                          />
-                          <p className="text-[10px] text-muted-foreground">Si lo dejas vacío, no se mostrará ningún mensaje.</p>
-                        </div>
-                      </div>
-                    ) : (
-                    /* Section fields */
-                    <div className="p-4 space-y-3">
-                      {sectionFields.filter(f => f.type !== "heading").length === 0 && (
-                        <p className="text-xs text-muted-foreground text-center py-4">
-                          Sin campos reales. Añade al menos uno (los títulos no cuentan).
-                        </p>
-                      )}
-                      {sectionFields.map((field) => (
-                        <FieldRow
-                          key={field.id}
-                          field={field}
-                          onToggleRequired={() => update(field.id, { required: !field.required })}
-                          onChangeLabel={(v) => update(field.id, { label: v })}
-                          onChangeType={(v) =>
-                            update(field.id, {
-                              type: v,
-                              options: (v === "select" || v === "radio") ? (field.options?.length ? field.options : ["", ""]) : field.options,
-                              multiSelect: v === "select" ? (field.multiSelect ?? false) : undefined,
-                            })
-                          }
-                          onToggleMultiSelect={() => update(field.id, { multiSelect: !field.multiSelect })}
-                          onAddOption={() => update(field.id, { options: [...(field.options ?? []), ""] })}
-                          onChangeOption={(i, v) => {
-                            const opts = [...(field.options ?? [])];
-                            opts[i] = v;
-                            update(field.id, { options: opts });
-                          }}
-                          onRemoveOption={(i) =>
-                            update(field.id, { options: (field.options ?? []).filter((_, idx) => idx !== i) })
-                          }
-                          onChangePlaceholder={(v) => update(field.id, { placeholder: v })}
-                          onChangeDocKey={(v) => update(field.id, { doc_key: v })}
-                          isExistingForm={showDocKeys}
-                          {...subFieldCallbacks(field.id)}
-                          {...serviceCallbacks(field.id)}
-                          onDelete={() => setFields((fs) => fs.filter((f) => f.id !== field.id))}
-                        />
-                      ))}
-                      <button
-                        onClick={() => addField(sec.id)}
-                        className="w-full flex items-center justify-center gap-2 border border-dashed border-border rounded-xl py-2.5 text-xs text-muted-foreground hover:text-foreground hover:border-primary/40 hover:bg-primary/5 transition-all"
-                      >
-                        <Plus size={13} /> Añadir campo a esta sección
-                      </button>
-                    </div>
-                    )}
-                  </div>
-                );
-              })}
-              <div className="flex gap-3">
-                <button
-                  onClick={addSection}
-                  className="flex-1 flex items-center justify-center gap-2 border-2 border-dashed border-primary/30 rounded-2xl py-4 text-sm text-primary font-medium hover:bg-primary/5 transition-all"
-                >
-                  <Plus size={15} /> Añadir sección (página)
-                </button>
-                {!sections.some(s => s.isConfirmation) && (
-                  <button
-                    onClick={() => setSections(s => [...s, { id: `sec-confirm-${Date.now()}`, name: "Confirmación", isConfirmation: true }])}
-                    className="flex items-center justify-center gap-2 border-2 border-dashed border-amber-400/50 rounded-2xl py-4 px-5 text-sm text-amber-600 dark:text-amber-400 font-medium hover:bg-amber-50 dark:hover:bg-amber-950/20 transition-all"
-                  >
-                    <CheckSquare size={15} /> Página de confirmación
-                  </button>
-                )}
-              </div>
-            </div>
-            )}
+              {/* Lienzo: vista previa del formulario final (una hoja o una por página) */}
+              <FormCanvas
+                fields={fields}
+                sections={sections}
+                multiPage={multiPage}
+                submitLabel={submitButtonText}
+                confirmationMessage={confirmationMessage}
+                selectedFieldId={editingField?.id ?? null}
+                typeLabel={(t) => FIELD_TYPES.find((x) => x.value === t)?.label ?? t}
+                onSelectField={setEditingFieldId}
+                onReorder={setFields}
+                onAddField={(sectionId) => setEditingFieldId(addField(sectionId))}
+                onRenameSection={renameSection}
+                onChangeSubtitle={updateSectionSubtitle}
+                onMoveSection={moveSection}
+                onRequestDeleteSection={setDeletingSectionId}
+                onAddSection={addSection}
+                onAddConfirmation={() => setSections(s => [...s, { id: `sec-confirm-${Date.now()}`, name: "Confirmación", isConfirmation: true }])}
+                onChangeConfirmationMessage={setConfirmationMessage}
+              />
             </div>
           )}
 
