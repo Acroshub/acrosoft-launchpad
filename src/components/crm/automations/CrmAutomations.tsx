@@ -1,4 +1,4 @@
-// Comunicaciones = Automatizaciones: listado ↔ editor. Solo el superadmin (cuenta principal o subcuentas).
+// Automatizaciones (vista "comunicaciones" del menú): listado ↔ editor. Solo el superadmin (cuenta principal o subcuentas).
 import { useState } from "react";
 import AutomationList from "./AutomationList";
 import AutomationEditor from "./AutomationEditor";

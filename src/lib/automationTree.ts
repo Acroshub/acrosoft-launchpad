@@ -1,4 +1,4 @@
-// Edición inmutable del árbol de pasos de una automatización (editor de Comunicaciones).
+// Edición inmutable del árbol de pasos de una automatización (editor de Automatizaciones).
 // Una «lista» se identifica por la ruta hasta ella: [] es la raíz; [2, "yes"] es la rama Sí del tercer paso.
 import type { Step, StepPath } from "../../supabase/functions/_shared/automation-core";
 

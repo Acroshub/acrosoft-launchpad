@@ -1,4 +1,4 @@
-// Datos de las Automatizaciones (sección Comunicaciones). Solo el superadmin: la base de datos no deja a nadie más.
+// Datos de las Automatizaciones (sección Automatizaciones). Solo el superadmin: la base de datos no deja a nadie más.
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import { useAccountId } from "./useAuth";

@@ -1,4 +1,4 @@
-// Listado de Automatizaciones (primera vista de Comunicaciones).
+// Listado de Automatizaciones (primera vista de la sección).
 import { useMemo, useState } from "react";
 import { formatDistanceToNow } from "date-fns";
 import { es } from "date-fns/locale";

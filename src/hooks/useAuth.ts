@@ -62,7 +62,7 @@ export const useAccountId = (): string | null => {
 }
 
 /**
- * Superadmin en su cuenta o dentro de una de sus subcuentas (nunca como staff): lo único que ve Comunicaciones
+ * Superadmin en su cuenta o dentro de una de sus subcuentas (nunca como staff): lo único que ve Automatizaciones
  * (las Automatizaciones). Ni el dueño de la subcuenta ni el staff las ven.
  */
 export const useIsAgencyAdmin = (): boolean => {

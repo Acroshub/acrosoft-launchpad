@@ -4,7 +4,7 @@ import {
   LayoutDashboard, CalendarDays, Users, LogOut, ClipboardList,
   Settings, DollarSign, ShieldOff, Loader2,
   PlayCircle, GraduationCap, Menu, X, Briefcase,
-  Mail, ListTodo,
+  Workflow, ListTodo,
 } from "lucide-react";
 import AcrosoftLogo from "@/components/shared/AcrosoftLogo";
 import WhatsAppIcon from "@/components/shared/WhatsAppIcon";
@@ -44,9 +44,10 @@ const navItems: NavItem[] = [
   { id: "calendar",       label: "Calendarios",    icon: CalendarDays,    group: 1 },
   { id: "forms",          label: "Formularios",    icon: ClipboardList,   group: 1 },
   { id: "tareas",         label: "Tareas",         icon: ListTodo,        group: 1, adminOnly: true },
-  // 2 · Mensajería (solo el superadmin)
+  // 2 · Automatización: lo que pasa solo (solo el superadmin). Automatizaciones también dentro de subcuentas.
+  //     El id sigue siendo "comunicaciones" para no romper la vista guardada ni los permisos.
+  { id: "comunicaciones", label: "Automatizaciones", icon: Workflow,      group: 2, agencyOnly: true },
   { id: "agente_ia",      label: "WhatsApp IA",    icon: WhatsAppIcon,    group: 2, adminOnly: true },
-  { id: "comunicaciones", label: "Comunicaciones", icon: Mail,            group: 2, agencyOnly: true },
   // 3 · Negocio (solo el superadmin)
   { id: "servicios",      label: "Servicios",      icon: Briefcase,       group: 3, adminOnly: true },
   { id: "ventas",         label: "Ventas",         icon: DollarSign,      group: 3, adminOnly: true },
