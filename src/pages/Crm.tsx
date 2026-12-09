@@ -148,7 +148,7 @@ const CrmApp = () => {
   const renderView = () => {
     switch (view) {
       case "overview":  return can("dashboard", "read")
-        ? <CrmOverview onNavigate={navigateTo} isSuperAdmin={effectiveIsAdmin} />
+        ? <CrmOverview onNavigate={navigateTo} onOpenContact={handleNavigateToContact} isSuperAdmin={effectiveIsAdmin} />
         : <p className="text-sm text-muted-foreground">Elige una sección en el menú.</p>;
       // Mi Cuenta y Mi Negocio viven dentro de Ajustes; estas vistas solo abren su pestaña.
       case "mi_cuenta": return <CrmSettings key={view} initialTab="cuenta" isSuperAdmin={effectiveIsAdmin} isSaasClient={isSaasClient} />;

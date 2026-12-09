@@ -1,5 +1,8 @@
 import type { CrmTask } from "@/lib/supabase";
 
+/** sessionStorage: tablero que abre Tareas al entrar (lo usa la tarjeta del Inicio). */
+export const OPEN_BOARD_KEY = "crm_open_task_board";
+
 export type TaskMove = { id: string; stage: string; position: number };
 
 /**

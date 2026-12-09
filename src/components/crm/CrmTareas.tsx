@@ -28,6 +28,7 @@ import { planTaskMoves } from "@/lib/taskOrder";
 import PushReminders, { usePendingReminderCount } from "@/components/crm/PushReminders";
 import type { CrmTaskBoard, CrmContact, CrmTask } from "@/lib/supabase";
 import { toast } from "sonner";
+import { OPEN_BOARD_KEY } from "@/lib/taskOrder";
 import DeleteConfirmDialog from "@/components/shared/DeleteConfirmDialog";
 
 const DEFAULT_COLUMNS = ["Por hacer", "En progreso", "Completado"];
@@ -816,7 +817,12 @@ const CrmTareas = () => {
   const updateBoard = useUpdateTaskBoard();
   const deleteBoard = useDeleteTaskBoard();
 
-  const [selectedId, setSelectedId]     = useState<string | null>(null);
+  // Desde el Inicio se puede abrir un tablero concreto
+  const [selectedId, setSelectedId]     = useState<string | null>(() => {
+    const id = sessionStorage.getItem(OPEN_BOARD_KEY);
+    sessionStorage.removeItem(OPEN_BOARD_KEY);
+    return id;
+  });
   const [showCreate, setShowCreate]     = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
   const [pickerOpen, setPickerOpen]     = useState(false);

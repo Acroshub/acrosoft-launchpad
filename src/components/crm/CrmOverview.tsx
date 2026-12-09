@@ -1,29 +1,29 @@
 import { CalendarDays, Check, Settings2, ShieldAlert, X } from "lucide-react";
 import OnboardingWizard from "@/components/crm/OnboardingWizard";
 import { useAccount } from "@/hooks/accountContext";
-import SalesTrendCard from "@/components/crm/SalesTrendCard";
+import PendingRemindersCard from "@/components/crm/PendingRemindersCard";
 import { useState, useMemo, useEffect, useRef } from "react";
-import { useContacts, useAppointments, useSales, useBusinessProfile, useUpsertBusinessProfile, useAdminAlerts, useResolveAdminAlert } from "@/hooks/useCrmData";
+import { useContacts, useAppointments, useBusinessProfile, useUpsertBusinessProfile, useAdminAlerts, useResolveAdminAlert } from "@/hooks/useCrmData";
 import type { View } from "@/pages/Crm";
 
 const toDateKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
-const CrmOverview = ({ onNavigate, isSuperAdmin }: {
+const CrmOverview = ({ onNavigate, onOpenContact, isSuperAdmin }: {
   onNavigate?: (view: View) => void;
+  onOpenContact?: (contactId: string) => void;
   isSuperAdmin?: boolean;
 }) => {
   const { data: adminAlerts = [] } = useAdminAlerts();
   const resolveAlert = useResolveAdminAlert();
   const { data: contacts = [] } = useContacts();
   const { data: appointments = [] } = useAppointments();
-  const { data: salesData = [] } = useSales();
 
   const { data: businessProfile } = useBusinessProfile();
   const upsertProfile = useUpsertBusinessProfile();
   const accountCtx = useAccount();
   const isOwner = !accountCtx || accountCtx.account.role === "owner";
 
-  const [mobileOrder, setMobileOrder] = useState<"ventas" | "citas">("ventas");
+  const [mobileOrder, setMobileOrder] = useState<"pendientes" | "citas">("pendientes");
   const [customizeOpen, setCustomizeOpen] = useState(false);
   const orderInitialized = useRef(false);
 
@@ -34,7 +34,7 @@ const CrmOverview = ({ onNavigate, isSuperAdmin }: {
     if (saved[0] === "citas") setMobileOrder("citas");
   }, [businessProfile]);
 
-  const handleSetMobileOrder = (order: "ventas" | "citas") => {
+  const handleSetMobileOrder = (order: "pendientes" | "citas") => {
     setMobileOrder(order);
     setCustomizeOpen(false);
     // La preferencia de otra cuenta no se toca.
@@ -96,11 +96,11 @@ const CrmOverview = ({ onNavigate, isSuperAdmin }: {
               <div className="absolute right-0 top-full mt-2 z-50 w-52 bg-card border rounded-2xl shadow-lg overflow-hidden py-1">
                 <p className="px-3.5 pt-2 pb-1.5 text-[10px] font-bold uppercase tracking-widest text-muted-foreground/50">Orden en móvil</p>
                 <button
-                  onClick={() => handleSetMobileOrder("ventas")}
+                  onClick={() => handleSetMobileOrder("pendientes")}
                   className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 text-sm font-medium hover:bg-secondary/80 transition-colors"
                 >
-                  Ventas primero
-                  {mobileOrder === "ventas" && <Check size={14} className="text-primary shrink-0" />}
+                  Pendientes primero
+                  {mobileOrder === "pendientes" && <Check size={14} className="text-primary shrink-0" />}
                 </button>
                 <button
                   onClick={() => handleSetMobileOrder("citas")}
@@ -151,9 +151,13 @@ const CrmOverview = ({ onNavigate, isSuperAdmin }: {
 
       <div className={`grid gap-4 lg:items-start ${isSuperAdmin ? "lg:grid-cols-2" : ""}`}>
 
-      {/* ── Grupo Ventas (solo superadmin) ── */}
+      {/* ── Pendientes y Recordatorios (solo superadmin) ── */}
       {isSuperAdmin && (
-        <SalesTrendCard sales={salesData} className={`${mobileOrder === "citas" ? "order-2" : "order-1"} lg:order-1`} />
+        <PendingRemindersCard
+          className={`${mobileOrder === "citas" ? "order-2" : "order-1"} lg:order-1`}
+          onOpenTasks={() => onNavigate?.("tareas")}
+          onOpenContact={(id) => (onOpenContact ? onOpenContact(id) : onNavigate?.("contacts"))}
+        />
       )}
 
       {/* ── Grupo Citas ── */}
