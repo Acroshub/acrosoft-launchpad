@@ -7,7 +7,6 @@
  */
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { logAiUsage } from "../_shared/ai-usage.ts";
 
 const ANTHROPIC_API_KEY = Deno.env.get("ANTHROPIC_API_KEY")!;
 const HINT_MODEL = "claude-haiku-5-5";
@@ -95,7 +94,6 @@ Reescribe esa descripción como una instrucción directa para el agente IA. Requ
     });
 
     const json = await res.json();
-    logAiUsage(supabase, { userId, model: HINT_MODEL, source: "improve-label-hint", category: "hints_etiquetas", usage: json.usage });
     const improved = (json.content?.find((b: any) => b.type === "text")?.text ?? hint).trim();
 
     return new Response(JSON.stringify({ improved }), {

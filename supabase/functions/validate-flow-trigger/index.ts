@@ -1,6 +1,5 @@
 import { getCorsHeaders } from "../_shared/cors.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { logAiUsage } from "../_shared/ai-usage.ts";
 
 const ANTHROPIC_API_KEY = Deno.env.get("ANTHROPIC_API_KEY") ?? "";
 const VALIDATOR_MODEL = "claude-haiku-5-5";
@@ -85,7 +84,6 @@ export default async function handler(req: Request): Promise<Response> {
 
     const aiData = await response.json() as { content: Array<{ type: string; text?: string }>; usage?: Record<string, number> };
     const userId = await resolveUserId(req);
-    if (userId) logAiUsage(supabase, { userId, model: VALIDATOR_MODEL, source: "validate-flow-trigger", category: "validacion_triggers", usage: aiData.usage ?? {} });
     const raw = aiData.content?.find((b) => b.type === "text")?.text?.trim() ?? "";
 
     let result: { severity: string; category: string | null; reason: string };

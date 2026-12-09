@@ -30,7 +30,6 @@ import {
   useAppointments, useContacts,
   useWaSequences, useDeleteWaSequence, useWaAutomations,
   useWaFlows, useUpsertWaFlow, useDeleteWaFlow, useToggleWaFlow,
-  useInsertLog,
   useToggleFavorite,
   useArchiveConversation,
   useArchivedWaConversations,
@@ -984,7 +983,6 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId }: { onClose: () =>
   const duplicateLabel             = useDuplicateWaLabel();
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
   const [editingFlow, setEditingFlow] = useState<DraftFlow | null>(null);
-  const insertLog                  = useInsertLog();
   const [pendingDeleteFlowId, setPendingDeleteFlowId] = useState<string | null>(null);
   const [deletingFlow, setDeletingFlow]               = useState(false);
   const [pendingDeleteSeqId, setPendingDeleteSeqId]   = useState<string | null>(null);
@@ -1058,7 +1056,6 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId }: { onClose: () =>
     try {
       // Las secuencias son objetos independientes — eliminar un flujo NO elimina las secuencias que usa.
       await deleteFlow.mutateAsync(pendingDeleteFlowId);
-      insertLog.mutateAsync({ action: "delete", entity: "wa_flow", entity_id: pendingDeleteFlowId, description: `Flujo eliminado: ${flow?.name}` }).catch(() => {});
       setPendingDeleteFlowId(null);
     } catch { toast.error("Error al eliminar el flujo"); }
     finally { setDeletingFlow(false); }
@@ -1076,7 +1073,6 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId }: { onClose: () =>
       // Si la secuencia eliminada estaba asignada en el flujo que se está editando ahora mismo, se limpia la referencia.
       setEditingFlow(f => f && f.sequence_id === pendingDeleteSeqId ? { ...f, sequence_id: null } : f);
       setCountryRows(rows => rows.filter(r => r.sequence_id !== pendingDeleteSeqId));
-      insertLog.mutateAsync({ action: "delete", entity: "wa_sequence", entity_id: pendingDeleteSeqId, description: `Secuencia eliminada: ${seq?.name}` }).catch(() => {});
       setPendingDeleteSeqId(null);
     } catch { toast.error("Error al eliminar la secuencia"); }
     finally { setDeletingSeq(false); }

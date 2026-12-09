@@ -431,17 +431,6 @@ export type CrmPushReminder = {
   error: string | null
 }
 
-export type CrmLog = {
-  id: string
-  created_at: string
-  user_id: string
-  action: 'create' | 'update' | 'delete'
-  entity: string
-  entity_id: string | null
-  description: string | null
-  performed_by_user_id: string | null
-}
-
 export type CrmAIAgentConfig = {
   id: string
   user_id: string

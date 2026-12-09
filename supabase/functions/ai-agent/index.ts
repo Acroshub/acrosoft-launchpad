@@ -1,6 +1,5 @@
 import { resolveAdProduct as resolveAdProductShared } from "../_shared/ad-product.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { logAiUsage } from "../_shared/ai-usage.ts";
 import { normalizeUrl } from "../_shared/wa-url.ts";
 import { sendPushToUsers } from "../_shared/push.ts";
 import { pushBookingToAdmin } from "../_shared/booking-push-supabase.ts";
@@ -944,14 +943,6 @@ async function evaluateLabelsForFlowMessage(
       return;
     }
     const json = await res.json();
-    logAiUsage(supabase, {
-      userId,
-      conversationId,
-      model: FLOW_MODEL,
-      source: "ai-agent",
-      category: "etiquetado_flujo",
-      usage: json.usage,
-    });
 
     const { labelNames, removeNames } = parseAndStripLabels((json.content?.find((b: any) => b.type === "text")?.text ?? "").trim());
     await Promise.all([
@@ -1171,14 +1162,6 @@ async function personalizeStepText(
 
     if (!res.ok) return baseText;
     const json = await res.json();
-    logAiUsage(supabase, {
-      userId: config.user_id,
-      conversationId,
-      model: FLOW_MODEL,
-      source: "ai-agent",
-      category: "personalizacion_flujo",
-      usage: json.usage,
-    });
     const raw = (json.content?.find((b: any) => b.type === "text")?.text ?? "").trim();
 
     // Guard: si la IA respondió con meta-texto (preguntas, excusas, pedidos de info)
@@ -3720,14 +3703,6 @@ Deno.serve(async (req: Request) => {
             });
             if (intentRes.ok) {
               const intentJson = await intentRes.json();
-              logAiUsage(supabase, {
-                userId: tenant_user_id,
-                conversationId: conversation_id,
-                model: FLOW_MODEL,
-                source: "ai-agent",
-                category: "deteccion_intencion",
-                usage: intentJson.usage,
-              });
               const raw = (intentJson.content?.find((b: any) => b.type === "text")?.text ?? "").trim().toLowerCase();
               if (raw !== "null" && raw !== "") {
                 const idMatch = raw.match(/[a-f0-9\-]{8,}/);
@@ -3806,23 +3781,6 @@ Deno.serve(async (req: Request) => {
 
     console.log(`[ai-agent] Claude respondió en ${Date.now() - t0}ms tokens:${inputTokens}in/${outputTokens}out cacheRead:${cacheReadTokens} cacheWrite:${cacheCreationTokens} promptChars:${systemStable.length}est/${systemVolatile.length}vol`);
 
-    logAiUsage(supabase, {
-      userId: tenant_user_id,
-      conversationId: conversation_id,
-      model,
-      source: "ai-agent",
-      category: media ? "respuesta_media" : (canSchedule ? "agendamiento" : "respuesta_texto"),
-      usage: {
-        input_tokens: inputTokens,
-        output_tokens: outputTokens,
-        cache_read_input_tokens: cacheReadTokens,
-        cache_creation_input_tokens: cacheCreationTokens,
-        cache_creation: {
-          ephemeral_5m_input_tokens: cacheWrite5m,
-          ephemeral_1h_input_tokens: cacheWrite1h,
-        },
-      },
-    });
 
     // 6. Extraer marcadores del reply (agendamiento ya fue procesado por tool use)
     const { text: withoutPayment, payment } = parseAndStripPayment(rawReply);

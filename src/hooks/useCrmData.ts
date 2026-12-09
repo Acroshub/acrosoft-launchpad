@@ -20,7 +20,6 @@ import type {
   CrmStaff,
   CrmReminderConfig,
   CrmReminder,
-  CrmLog,
   CrmVideoCourse,
   CrmVideoModule,
   CrmVideo,
@@ -53,47 +52,6 @@ import type {
   CrmQuickReply,
 } from "@/lib/supabase";
 import { useAccountId, useCurrentUser, useIsMainAdmin, useStaffPermissions } from "./useAuth";
-
-export const useLogs = () => {
-  const { user } = useCurrentUser();
-  const accountId = useAccountId();
-  return useQuery({
-    queryKey: ["crm_logs", accountId],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("crm_logs")
-        .select("*")
-        .order("created_at", { ascending: false })
-        .limit(300);
-      if (error) throw error;
-      return data as CrmLog[];
-    },
-    enabled: !!user,
-  });
-};
-
-export const useInsertLog = () => {
-  const { user } = useCurrentUser();
-  const accountId = useAccountId();
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (payload: {
-      action: "create" | "update" | "delete";
-      entity: string;
-      entity_id?: string | null;
-      description?: string | null;
-    }) => {
-      if (!user) return;
-      const { error } = await supabase.from("crm_logs").insert({
-        ...payload,
-        user_id: accountId,
-        performed_by_user_id: user.id,
-      });
-      if (error) throw error;
-    },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["crm_logs"] }),
-  });
-};
 
 // ─── CONTACTS ──────────────────────────────────────────────────
 
@@ -1348,36 +1306,13 @@ export const useAdminAlerts = () => {
   });
 };
 
-/**
- * Historial completo, incluidas las ya resueltas — alimenta "Notificaciones
- * Críticas" en Ajustes. Ver qué se rompió y cuándo se arregló importa tanto
- * como ver lo que está roto ahora.
- */
-export const useAdminAlertHistory = (limit = 100) => {
-  const { user } = useCurrentUser();
-  return useQuery({
-    queryKey: ["admin_alerts_history", limit],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("crm_admin_alerts")
-        .select(ADMIN_ALERT_COLS)
-        .order("last_occurred_at", { ascending: false })
-        .limit(limit);
-      if (error) return [];
-      return data as AdminAlert[];
-    },
-    enabled: !!user && user.email === ACROSOFT_ADMIN_EMAIL,
-    refetchInterval: 60_000,
-  });
-};
-
 export const useResolveAdminAlert = () => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (id: string) => {
       const { error } = await supabase
         .from("crm_admin_alerts")
-        .update({ resolved_at: new Date().toISOString() })
+        .delete()
         .eq("id", id);
       if (error) throw error;
     },

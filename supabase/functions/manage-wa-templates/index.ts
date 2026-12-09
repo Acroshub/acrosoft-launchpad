@@ -1,5 +1,4 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { logAiUsage } from "../_shared/ai-usage.ts";
 
 const supabase = createClient(
   Deno.env.get("SUPABASE_URL")!,
@@ -260,7 +259,6 @@ Responde ÚNICAMENTE con el texto del mensaje reescrito, sin explicaciones.`;
   }
 
   const data = await res.json();
-  logAiUsage(supabase, { userId, model: TEMPLATE_MODEL, source: "manage-wa-templates", category: "plantillas_whatsapp", usage: data.usage });
   const rewritten: string = data.content?.find((b: any) => b.type === "text")?.text?.trim() ?? "";
   if (!rewritten) return { ok: false, error: "La IA no devolvió contenido" };
   return { ok: true, rewritten };

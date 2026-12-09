@@ -417,17 +417,6 @@ Deno.serve(async (req) => {
 
     if (apptError) throw apptError;
 
-    try {
-      await supabase.from("crm_logs").insert({
-        user_id: calendar.user_id,
-        action: "create",
-        entity: "appointment",
-        entity_id: appointment.id,
-        description: `Cita agendada con ${name || email || "cliente"} el ${date} a las ${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")} hs vía ${calendar.name ?? "calendario"}`,
-      });
-    } catch (e) {
-      console.error("Log insert (non-fatal):", e);
-    }
 
     // ── Fire on_booking confirmation rules immediately ────────────────────────
     try {

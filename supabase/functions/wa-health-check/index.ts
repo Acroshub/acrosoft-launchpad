@@ -486,9 +486,8 @@ async function resolveGone(vigentes: Finding[], adminId: string | null): Promise
   let cerradas = 0;
   for (const a of abiertas ?? []) {
     if (vivos.has(`${a.type}::${a.user_id ?? "global"}`)) continue;
-    await supabase.from("crm_admin_alerts")
-      .update({ resolved_at: new Date().toISOString() })
-      .eq("id", a.id);
+    // No se guarda historial: al normalizarse la alerta se borra
+    await supabase.from("crm_admin_alerts").delete().eq("id", a.id);
     cerradas++;
     if (adminId) {
       await sendPushToUsers(supabase, [adminId], {
