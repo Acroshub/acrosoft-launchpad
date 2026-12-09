@@ -393,6 +393,28 @@ export type CrmStaff = {
   perm_servicios_items: Record<string, StaffItemPermission> | null
 }
 
+export type CrmTaskBoard = {
+  id: string
+  created_at: string
+  user_id: string
+  name: string
+  columns: string[]
+}
+
+export type CrmTask = {
+  id: string
+  created_at: string
+  user_id: string
+  board_id: string
+  title: string
+  description: string | null
+  priority: 'low' | 'medium' | 'high' | null
+  /** Nombre de la columna donde está la tarjeta */
+  stage: string
+  position: number
+  contact_id: string | null
+}
+
 export type CrmLog = {
   id: string
   created_at: string

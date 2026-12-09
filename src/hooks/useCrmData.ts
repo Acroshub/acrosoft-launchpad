@@ -2696,3 +2696,166 @@ export const useConversationMedia = (conversationId: string | null) => {
     select: (msgs) => msgs.filter(m => !!m.media_url && (m.media_type === "image" || m.media_type === "document")),
   });
 };
+
+// ─── TAREAS (tableros tipo Kanban) ────────────────────────────────────────────
+import type { CrmTaskBoard, CrmTask } from "@/lib/supabase";
+
+export const useTaskBoards = () => {
+  const accountId = useAccountId();
+  return useQuery({
+    queryKey: ["crm_task_boards", accountId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("crm_task_boards")
+        .select("*")
+        .eq("user_id", accountId!)
+        .order("created_at", { ascending: true });
+      if (error) throw error;
+      return data as CrmTaskBoard[];
+    },
+    enabled: !!accountId,
+  });
+};
+
+export const useCreateTaskBoard = () => {
+  const qc = useQueryClient();
+  const accountId = useAccountId();
+  return useMutation({
+    mutationFn: async (board: Pick<CrmTaskBoard, "name" | "columns">) => {
+      const { data, error } = await supabase
+        .from("crm_task_boards")
+        .insert({ ...board, user_id: accountId! })
+        .select()
+        .single();
+      if (error) throw error;
+      return data as CrmTaskBoard;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["crm_task_boards"] }),
+  });
+};
+
+export const useUpdateTaskBoard = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, ...patch }: Partial<CrmTaskBoard> & { id: string }) => {
+      const { data, error } = await supabase
+        .from("crm_task_boards")
+        .update(patch)
+        .eq("id", id)
+        .select()
+        .single();
+      if (error) throw error;
+      return data as CrmTaskBoard;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["crm_task_boards"] }),
+  });
+};
+
+export const useDeleteTaskBoard = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id }: { id: string }) => {
+      const { error } = await supabase.from("crm_task_boards").delete().eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["crm_task_boards"] });
+      qc.invalidateQueries({ queryKey: ["crm_tasks"] });
+    },
+  });
+};
+
+export const useTasks = (boardId: string | null) => {
+  const accountId = useAccountId();
+  return useQuery({
+    queryKey: ["crm_tasks", boardId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("crm_tasks")
+        .select("*")
+        .eq("board_id", boardId!)
+        .order("position", { ascending: true })
+        .order("created_at", { ascending: true });
+      if (error) throw error;
+      return data as CrmTask[];
+    },
+    enabled: !!accountId && !!boardId,
+  });
+};
+
+export const useCreateTask = () => {
+  const qc = useQueryClient();
+  const accountId = useAccountId();
+  return useMutation({
+    mutationFn: async (task: Pick<CrmTask, "board_id" | "title" | "description" | "priority" | "stage"> & { contact_id?: string | null; position?: number }) => {
+      const { data, error } = await supabase
+        .from("crm_tasks")
+        .insert({ ...task, user_id: accountId!, position: task.position ?? 0 })
+        .select()
+        .single();
+      if (error) throw error;
+      return data as CrmTask;
+    },
+    onSuccess: (data) => qc.invalidateQueries({ queryKey: ["crm_tasks", data.board_id] }),
+  });
+};
+
+export const useUpdateTask = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, ...patch }: Partial<CrmTask> & { id: string }) => {
+      const { data, error } = await supabase
+        .from("crm_tasks")
+        .update(patch)
+        .eq("id", id)
+        .select()
+        .single();
+      if (error) throw error;
+      return data as CrmTask;
+    },
+    onSuccess: (data) => qc.invalidateQueries({ queryKey: ["crm_tasks", data.board_id] }),
+  });
+};
+
+export const useDeleteTask = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id }: { id: string; boardId: string }) => {
+      const { error } = await supabase.from("crm_tasks").delete().eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: (_, { boardId }) => qc.invalidateQueries({ queryKey: ["crm_tasks", boardId] }),
+  });
+};
+
+/** Cambia el nombre de una columna en todas sus tarjetas. */
+export const useBatchUpdateTaskStage = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ boardId, oldStage, newStage }: { boardId: string; oldStage: string; newStage: string }) => {
+      const { error } = await supabase
+        .from("crm_tasks")
+        .update({ stage: newStage })
+        .eq("board_id", boardId)
+        .eq("stage", oldStage);
+      if (error) throw error;
+    },
+    onSuccess: (_, { boardId }) => qc.invalidateQueries({ queryKey: ["crm_tasks", boardId] }),
+  });
+};
+
+/** Reordena tarjetas dentro de una columna. */
+export const useBatchUpdateTaskPositions = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (positions: { id: string; position: number; boardId: string }[]) => {
+      for (const { id, position } of positions) {
+        const { error } = await supabase.from("crm_tasks").update({ position }).eq("id", id);
+        if (error) throw error;
+      }
+    },
+    onSuccess: (_, updates) => {
+      [...new Set(updates.map((u) => u.boardId))].forEach((bid) => qc.invalidateQueries({ queryKey: ["crm_tasks", bid] }));
+    },
+  });
+};

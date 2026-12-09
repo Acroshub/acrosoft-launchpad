@@ -4,7 +4,7 @@ import {
   LayoutDashboard, CalendarDays, Users, LogOut, ClipboardList,
   Settings, DollarSign, ShieldOff, Loader2,
   PlayCircle, GraduationCap, Menu, X, Briefcase,
-  Mail,
+  Mail, ListTodo,
 } from "lucide-react";
 import AcrosoftLogo from "@/components/shared/AcrosoftLogo";
 import WhatsAppIcon from "@/components/shared/WhatsAppIcon";
@@ -15,6 +15,7 @@ import AccountSwitcher from "@/components/crm/AccountSwitcher";
 import CrmOverview from "@/components/crm/CrmOverview";
 import CrmCalendar from "@/components/crm/CrmCalendar";
 import CrmForms from "@/components/crm/CrmForms";
+import CrmTareas from "@/components/crm/CrmTareas";
 import CrmContacts from "@/components/crm/CrmContacts";
 import CrmSettings from "@/components/crm/CrmSettings";
 import CrmVentas from "@/components/crm/CrmVentas";
@@ -23,7 +24,7 @@ import CrmComunicaciones from "@/components/crm/CrmComunicaciones";
 import CrmServices from "@/components/crm/CrmServices";
 import { useBusinessProfile, useMyClientAccount, useMyAccessBlocked, useAiPendingSales } from "@/hooks/useCrmData";
 
-export type View = "overview" | "mi_cuenta" | "business" | "servicios" | "calendar" | "forms" | "contacts" | "ventas" | "settings" | "agente_ia" | "comunicaciones";
+export type View = "overview" | "mi_cuenta" | "business" | "servicios" | "calendar" | "forms" | "contacts" | "ventas" | "settings" | "agente_ia" | "comunicaciones" | "tareas";
 
 // `group` agrupa las opciones: entre un grupo y otro el menú dibuja una línea separadora.
 type NavItem = { id: View; label: string; icon: React.ElementType; group: number; adminOnly?: boolean };
@@ -42,6 +43,7 @@ const navItems: NavItem[] = [
   { id: "contacts",       label: "Contactos",      icon: Users,           group: 1 },
   { id: "calendar",       label: "Calendarios",    icon: CalendarDays,    group: 1 },
   { id: "forms",          label: "Formularios",    icon: ClipboardList,   group: 1 },
+  { id: "tareas",         label: "Tareas",         icon: ListTodo,        group: 1, adminOnly: true },
   // 2 · Mensajería (solo el superadmin)
   { id: "agente_ia",      label: "WhatsApp IA",    icon: WhatsAppIcon,    group: 2, adminOnly: true },
   { id: "comunicaciones", label: "Comunicaciones", icon: Mail,            group: 2, adminOnly: true },
@@ -61,7 +63,7 @@ const CrmApp = () => {
   const brandLogo    = isBranded ? (businessProfile?.logo_url ?? null) : null;
   const brandPrimary = isBranded ? (businessProfile?.color_primary ?? null) : null;
 
-  const VALID_VIEWS: View[] = ["overview","mi_cuenta","business","servicios","calendar","forms","contacts","ventas","settings","agente_ia","comunicaciones"];
+  const VALID_VIEWS: View[] = ["overview","mi_cuenta","business","servicios","calendar","forms","contacts","ventas","settings","agente_ia","comunicaciones","tareas"];
   const [view, setViewRaw]                         = useState<View>(() => {
     const saved = localStorage.getItem("crm_view") as View | null;
     return saved && VALID_VIEWS.includes(saved) ? saved : "overview";
@@ -152,6 +154,8 @@ const CrmApp = () => {
       case "servicios": return effectiveIsAdmin ? <CrmServices /> : <CrmOverview onNavigate={navigateTo} />;
       case "calendar":  return can("calendarios","read")    ? <CrmCalendar onNavigateToContact={handleNavigateToContact} />  : null;
       case "forms":     return can("formularios","read")    ? <CrmForms />     : null;
+      // Solo el superadmin en su cuenta principal (no en subcuentas)
+      case "tareas":    return effectiveIsAdmin ? <CrmTareas /> : <CrmOverview onNavigate={navigateTo} />;
       case "contacts":  return can("contactos","read")      ? <CrmContacts isSuperAdmin={effectiveIsAdmin} initialContactId={pendingContactId} /> : null;
       case "ventas":    return effectiveIsAdmin ? <CrmVentas /> : <CrmOverview onNavigate={navigateTo} />;
       case "settings":  return <CrmSettings key={view} isSuperAdmin={effectiveIsAdmin} isSaasClient={isSaasClient} />;
