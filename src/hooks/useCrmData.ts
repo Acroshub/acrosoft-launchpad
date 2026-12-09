@@ -18,7 +18,6 @@ import type {
   CrmClientAccount,
   CrmStaff,
   CrmReminderConfig,
-  CrmReminder,
   CrmVideoCourse,
   CrmVideoModule,
   CrmVideo,
@@ -1134,23 +1133,6 @@ export const useUpsertReminderConfig = () => {
       return data as CrmReminderConfig;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["crm_reminder_config"] }),
-  });
-};
-
-export const useReminders = () => {
-  const accountId = useAccountId();
-  return useQuery({
-    queryKey: ["crm_reminders", accountId],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("crm_reminders")
-        .select("*")
-        .order("scheduled_at", { ascending: false })
-        .limit(200);
-      if (error) throw error;
-      return data as CrmReminder[];
-    },
-    enabled: !!accountId,
   });
 };
 

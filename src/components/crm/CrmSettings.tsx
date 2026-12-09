@@ -1,139 +1,13 @@
 import { useState } from "react";
-import { Loader2, Users, ChevronDown, ChevronRight, ChevronLeft, Mail, ToggleLeft, ToggleRight, BellOff, CheckCircle2, AlertCircle, AlertTriangle, Clock, Send, Bell, User, Store } from "lucide-react";
-import { useReminders, useAdminAlerts, useResolveAdminAlert, type AdminAlert } from "@/hooks/useCrmData";
+import { Loader2, Users, ChevronRight, ChevronLeft, ToggleLeft, ToggleRight, CheckCircle2, AlertTriangle, Bell, User, Store } from "lucide-react";
+import { useAdminAlerts, useResolveAdminAlert, type AdminAlert } from "@/hooks/useCrmData";
 import { useStaffPermissions } from "@/hooks/useAuth";
 import CrmMyAccount from "@/components/crm/CrmMyAccount";
 import CrmBusiness from "@/components/crm/CrmBusiness";
 import StaffTab from "@/components/crm/StaffTab";
-import type { CrmReminder } from "@/lib/supabase";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { usePushSubscriptionStatus, useSubscribeToPush, useUnsubscribeFromPush, isPushSupported } from "@/hooks/usePushNotifications";
-
-// ─── Reminders Tab ───────────────────────────────────────────────────────────
-
-const STATUS_ICON: Record<CrmReminder["status"], React.ReactNode> = {
-  pending:  <Clock size={12} className="text-yellow-500" />,
-  sent:     <CheckCircle2 size={12} className="text-emerald-500" />,
-  failed:   <AlertCircle size={12} className="text-destructive" />,
-  skipped:  <BellOff size={12} className="text-muted-foreground" />,
-};
-const STATUS_LABEL_R: Record<CrmReminder["status"], string> = {
-  pending: "Pendiente", sent: "Enviado", failed: "Error", skipped: "Omitido",
-};
-
-const RemindersTab = () => {
-  const { data: reminders = [], isLoading: loadingReminders } = useReminders();
-  const [expandedId, setExpandedId] = useState<string | null>(null);
-
-  const thisMonth = new Date();
-  thisMonth.setDate(1); thisMonth.setHours(0, 0, 0, 0);
-  const sentThisMonth = reminders.filter(
-    r => r.status === "sent" && new Date(r.sent_at ?? r.created_at) >= thisMonth
-  ).length;
-
-  return (
-    <div className="space-y-6">
-
-      {/* ─── History ─── */}
-      <div>
-        <div className="flex items-center justify-between mb-3">
-          <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground/60">
-            Historial ({reminders.length})
-          </p>
-          {sentThisMonth > 0 && (
-            <span className="text-[11px] text-muted-foreground bg-secondary border rounded-lg px-2.5 py-1 font-medium">
-              {sentThisMonth} enviados este mes
-            </span>
-          )}
-        </div>
-
-        {loadingReminders ? (
-          <div className="flex justify-center py-10">
-            <Loader2 size={20} className="animate-spin text-muted-foreground" />
-          </div>
-        ) : reminders.length === 0 ? (
-          <div className="text-center py-16 bg-card border rounded-2xl">
-            <Send size={28} className="mx-auto text-muted-foreground/20 mb-3" />
-            <p className="text-sm text-muted-foreground">Sin recordatorios enviados aún.</p>
-          </div>
-        ) : (
-          <div className="bg-card border rounded-2xl overflow-hidden">
-            {reminders.slice(0, 50).map((r, i) => {
-              const isExpanded = expandedId === r.id;
-              return (
-                <div key={r.id} className={i < reminders.length - 1 ? "border-b" : ""}>
-                  {/* Row */}
-                  <button
-                    className="w-full px-5 py-3.5 flex items-center gap-3 text-left hover:bg-secondary/30 transition-colors"
-                    onClick={() => setExpandedId(isExpanded ? null : r.id)}
-                  >
-                    <div className="shrink-0">{STATUS_ICON[r.status]}</div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-xs font-medium truncate">{r.subject ?? r.message}</p>
-                      <p className="text-[10px] text-muted-foreground mt-0.5">
-                        {r.type === "email" ? "Email" : "WhatsApp"}
-                        {r.recipient_email && ` · ${r.recipient_email}`}
-                        {r.recipient_phone && ` · ${r.recipient_phone}`}
-                        {r.is_auto && " · Auto"}
-                      </p>
-                    </div>
-                    <div className="text-right shrink-0 flex flex-col items-end gap-1">
-                      <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
-                        r.status === "sent"    ? "bg-emerald-50 text-emerald-700 border-emerald-200" :
-                        r.status === "failed"  ? "bg-red-50 text-red-700 border-red-200" :
-                        r.status === "skipped" ? "bg-secondary text-muted-foreground border-border" :
-                                                "bg-yellow-50 text-yellow-700 border-yellow-200"
-                      }`}>
-                        {STATUS_LABEL_R[r.status]}
-                      </span>
-                      <p className="text-[10px] text-muted-foreground tabular-nums">
-                        {new Date(r.scheduled_at).toLocaleString("es-ES", {
-                          day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit",
-                        })}
-                      </p>
-                    </div>
-                    <ChevronDown
-                      size={13}
-                      className={`text-muted-foreground shrink-0 transition-transform ${isExpanded ? "rotate-180" : ""}`}
-                    />
-                  </button>
-
-                  {/* Expanded content */}
-                  {isExpanded && (
-                    <div className="px-5 pb-4 pt-1 bg-secondary/10 border-t space-y-2">
-                      {r.subject && (
-                        <div>
-                          <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-1">Asunto</p>
-                          <p className="text-xs text-foreground">{r.subject}</p>
-                        </div>
-                      )}
-                      <div>
-                        <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-1">Mensaje</p>
-                        <p className="text-xs text-foreground leading-relaxed whitespace-pre-wrap">{r.message}</p>
-                      </div>
-                      {r.error && (
-                        <div>
-                          <p className="text-[10px] font-semibold text-destructive uppercase tracking-wider mb-1">Error</p>
-                          <p className="text-xs text-destructive/80">{r.error}</p>
-                        </div>
-                      )}
-                      {r.sent_at && (
-                        <p className="text-[10px] text-muted-foreground">
-                          Enviado: {new Date(r.sent_at).toLocaleString("es-ES", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}
-                        </p>
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-};
 
 // ─── General Tab (admin only) ─────────────────────────────────────────────────
 
@@ -197,7 +71,7 @@ const NotificationsTab = () => {
 };
 
 export type SettingsTabId = TabId;
-type TabId = "cuenta" | "negocio" | "staff" | "reminders" | "saas" | "notificaciones" | "alertas";
+type TabId = "cuenta" | "negocio" | "staff" | "saas" | "notificaciones" | "alertas";
 
 // ─── Notificaciones Críticas (admin) ──────────────────────────────────────────
 // Solo lo que está roto AHORA: no se guarda historial. Al resolverse (o al cerrarla
@@ -318,11 +192,10 @@ const ALL_TABS: TabDef[] = [
   { id: "negocio",       label: "Mi Negocio",        description: "Información y perfil del negocio", icon: Store,   group: "General",                                                  Component: CrmBusiness         },
   { id: "staff",         label: "Staff",             description: "Equipo y permisos",          icon: Users,         group: "General",      adminOnly: true,  saasClientVisible: true,   Component: StaffTab            },
   { id: "notificaciones",label: "Notificaciones",    description: "Permiso de notificaciones push", icon: Bell,      group: "General",                                                  Component: NotificationsTab    },
-  { id: "reminders",     label: "Historial de Comunicaciones", description: "Email y WhatsApp", icon: Mail,          group: "Comunicación",                                             Component: RemindersTab        },
   { id: "alertas",       label: "Notificaciones Críticas", description: "Fallos del Agente IA de WhatsApp", icon: AlertTriangle, group: "Sistema", adminOnly: true,            Component: AlertasCriticasTab  },
 ];
 
-const SETTINGS_GROUPS = ["General", "Comunicación", "Sistema"];
+const SETTINGS_GROUPS = ["General", "Sistema"];
 
 const CrmSettings = ({
   isSuperAdmin, isSaasClient, initialTab,
