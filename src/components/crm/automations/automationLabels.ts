@@ -1,7 +1,7 @@
 // Textos e íconos del editor de Automatizaciones.
 import {
   Bell, Mail, MessageCircle, MessageSquare, Clock, GitBranch, Zap,
-  ClipboardList, CalendarDays, Users, DollarSign, Bot,
+  ClipboardList, CalendarDays, Users, DollarSign, Bot, Repeat,
 } from "lucide-react";
 import {
   CONDITION_OPS, VARIABLES, WEEKDAYS, triggerDef, variablesFor,
@@ -25,6 +25,7 @@ export const GROUP_ICON: Record<TriggerGroup, React.ElementType> = {
   Contactos: Users,
   Ventas: DollarSign,
   "WhatsApp IA": Bot,
+  Programado: Repeat,
 };
 
 export const VAR_GROUP_LABEL: Record<VarGroup, string> = {
@@ -35,6 +36,7 @@ export const VAR_GROUP_LABEL: Record<VarGroup, string> = {
   mensaje: "Mensaje de WhatsApp",
   aviso: "Aviso del agente IA",
   etiqueta: "Etiqueta",
+  agenda: "Agenda del día",
   cuenta: "Cuenta",
 };
 
@@ -69,6 +71,13 @@ export function triggerSummary(trigger: Trigger, ctx: LabelCtx): string {
     case "appointment_before":
     case "appointment_after":
       return `${unitText(Number(cfg.offset_amount ?? 0), cfg.offset_unit ?? "hours")} ${type === "appointment_before" ? "antes" : "después"} · ${calendar}`;
+    case "schedule": {
+      const time = cfg.time || "06:00";
+      const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
+      if (cfg.repeat === "weekly") return cap(`${daysText(cfg.days)} a las ${time}`);
+      if (cfg.repeat === "monthly") return cap(`${monthDaysText(cfg.month_days)} a las ${time}`);
+      return `Todos los días a las ${time}`;
+    }
     case "contact_tag_added":
       return cfg.tag ? `Etiqueta «${cfg.tag}»` : "Cualquier etiqueta";
     default:

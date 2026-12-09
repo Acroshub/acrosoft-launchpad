@@ -110,8 +110,9 @@ const AutomationList = ({ onOpen }: { onOpen: (id: string) => void }) => {
       const full = await fetchFull(row.id);
       await createAutomation.mutateAsync({
         name: `${full.name} (copia)`,
-        triggers: Array.isArray(full.triggers) ? full.triggers : [],
-        steps: cloneSteps(Array.isArray(full.steps) ? full.steps : []),
+        // Se copia lo último que se estaba editando (borrador si lo hay)
+        triggers: (full.draft ?? full).triggers ?? [],
+        steps: cloneSteps((full.draft ?? full).steps ?? []),
       });
       toast.success("Automatización duplicada como borrador");
     } catch (e) {
@@ -211,7 +212,8 @@ const AutomationList = ({ onOpen }: { onOpen: (id: string) => void }) => {
                     <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
                       {busy ? (
                         <Loader2 size={15} className="animate-spin text-muted-foreground m-1.5" />
-                      ) : (
+                      ) : row.status !== "draft" && (
+                        // Pausar / reanudar lo publicado. Un borrador se publica desde el editor.
                         <Switch
                           checked={row.status === "active"}
                           onCheckedChange={(on) => handleToggle(row, on)}
@@ -243,6 +245,9 @@ const AutomationList = ({ onOpen }: { onOpen: (id: string) => void }) => {
 
                 <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                   <span className={cn("rounded-full px-2 py-0.5 font-medium", STATUS_TONE[row.status])}>{STATUS_LABEL[row.status]}</span>
+                  {row.has_draft && row.status !== "draft" && (
+                    <span className="rounded-full px-2 py-0.5 font-medium bg-amber-500/10 text-amber-700 dark:text-amber-400">Cambios sin publicar</span>
+                  )}
                   {isMain && (
                     <span className={cn("rounded-full px-2 py-0.5 font-medium",
                       row.is_own ? "bg-secondary text-muted-foreground" : "bg-sky-500/10 text-sky-700 dark:text-sky-400")}>

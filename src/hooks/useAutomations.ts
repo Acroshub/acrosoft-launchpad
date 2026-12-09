@@ -14,6 +14,8 @@ export interface CrmAutomation {
   status: AutomationStatus;
   triggers: Trigger[];
   steps: Step[];
+  /** Cambios sin publicar (lo que autoguarda el editor). null = lo publicado está al día. */
+  draft: AutomationContent | null;
   activated_at: string | null;
   runs_count: number;
   last_run_at: string | null;
@@ -24,6 +26,8 @@ export interface CrmAutomation {
   updated_at: string;
 }
 
+export interface AutomationContent { triggers: Trigger[]; steps: Step[] }
+
 /** Fila del listado (con la cuenta a la que pertenece). */
 export interface AutomationSummary {
   id: string;
@@ -33,6 +37,7 @@ export interface AutomationSummary {
   name: string;
   status: AutomationStatus;
   triggers: Trigger[];
+  has_draft: boolean;
   runs_count: number;
   last_run_at: string | null;
   errors_count: number;
@@ -49,7 +54,7 @@ export interface AdminWaTemplate {
   variable_labels: Record<string, string> | null;
 }
 
-const LIST_COLUMNS = "id, user_id, name, status, triggers, runs_count, last_run_at, errors_count, last_error, last_error_at, updated_at";
+const LIST_COLUMNS = "id, user_id, name, status, triggers, draft, runs_count, last_run_at, errors_count, last_error, last_error_at, updated_at";
 
 /**
  * En la cuenta principal: las de todas las cuentas (para el filtro por subcuenta; las ajenas solo se listan).
@@ -72,8 +77,11 @@ export const useAutomations = () => {
       const { data, error } = await supabase
         .from("crm_automations").select(LIST_COLUMNS).eq("user_id", accountId!).order("updated_at", { ascending: false });
       if (error) throw error;
-      return ((data ?? []) as Omit<AutomationSummary, "account_name" | "is_own">[])
-        .map((a) => ({ ...a, triggers: Array.isArray(a.triggers) ? a.triggers : [], account_name: ctx?.account.name ?? "", is_own: true }));
+      return ((data ?? []) as (Omit<AutomationSummary, "account_name" | "is_own" | "has_draft"> & { draft: unknown })[])
+        .map(({ draft, ...a }) => ({
+          ...a, triggers: Array.isArray(a.triggers) ? a.triggers : [], has_draft: draft != null,
+          account_name: ctx?.account.name ?? "", is_own: true,
+        }));
     },
   });
 };

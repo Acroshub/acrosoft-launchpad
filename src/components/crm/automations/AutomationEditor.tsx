@@ -1,10 +1,9 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ArrowLeft, Check, CloudOff, Flag, Loader2, Pencil, Plus, Undo2 } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Check, CloudOff, Flag, Loader2, Pause, Pencil, Plus, Rocket, RotateCcw, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import DeleteConfirmDialog from "@/components/shared/DeleteConfirmDialog";
 import { cn } from "@/lib/utils";
@@ -27,7 +26,7 @@ interface Draft {
 
 type Selection = { kind: "add_trigger" } | { kind: "trigger"; id: string } | { kind: "step"; path: StepPath } | null;
 
-type SaveState = "saved" | "saving" | "blocked" | "error";
+type SaveState = "saved" | "saving" | "error";
 
 /** Cuántos cambios se pueden deshacer con «Atrás». */
 const HISTORY_LIMIT = 5;
@@ -36,6 +35,9 @@ const HISTORY_GAP_MS = 1000;
 const AUTOSAVE_MS = 800;
 
 const samePath = (a: StepPath, b: StepPath) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+/** Lo que se publica (el nombre se guarda aparte, directo). */
+const contentJson = (d: { triggers: Trigger[]; steps: Step[] }) => JSON.stringify({ triggers: d.triggers, steps: d.steps });
 
 const isTyping = (el: EventTarget | null) =>
   el instanceof HTMLElement && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
@@ -145,8 +147,7 @@ const AutomationEditor = ({ id, onBack }: { id: string; onBack: () => void }) =>
   const [selection, setSelection] = useState<Selection>(null);
   const [editingName, setEditingName] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<StepPath | null>(null);
-  const [leaving, setLeaving] = useState(false);
-  const [toggling, setToggling] = useState(false);
+  const [publishing, setPublishing] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const [historySize, setHistorySize] = useState(0);
 
@@ -154,22 +155,26 @@ const AutomationEditor = ({ id, onBack }: { id: string; onBack: () => void }) =>
   const draftRef = useRef<Draft | null>(null);
   const past = useRef<Draft[]>([]);
   const lastChangeAt = useRef(0);
+  /** Lo último guardado en la base (nombre + borrador): para no reescribir lo mismo. */
   const savedJson = useRef("");
+  /** Lo publicado (lo que ejecuta el motor). */
+  const liveJson = useRef("");
   const inflight = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout>>();
-  const statusRef = useRef(automation?.status ?? "draft");
-  if (automation) statusRef.current = automation.status;
+  if (automation) liveJson.current = contentJson(automation);
 
   useEffect(() => {
     if (!automation || draftRef.current) return;
-    const d: Draft = { name: automation.name, triggers: automation.triggers, steps: automation.steps };
+    const content = automation.draft ?? { triggers: automation.triggers, steps: automation.steps };
+    const d: Draft = { name: automation.name, triggers: content.triggers ?? [], steps: content.steps ?? [] };
     draftRef.current = d;
     savedJson.current = JSON.stringify(d);
     setDraftState(d);
-    if (!automation.triggers.length) setSelection({ kind: "add_trigger" });
+    if (!d.triggers.length) setSelection({ kind: "add_trigger" });
   }, [automation]);
 
-  // Autoguardado: espera una pausa corta, guarda y, si mientras tanto hubo más cambios, vuelve a guardar.
+  // Autoguardado en borrador: espera una pausa corta, guarda y, si mientras tanto hubo más cambios, vuelve a guardar.
+  // Lo publicado no se toca hasta pulsar «Publicar».
   const persist = async (): Promise<void> => {
     clearTimeout(timer.current);
     const d = draftRef.current;
@@ -177,12 +182,14 @@ const AutomationEditor = ({ id, onBack }: { id: string; onBack: () => void }) =>
     const json = JSON.stringify(d);
     if (json === savedJson.current) { setSaveState("saved"); return; }
     if (inflight.current) return;
-    // Una automatización activa no se guarda a medias: sigue funcionando la última versión completa.
-    if (statusRef.current === "active" && validateAutomation(d).length) { setSaveState("blocked"); return; }
     inflight.current = true;
     setSaveState("saving");
     try {
-      await saveAutomation(qc, id, { name: d.name, triggers: d.triggers, steps: d.steps });
+      const content = contentJson(d);
+      await saveAutomation(qc, id, {
+        name: d.name,
+        draft: content === liveJson.current ? null : { triggers: d.triggers, steps: d.steps },
+      });
       savedJson.current = json;
     } catch (e) {
       setSaveState("error");
@@ -261,27 +268,49 @@ const AutomationEditor = ({ id, onBack }: { id: string; onBack: () => void }) =>
   const status = automation.status;
   const problems = validateAutomation(draft);
   const current = () => draftRef.current ?? draft;
+  const unpublished = contentJson(draft) !== liveJson.current;
 
-  const toggleActive = async (on: boolean) => {
+  const waitForSave = async () => {
+    clearTimeout(timer.current);
+    for (let i = 0; inflight.current && i < 50; i++) await new Promise((r) => setTimeout(r, 100));
+  };
+
+  /** Pone en vivo lo del editor y activa la automatización. */
+  const publish = async () => {
     const d = current();
-    if (on && problems.length) {
-      toast.error("Antes de activarla:", { description: problems.join("\n") });
+    if (problems.length) {
+      toast.error("Antes de publicar:", { description: problems.join("\n") });
       return;
     }
-    clearTimeout(timer.current);
-    setToggling(true);
+    setPublishing(true);
     try {
-      await saveAutomation(qc, id, { name: d.name, triggers: d.triggers, steps: d.steps, status: on ? "active" : "paused" });
+      await waitForSave();
+      await saveAutomation(qc, id, { name: d.name, triggers: d.triggers, steps: d.steps, draft: null, status: "active" });
+      liveJson.current = contentJson(d);
       savedJson.current = JSON.stringify(d);
-      statusRef.current = on ? "active" : "paused";
       setSaveState("saved");
-      toast.success(on ? "Automatización activada" : "Automatización pausada");
+      toast.success(status === "active" ? "Cambios publicados" : "Automatización publicada y activa");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "No se pudo cambiar el estado");
+      toast.error(e instanceof Error ? e.message : "No se pudo publicar");
     } finally {
-      setToggling(false);
+      setPublishing(false);
     }
   };
+
+  const pause = async () => {
+    setPublishing(true);
+    try {
+      await saveAutomation(qc, id, { status: "paused" });
+      toast.success("Automatización pausada");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "No se pudo pausar");
+    } finally {
+      setPublishing(false);
+    }
+  };
+
+  /** Vuelve a lo publicado (se puede recuperar con «Atrás»). */
+  const discard = () => change({ ...current(), triggers: automation.triggers, steps: automation.steps });
 
   const setSteps = (steps: Step[]) => change({ ...current(), steps });
   const setTriggers = (triggers: Trigger[]) => change({ ...current(), triggers });
@@ -307,8 +336,6 @@ const AutomationEditor = ({ id, onBack }: { id: string; onBack: () => void }) =>
     setSteps(removeStep(current().steps, path));
     setSelection(null);
   };
-
-  const handleBack = () => (saveState === "blocked" ? setLeaving(true) : onBack());
 
   const selectedStep = selection?.kind === "step" ? stepAt(draft.steps, selection.path) : undefined;
   const selectedTrigger = selection?.kind === "trigger" ? draft.triggers.find((t) => t.id === selection.id) : undefined;
@@ -364,9 +391,8 @@ const AutomationEditor = ({ id, onBack }: { id: string; onBack: () => void }) =>
   };
 
   const saveBadge = {
-    saved: { icon: <Check size={13} />, text: "Guardado", cls: "text-muted-foreground" },
+    saved: { icon: <Check size={13} />, text: unpublished && status !== "draft" ? "Borrador guardado" : "Guardado", cls: "text-muted-foreground" },
     saving: { icon: <Loader2 size={13} className="animate-spin" />, text: "Guardando…", cls: "text-muted-foreground" },
-    blocked: { icon: <AlertTriangle size={13} />, text: "Sin guardar", cls: "text-amber-600 dark:text-amber-400" },
     error: { icon: <CloudOff size={13} />, text: "Error al guardar", cls: "text-destructive" },
   }[saveState];
 
@@ -376,7 +402,7 @@ const AutomationEditor = ({ id, onBack }: { id: string; onBack: () => void }) =>
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div className="min-w-0">
           <button
-            onClick={handleBack}
+            onClick={onBack}
             className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground mb-2 transition-colors"
           >
             <ArrowLeft size={12} /> Automatizaciones
@@ -422,24 +448,49 @@ const AutomationEditor = ({ id, onBack }: { id: string; onBack: () => void }) =>
             <Undo2 size={14} /> Atrás
             {historySize > 0 && <span className="text-[10px] font-semibold text-muted-foreground">{historySize}</span>}
           </Button>
-          <label className="flex items-center gap-2 rounded-xl border bg-card px-3 py-2 cursor-pointer">
-            <Switch checked={status === "active"} onCheckedChange={toggleActive} disabled={toggling} />
-            <span className={cn("text-xs font-semibold", status === "active" ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground")}>
-              {status === "active" ? "Activa" : status === "paused" ? "Pausada" : "Borrador"}
-            </span>
-          </label>
+          {unpublished && status !== "draft" && (
+            <Button variant="ghost" onClick={discard} className="rounded-xl gap-1.5 text-muted-foreground" title="Volver a lo que está publicado">
+              <RotateCcw size={14} /> Descartar cambios
+            </Button>
+          )}
+          {status === "active" && (
+            <Button variant="outline" onClick={pause} disabled={publishing} className="rounded-xl gap-1.5">
+              <Pause size={14} /> Pausar
+            </Button>
+          )}
+          <Button
+            onClick={publish}
+            disabled={publishing || (status === "active" && !unpublished)}
+            className="rounded-xl gap-1.5"
+          >
+            {publishing ? <Loader2 size={14} className="animate-spin" /> : <Rocket size={14} />}
+            {status === "active" ? (unpublished ? "Publicar cambios" : "Publicada") : "Publicar"}
+          </Button>
         </div>
       </div>
 
-      {saveState === "blocked" && (
-        <div className="flex items-start gap-2 rounded-xl border border-amber-300/60 bg-amber-50/60 dark:border-amber-700/40 dark:bg-amber-950/20 px-3 py-2.5 text-xs text-amber-800 dark:text-amber-300">
-          <AlertTriangle size={14} className="shrink-0 mt-0.5" />
-          <div>
-            <p className="font-semibold">Los cambios se guardarán cuando completes esto (mientras, sigue funcionando la versión anterior):</p>
-            {problems.map((p) => <p key={p}>{p}</p>)}
-          </div>
+      <div className={cn(
+        "flex items-start gap-2 rounded-xl border px-3 py-2.5 text-xs",
+        status === "active" && !unpublished
+          ? "border-emerald-300/60 bg-emerald-50/60 text-emerald-800 dark:border-emerald-800/40 dark:bg-emerald-950/20 dark:text-emerald-300"
+          : "border-amber-300/60 bg-amber-50/60 text-amber-800 dark:border-amber-700/40 dark:bg-amber-950/20 dark:text-amber-300",
+      )}>
+        {status === "active" && !unpublished ? <Check size={14} className="shrink-0 mt-0.5" /> : <AlertTriangle size={14} className="shrink-0 mt-0.5" />}
+        <div>
+          <p className="font-semibold">
+            {status === "draft" ? "Borrador: todavía no está funcionando. Tus cambios se guardan solos; pulsa «Publicar» para ponerla en vivo."
+              : status === "paused" ? "Pausada: no se ejecuta. Pulsa «Publicar» para volver a activarla."
+              : unpublished ? "En vivo con la versión anterior. Tus cambios están guardados como borrador hasta que pulses «Publicar cambios»."
+              : "En vivo."}
+          </p>
+          {problems.length > 0 && (status !== "active" || unpublished) && (
+            <div className="mt-1 font-normal">
+              <p>Para publicar falta:</p>
+              {problems.map((p) => <p key={p}>· {p}</p>)}
+            </div>
+          )}
         </div>
-      )}
+      </div>
       {automation.last_error && (
         <div className="flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/5 px-3 py-2.5 text-xs text-destructive">
           <AlertTriangle size={14} className="shrink-0 mt-0.5" />
@@ -509,6 +560,7 @@ const AutomationEditor = ({ id, onBack }: { id: string; onBack: () => void }) =>
               onChange={(next) => setTriggers(current().triggers.map((t) => (t.id === next.id ? next : t)))}
               forms={labelCtx.forms}
               calendars={labelCtx.calendars}
+              accountTz={accountTz}
             />
           </PanelShell>
         )}
@@ -536,12 +588,6 @@ const AutomationEditor = ({ id, onBack }: { id: string; onBack: () => void }) =>
         onOpenChange={(o) => { if (!o) setPendingDelete(null); }}
         onConfirm={() => { if (pendingDelete) remove(pendingDelete); setPendingDelete(null); }}
         description="Se eliminará esta condición junto con todos los pasos de sus ramas Sí y No. Puedes recuperarla con «Atrás»."
-      />
-      <DeleteConfirmDialog
-        open={leaving}
-        onOpenChange={setLeaving}
-        onConfirm={() => { setLeaving(false); onBack(); }}
-        description="Esta automatización está activa y a tus cambios les falta algo, así que no se han guardado. Si sales ahora se pierden y sigue funcionando la versión anterior."
       />
     </div>
   );

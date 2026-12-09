@@ -4,7 +4,7 @@
  * Lo llaman pg_cron (cada minuto, solo si hay trabajo) y las funciones que emiten eventos (automation-events.ts).
  * En cada llamada:
  *   1. Convierte los eventos pendientes en ejecuciones de las automatizaciones activas que coinciden.
- *   2. Dispara los disparadores por tiempo (antes/después de la cita), una vez por cita.
+ *   2. Dispara los disparadores por tiempo: antes/después de la cita (una vez por cita) y Horario (una vez por turno).
  *   3. Avanza las ejecuciones que toca: esperas, condiciones y acciones (push, email, WhatsApp; SMS aún no).
  *
  * Una acción que falla no detiene el flujo: se anota en la automatización (errors_count / last_error) y se sigue.
@@ -18,7 +18,7 @@ import { appointmentAnswers } from "../_shared/appointment-answers.ts";
 import { formatWhen } from "../_shared/booking-meta.ts";
 import {
   DEFAULT_TZ, answerVarKey, appointmentOffsetMinutes, branchPath, evaluateCondition, nextPath,
-  renderTemplate, stepAt, triggerMatchesEvent, waitUntil, wallClockToUtc,
+  localDate, renderTemplate, scheduleSlotDue, stepAt, triggerMatchesEvent, waitUntil, wallClockToUtc,
   type Step, type StepPath, type Trigger, type TriggerType, type Vars,
 } from "../_shared/automation-core.ts";
 
@@ -27,7 +27,7 @@ const GRAPH = "https://graph.facebook.com/v21.0";
 const SITE_URL = (Deno.env.get("SITE_URL") ?? "").replace(/\/$/, "");
 const TIME_BUDGET_MS = 40_000;
 
-const SCHEDULED: TriggerType[] = ["appointment_before", "appointment_after"];
+const SCHEDULED: TriggerType[] = ["appointment_before", "appointment_after", "schedule"];
 
 interface Automation {
   id: string; user_id: string; status: string; triggers: Trigger[] | null; activated_at: string | null;
@@ -178,7 +178,37 @@ async function buildVars(run: RunRow): Promise<{ vars: Vars; contact: Record<str
   if (p.aviso_texto !== undefined) vars["aviso.texto"] = str(p.aviso_texto);
   if (p.tag !== undefined) vars["etiqueta.nombre"] = str(p.tag);
 
+  // Agenda del día: solo si algún paso la usa (es una consulta más).
+  if (JSON.stringify(run.steps ?? []).includes("agenda.")) Object.assign(vars, await agendaVars(run.user_id));
+
   return { vars, contact };
+}
+
+const clock12 = (h: number, m: number) => `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+
+/** Citas confirmadas de hoy (fecha local de la cuenta), en orden de hora. */
+async function agendaVars(userId: string): Promise<Vars> {
+  const tz = await accountTz(userId);
+  const now = Date.now();
+  const today = localDate(now, tz).key;
+  const { data } = await supabase.from("crm_appointments")
+    .select("hour, minute, contact_id, calendar_id, crm_contacts(name, phone), crm_calendar_config(name)")
+    .eq("user_id", userId).eq("date", today).eq("status", "confirmed")
+    .order("hour").order("minute");
+  // deno-lint-ignore no-explicit-any
+  const rows = (data ?? []) as any[];
+  const one = <T>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ? v[0] ?? null : v ?? null);
+  const lines = rows.map((r) => {
+    const c = one<{ name: string | null; phone: string | null }>(r.crm_contacts);
+    const cal = one<{ name: string | null }>(r.crm_calendar_config);
+    const who = [str(c?.name) || "Sin nombre", str(c?.phone) ? `(${str(c?.phone)})` : ""].filter(Boolean).join(" ");
+    return `• ${clock12(r.hour, r.minute ?? 0)} · ${who}${str(cal?.name) ? ` · ${str(cal?.name)}` : ""}`;
+  });
+  return {
+    "agenda.fecha": new Intl.DateTimeFormat("es", { timeZone: tz, weekday: "long", day: "numeric", month: "long" }).format(new Date(now)),
+    "agenda.total": String(rows.length),
+    "agenda.citas_hoy": lines.length ? lines.join("\n") : "No hay citas para hoy.",
+  };
 }
 
 // ─── Acciones ────────────────────────────────────────────────────────────────────────────────────
@@ -387,6 +417,16 @@ async function processScheduled(stats: Record<string, number>): Promise<void> {
     for (const t of triggersOf(a).filter((x) => SCHEDULED.includes(x.type))) {
       const cfg = t.config ?? {};
       try {
+        if (t.type === "schedule") {
+          const slot = scheduleSlotDue(now, cfg, await accountTz(a.user_id), since);
+          if (!slot) continue;
+          const { data: runId } = await supabase.rpc("automation_fire_once", {
+            p_automation: a.id, p_key: `${t.id}:horario:${slot.key}`, p_contact: null,
+            p_payload: { event_type: t.type, scheduled_at: new Date(slot.at).toISOString() },
+          });
+          if (runId) stats.scheduled++;
+          continue;
+        }
         const { data: due, error } = await supabase.rpc("automation_due_appointments", {
           p_user: a.user_id, p_calendar: cfg.calendar_id || null,
           p_offset_minutes: appointmentOffsetMinutes(t.type, cfg), p_since: new Date(since).toISOString(),

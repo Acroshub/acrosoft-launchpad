@@ -136,12 +136,13 @@ export const TriggerPicker = ({
 
 /** Ajustes de un disparador ya añadido. */
 export const TriggerSettings = ({
-  trigger, onChange, forms, calendars,
+  trigger, onChange, forms, calendars, accountTz,
 }: {
   trigger: Trigger;
   onChange: (t: Trigger) => void;
   forms: { id: string; name: string }[];
   calendars: { id: string; name: string }[];
+  accountTz: string;
 }) => {
   const { type } = trigger;
   const config = trigger.config ?? {};
@@ -188,6 +189,32 @@ export const TriggerSettings = ({
         <Field label="Etiqueta" hint="Vacío = cualquier etiqueta nueva.">
           <Input value={config.tag ?? ""} onChange={(e) => set({ tag: e.target.value })} placeholder="ej. website-tree" className="h-9" />
         </Field>
+      )}
+      {type === "schedule" && (
+        <>
+          <Field label="Repetir">
+            <Segmented
+              value={config.repeat ?? "daily"}
+              options={[{ value: "daily", label: "Cada día" }, { value: "weekly", label: "Días de la semana" }, { value: "monthly", label: "Días del mes" }]}
+              onChange={(repeat) => set({ repeat })}
+            />
+          </Field>
+          {config.repeat === "weekly" && (
+            <Field label="Días"><DayToggles days={config.days ?? []} onChange={(days) => set({ days })} /></Field>
+          )}
+          {config.repeat === "monthly" && (
+            <Field label="Días del mes" hint="Si el mes no tiene ese día (31 en abril), arranca el último día del mes.">
+              <MonthDayToggles days={config.month_days ?? []} onChange={(month_days) => set({ month_days })} />
+            </Field>
+          )}
+          <Field label="Hora" hint={`Zona horaria de la cuenta: ${accountTz} (se cambia en Mi Negocio).`}>
+            <Input type="time" value={config.time ?? "06:00"} onChange={(e) => set({ time: e.target.value })} className="h-9 w-32" />
+          </Field>
+          <Note>
+            No va ligado a ningún contacto: sirve para avisos al superadmin, al dueño de la cuenta o a un correo fijo.
+            Las variables de «Agenda del día» traen las citas confirmadas de hoy, por ejemplo {"{{agenda.citas_hoy}}"}.
+          </Note>
+        </>
       )}
       {(type === "contact_created" || type === "sale_created") && <Note>Este disparador no tiene ajustes.</Note>}
       {def?.group === "WhatsApp IA" && (

@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   renderTemplate, templateVariables, stepAt, nextPath, branchPath, flattenSteps, evaluateCondition,
-  wallClockToUtc, localDate, nextTimeOccurrence, waitUntil, nextMonthDayOccurrence, appointmentOffsetMinutes,
+  wallClockToUtc, localDate, nextTimeOccurrence, waitUntil, nextMonthDayOccurrence, scheduleSlotDue, appointmentOffsetMinutes,
   validateAutomation, variablesFor, triggerMatchesEvent, type Step,
 } from "../../supabase/functions/_shared/automation-core";
 
@@ -108,6 +108,18 @@ describe("tiempo", () => {
     expect(new Date(nextMonthDayOccurrence(feb, "09:00", [31], tz)).toISOString()).toBe("2027-02-28T13:00:00.000Z");
     expect(waitUntil({ id: "w", type: "wait", mode: "until_month_day", time: "09:00", month_days: [1] }, now, tz))
       .toBe(Date.parse("2027-01-01T13:00:00Z"));
+  });
+  it("horario: una vez por día, dentro del margen, en los días elegidos y no antes de activarse", () => {
+    const at = Date.parse("2026-12-09T10:00:00Z"); // miércoles 9 dic, 06:00 La Paz
+    const daily = { repeat: "daily" as const, time: "06:00" };
+    expect(scheduleSlotDue(at - 60_000, daily, tz, 0)).toBeNull();
+    expect(scheduleSlotDue(at + 60_000, daily, tz, 0)).toEqual({ key: "2026-12-09", at });
+    expect(scheduleSlotDue(at + 31 * 60_000, daily, tz, 0)).toBeNull();
+    expect(scheduleSlotDue(at + 60_000, daily, tz, at + 1)).toBeNull();
+    expect(scheduleSlotDue(at + 60_000, { ...daily, repeat: "weekly", days: [3] }, tz, 0)).not.toBeNull();
+    expect(scheduleSlotDue(at + 60_000, { ...daily, repeat: "weekly", days: [1] }, tz, 0)).toBeNull();
+    expect(scheduleSlotDue(at + 60_000, { ...daily, repeat: "monthly", month_days: [9] }, tz, 0)).not.toBeNull();
+    expect(scheduleSlotDue(at + 60_000, { ...daily, repeat: "monthly", month_days: [10] }, tz, 0)).toBeNull();
   });
   it("desfase de antes/después de la cita", () => {
     expect(appointmentOffsetMinutes("appointment_before", { offset_amount: 2, offset_unit: "hours" })).toBe(-120);
