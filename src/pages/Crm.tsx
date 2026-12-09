@@ -63,14 +63,6 @@ const flatNavItems: NavChild[] = navItems.flatMap(n => (n.children ?? [n]) as Na
 
 const groups = [...new Set(navItems.map(n => n.group))];
 
-// Genera color de avatar determinístico a partir del email
-function getAvatarColor(str: string) {
-  const colors = ["#1877F2", "#0a57d0", "#00a884", "#9B59B6", "#E67E22", "#E91E63", "#3498DB", "#2ECC71"];
-  let h = 0;
-  for (let i = 0; i < str.length; i++) h = str.charCodeAt(i) + ((h << 5) - h);
-  return colors[Math.abs(h) % colors.length];
-}
-
 const CrmApp = () => {
   const navigate = useNavigate();
   const { user } = useCurrentUser();
@@ -93,7 +85,6 @@ const CrmApp = () => {
     const owner = navItems.find(n => n.children?.some(c => c.id === view));
     return owner ? new Set([owner.id]) : new Set();
   });
-  const [accountMenuOpen, setAccountMenuOpen]     = useState(false);
 
   const toggleMenu = (id: string) => setOpenMenus(prev => {
     const next = new Set(prev);
@@ -131,11 +122,6 @@ const CrmApp = () => {
 
   const { data: pendingAiSales = [] } = useAiPendingSales();
   const pendingPaymentsBadge = pendingAiSales.length;
-
-  const userEmail     = user?.email ?? "";
-  const userInitial   = userEmail[0]?.toUpperCase() ?? "U";
-  const avatarColor   = getAvatarColor(userEmail);
-  const displayEmail  = userEmail.length > 26 ? userEmail.slice(0, 24) + "…" : userEmail;
 
   if ((isOwnSaasLogin && accountLoading) || accessLoading) {
     return (
@@ -180,7 +166,6 @@ const CrmApp = () => {
   const handleNavClick = (id: View) => {
     setView(id);
     setSidebarOpen(false);
-    setAccountMenuOpen(false);
   };
 
   const renderView = () => {
@@ -205,6 +190,9 @@ const CrmApp = () => {
       case "push_notificaciones": return effectiveIsAdmin ? <CrmPushNotifications /> : null;
     }
   };
+
+  // Mi Cuenta y Mi Negocio son pestañas de Ajustes
+  const inSettings = view === "settings" || view === "mi_cuenta" || view === "business";
 
   // Función y no componente: como componente se volvía a montar en cada render y
   // cerraba el selector de cuentas mientras se escribía en el buscador.
@@ -325,43 +313,28 @@ const CrmApp = () => {
         })}
       </nav>
 
-      {/* User section — botón que abre el menú de cuenta */}
-      <div className="relative px-3 pb-4 pt-2 border-t shrink-0">
-        {accountMenuOpen && (
-          <>
-            <div className="fixed inset-0 z-40" onClick={() => setAccountMenuOpen(false)} />
-            <div className="absolute left-3 right-3 bottom-full mb-2 z-50 bg-card border rounded-2xl shadow-lg overflow-hidden py-1">
-              <button
-                onClick={() => handleNavClick("settings")}
-                className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-sm font-medium text-foreground hover:bg-secondary/80 transition-colors"
-              >
-                <Settings size={15} className="text-muted-foreground shrink-0" /> Ajustes
-              </button>
-              <div className="h-px bg-border my-1" />
-              <button
-                onClick={handleSignOut}
-                className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-sm font-medium text-destructive hover:bg-destructive/5 transition-colors"
-              >
-                <LogOut size={15} className="shrink-0" /> Cerrar sesión
-              </button>
-            </div>
-          </>
-        )}
+      {/* Ajustes y salida */}
+      <div className="px-3 pt-2 border-t shrink-0 space-y-0.5" style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}>
         <button
-          onClick={() => setAccountMenuOpen(o => !o)}
-          className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-secondary/80 transition-colors"
+          onClick={() => handleNavClick("settings")}
+          style={inSettings && brandPrimary ? { backgroundColor: `${brandPrimary}18`, color: brandPrimary, borderLeftColor: brandPrimary } : {}}
+          className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${
+            inSettings
+              ? brandPrimary
+                ? "border-l-2"
+                : "bg-primary/8 text-primary border-l-2 border-primary"
+              : "text-muted-foreground hover:text-foreground hover:bg-secondary/80"
+          }`}
         >
-          <div
-            className="w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-bold shrink-0"
-            style={{ backgroundColor: avatarColor }}
-          >
-            {userInitial}
-          </div>
-          <div className="flex-1 min-w-0 text-left">
-            <p className="text-xs font-semibold text-foreground truncate leading-tight">{displayEmail}</p>
-            <p className="text-[11px] text-muted-foreground mt-0.5 truncate">Ver opciones</p>
-          </div>
-          <ChevronRight size={13} className={`text-muted-foreground shrink-0 transition-transform ${accountMenuOpen ? "-rotate-90" : ""}`} />
+          <Settings size={15} className="shrink-0" />
+          <span className="flex-1 text-left truncate">Ajustes</span>
+        </button>
+        <button
+          onClick={handleSignOut}
+          className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-muted-foreground hover:text-destructive hover:bg-destructive/5 transition-colors"
+        >
+          <LogOut size={15} className="shrink-0" />
+          <span className="flex-1 text-left truncate">Cerrar sesión</span>
         </button>
       </div>
     </div>
