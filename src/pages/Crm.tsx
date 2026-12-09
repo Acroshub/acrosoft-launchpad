@@ -127,7 +127,6 @@ const CrmApp = () => {
   const isOwnSaasLogin   = user?.user_metadata?.account_type === "saas_client";
   // La cuenta abierta es una subcuenta (para lo que se muestra dentro de ella)
   const isSaasClient     = accountCtx?.account.isSubaccount ?? false;
-  const multiAccount     = (accountCtx?.accounts.length ?? 0) > 1;
 
 
   const { data: pendingAiSales = [] } = useAiPendingSales();
@@ -207,7 +206,9 @@ const CrmApp = () => {
     }
   };
 
-  const SidebarContent = ({ showClose = false }: { showClose?: boolean }) => (
+  // Función y no componente: como componente se volvía a montar en cada render y
+  // cerraba el selector de cuentas mientras se escribía en el buscador.
+  const renderSidebar = (showClose = false) => (
     <div className="flex flex-col h-full">
 
       {/* Logo */}
@@ -223,6 +224,8 @@ const CrmApp = () => {
           </button>
         )}
       </div>
+
+      <AccountSwitcher />
 
       {/* Nav */}
       <nav className="flex-1 px-3 pb-2 overflow-y-auto space-y-4">
@@ -328,7 +331,6 @@ const CrmApp = () => {
           <>
             <div className="fixed inset-0 z-40" onClick={() => setAccountMenuOpen(false)} />
             <div className="absolute left-3 right-3 bottom-full mb-2 z-50 bg-card border rounded-2xl shadow-lg overflow-hidden py-1">
-              <AccountSwitcher />
               <button
                 onClick={() => handleNavClick("settings")}
                 className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-sm font-medium text-foreground hover:bg-secondary/80 transition-colors"
@@ -357,9 +359,7 @@ const CrmApp = () => {
           </div>
           <div className="flex-1 min-w-0 text-left">
             <p className="text-xs font-semibold text-foreground truncate leading-tight">{displayEmail}</p>
-            <p className="text-[11px] text-muted-foreground mt-0.5 truncate">
-              {multiAccount ? <span className="font-semibold text-primary">{accountCtx!.account.name}</span> : "Ver opciones"}
-            </p>
+            <p className="text-[11px] text-muted-foreground mt-0.5 truncate">Ver opciones</p>
           </div>
           <ChevronRight size={13} className={`text-muted-foreground shrink-0 transition-transform ${accountMenuOpen ? "-rotate-90" : ""}`} />
         </button>
@@ -375,7 +375,7 @@ const CrmApp = () => {
 
       {/* ── Desktop sidebar ── */}
       <aside className="hidden lg:flex w-52 xl:w-56 flex-col border-r bg-card shrink-0">
-        <SidebarContent />
+        {renderSidebar()}
       </aside>
 
       {/* ── Mobile sidebar overlay ── */}
@@ -383,7 +383,7 @@ const CrmApp = () => {
         <div className="fixed inset-0 z-40 lg:hidden">
           <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setSidebarOpen(false)} />
           <aside className="relative z-50 w-64 h-full bg-card border-r flex flex-col shadow-2xl animate-slide-right">
-            <SidebarContent showClose />
+            {renderSidebar(true)}
           </aside>
         </div>
       )}
