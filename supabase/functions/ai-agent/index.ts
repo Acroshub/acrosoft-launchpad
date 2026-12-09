@@ -2120,7 +2120,7 @@ function responseLengthRule(value: string | null | undefined): string {
 }
 
 // ─── Construir instrucciones estratégicas desde config B15-1 ─────────────────
-function buildStrategicInstructions(config: AgentConfig, businessFaqs: Array<{ q: string; a: string }> = [], canSchedule = false): string {
+function buildStrategicInstructions(config: AgentConfig, canSchedule = false): string {
   const parts: string[] = [];
 
   // Objectives — primero = CTA implícito
@@ -2216,7 +2216,7 @@ function buildStrategicInstructions(config: AgentConfig, businessFaqs: Array<{ q
   }
 
   // FAQ
-  const allFaqs = [...businessFaqs, ...(config.agent_faq ?? [])];
+  const allFaqs = config.agent_faq ?? [];
   if (allFaqs.length) {
     const faqBlock = allFaqs
       .map(pair => `P: ${pair.q}\nR: ${pair.a}`)
@@ -2463,7 +2463,7 @@ async function buildSystemPrompt(
   const contactCurrency = getCurrencyFromPhone(phone);
 
   const [businessRes, servicesRes, convRes, labelsRes, productsCatalog, servicesCatalog, coursesCatalog, slotsResult, productImagesInstruction] = await Promise.all([
-    supabase.from("crm_business_profile").select("business_name, description, agent_faq").eq("user_id", config.user_id).maybeSingle(),
+    supabase.from("crm_business_profile").select("business_name, description").eq("user_id", config.user_id).maybeSingle(),
     supabase.from("crm_services").select("name, price, currency, description, discount_pct, is_recurring, recurring_price, recurring_interval, recurring_label, recurring_discount_pct").eq("user_id", config.user_id).eq("active", true).order("sort_order", { ascending: true }),
     supabase.from("crm_wa_conversations").select("contact_name, contact_id, ad_source_id, ad_headline, ad_body").eq("user_id", config.user_id).eq("phone", phone).maybeSingle(),
     supabase.from("crm_wa_labels").select("id, name, hint, remove_hint, product_id").eq("user_id", config.user_id).eq("status", "active").or("hint.not.is.null,remove_hint.not.is.null"),
@@ -2476,10 +2476,7 @@ async function buildSystemPrompt(
 
   const business = businessRes.data;
 
-  const bizFaqs = config.use_business_faq !== false
-    ? ((business as { agent_faq?: Array<{ q: string; a: string }> } | null)?.agent_faq ?? [])
-    : [];
-  const strategicInstructions = buildStrategicInstructions(config, bizFaqs, canSchedule);
+  const strategicInstructions = buildStrategicInstructions(config, canSchedule);
   const hasStrategicConfig = strategicInstructions.length > 0;
   const services = servicesRes.data;
   const conv = convRes.data;

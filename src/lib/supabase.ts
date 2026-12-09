@@ -243,7 +243,6 @@ export type CrmBusinessProfile = {
   instagram: string | null
   facebook: string | null
   description: string | null
-  agent_faq: Array<{ q: string; a: string }> | null
   logo_url: string | null
   color_primary: string
   color_secondary: string

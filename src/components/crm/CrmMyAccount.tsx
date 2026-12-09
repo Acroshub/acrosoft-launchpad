@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { User, Mail, Phone, Loader2, Lock } from "lucide-react";
 import { useBusinessProfile, useUpsertBusinessProfile, useUpdateStaff } from "@/hooks/useCrmData";
 import { useStaffPermissions, useCurrentUser } from "@/hooks/useAuth";
@@ -45,12 +46,15 @@ const OwnerAccountView = ({
   </SectionCard>
 );
 
-const SecurityCard = ({ email }: { email: string | null | undefined }) => {
+/** Restablece la contraseña de `email`: el enlace le llega a esa persona, no a quien pulsa el botón. */
+const SecurityCard = ({
+  email, forSubaccount = false,
+}: { email: string | null | undefined; forSubaccount?: boolean }) => {
   const [sending, setSending] = useState(false);
 
   const handleReset = async () => {
     if (!email) {
-      toast.error("No se encontró un correo asociado a tu cuenta");
+      toast.error(forSubaccount ? "No se encontró el correo de esta subcuenta" : "No se encontró un correo asociado a tu cuenta");
       return;
     }
     setSending(true);
@@ -58,7 +62,9 @@ const SecurityCard = ({ email }: { email: string | null | undefined }) => {
       const { data, error } = await supabase.functions.invoke("reset-password", { body: { email } });
       if (error) throw error;
       if (data?.error) throw new Error(data.error);
-      toast.success(`Te enviamos un correo a ${email} para restablecer tu contraseña`);
+      toast.success(forSubaccount
+        ? `Enviamos un correo a ${email} para restablecer la contraseña de la subcuenta`
+        : `Te enviamos un correo a ${email} para restablecer tu contraseña`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "No se pudo enviar el correo. Intenta de nuevo en unos minutos.");
     } finally {
@@ -67,10 +73,17 @@ const SecurityCard = ({ email }: { email: string | null | undefined }) => {
   };
 
   return (
-    <SectionCard title="Seguridad" subtitle="Acceso a tu cuenta" icon={Lock} className="max-w-lg">
+    <SectionCard
+      title="Seguridad"
+      subtitle={forSubaccount ? "Acceso a la subcuenta" : "Acceso a tu cuenta"}
+      icon={Lock}
+      className="max-w-lg"
+    >
       <div className="flex items-center justify-between gap-4">
         <p className="text-xs text-muted-foreground">
-          Te enviaremos un enlace a tu correo ({email ?? "sin correo"}) para elegir una contraseña nueva.
+          {forSubaccount
+            ? `Enviaremos un enlace al correo de la subcuenta (${email ?? "sin correo"}) para elegir una contraseña nueva.`
+            : `Te enviaremos un enlace a tu correo (${email ?? "sin correo"}) para elegir una contraseña nueva.`}
         </p>
         <Button variant="outline" onClick={handleReset} disabled={sending || !email} className="rounded-xl gap-2 shrink-0">
           {sending && <Loader2 size={14} className="animate-spin" />}
@@ -81,6 +94,23 @@ const SecurityCard = ({ email }: { email: string | null | undefined }) => {
   );
 };
 
+/** Correo con el que entra el dueño de la subcuenta (solo lo puede leer el superadmin que la creó). */
+const useSubaccountEmail = (accountId: string | undefined, enabled: boolean) =>
+  useQuery({
+    queryKey: ["crm_subaccount_email", accountId],
+    enabled: enabled && !!accountId,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("crm_client_accounts")
+        .select("client_email")
+        .eq("client_user_id", accountId!)
+        .is("deleted_at", null)
+        .maybeSingle();
+      if (error) throw error;
+      return (data?.client_email as string | null) ?? null;
+    },
+  });
+
 const CrmMyAccount = () => {
   const { isStaff, staffRecord, can } = useStaffPermissions();
   const { user }                      = useCurrentUser();
@@ -88,7 +118,9 @@ const CrmMyAccount = () => {
   const upsertProfile                 = useUpsertBusinessProfile();
   const updateStaff                   = useUpdateStaff();
   const accountCtx                    = useAccount();
-  const inForeignAccount              = accountCtx?.account.role === "agency_admin";
+  // Solo el superadmin que entra a una subcuenta (no el staff) ve y gestiona los datos de su dueño.
+  const inSubaccountAsAdmin           = accountCtx?.account.role === "agency_admin" && !isStaff;
+  const { data: subaccountEmail }     = useSubaccountEmail(accountCtx?.account.id, inSubaccountAsAdmin);
 
   const handleUpdate = async (updates: Partial<CrmBusinessProfile>) => {
     await upsertProfile.mutateAsync(updates);
@@ -111,17 +143,22 @@ const CrmMyAccount = () => {
 
   return (
     <div className="space-y-5">
-      {inForeignAccount ? (
-        <p className="text-sm text-muted-foreground max-w-lg">
-          Estás dentro de <span className="font-semibold text-foreground">{accountCtx!.account.name}</span>.
-          Tus datos personales se editan desde tu propia cuenta.
-        </p>
+      {inSubaccountAsAdmin ? (
+        <>
+          <p className="text-sm text-muted-foreground max-w-lg">
+            Estás viendo los datos de la cuenta <span className="font-semibold text-foreground">{accountCtx!.account.name}</span>.
+          </p>
+          <OwnerAccountView profile={profile} update={handleUpdate} />
+        </>
       ) : isStaff && staffRecord
         ? <StaffAccountView staff={staffRecord} canEdit={can("mi_negocio_personal", "edit")} onUpdate={handleUpdateStaff} />
         : <OwnerAccountView profile={profile} update={handleUpdate} />
       }
 
-      <SecurityCard email={user?.email} />
+      <SecurityCard
+        email={inSubaccountAsAdmin ? subaccountEmail : user?.email}
+        forSubaccount={inSubaccountAsAdmin}
+      />
     </div>
   );
 };
