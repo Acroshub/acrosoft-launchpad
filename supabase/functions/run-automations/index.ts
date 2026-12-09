@@ -4,7 +4,7 @@
  * Lo llaman pg_cron (cada minuto, solo si hay trabajo) y las funciones que emiten eventos (automation-events.ts).
  * En cada llamada:
  *   1. Convierte los eventos pendientes en ejecuciones de las automatizaciones activas que coinciden.
- *   2. Dispara las automatizaciones por tiempo (antes/después de la cita, repetición semanal), una vez cada una.
+ *   2. Dispara los disparadores por tiempo (antes/después de la cita), una vez por cita.
  *   3. Avanza las ejecuciones que toca: esperas, condiciones y acciones (push, email, WhatsApp; SMS aún no).
  *
  * Una acción que falla no detiene el flujo: se anota en la automatización (errors_count / last_error) y se sigue.
@@ -18,8 +18,8 @@ import { appointmentAnswers } from "../_shared/appointment-answers.ts";
 import { formatWhen } from "../_shared/booking-meta.ts";
 import {
   DEFAULT_TZ, answerVarKey, appointmentOffsetMinutes, branchPath, evaluateCondition, nextPath,
-  renderTemplate, stepAt, waitUntil, wallClockToUtc, weeklySlotDue,
-  type Step, type StepPath, type TriggerConfig, type TriggerType, type Vars,
+  renderTemplate, stepAt, triggerMatchesEvent, waitUntil, wallClockToUtc,
+  type Step, type StepPath, type Trigger, type TriggerType, type Vars,
 } from "../_shared/automation-core.ts";
 
 const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
@@ -27,11 +27,10 @@ const GRAPH = "https://graph.facebook.com/v21.0";
 const SITE_URL = (Deno.env.get("SITE_URL") ?? "").replace(/\/$/, "");
 const TIME_BUDGET_MS = 40_000;
 
-const SCHEDULED: TriggerType[] = ["appointment_before", "appointment_after", "schedule_weekly"];
+const SCHEDULED: TriggerType[] = ["appointment_before", "appointment_after"];
 
 interface Automation {
-  id: string; user_id: string; status: string; trigger_type: TriggerType;
-  trigger_config: TriggerConfig | null; activated_at: string | null;
+  id: string; user_id: string; status: string; triggers: Trigger[] | null; activated_at: string | null;
 }
 interface EventRow { id: string; user_id: string; type: TriggerType; contact_id: string | null; payload: Record<string, unknown> }
 interface RunRow {
@@ -43,7 +42,7 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v)).trim();
-const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+const triggersOf = (a: Automation): Trigger[] => (Array.isArray(a.triggers) ? a.triggers : []);
 
 // ─── Cachés de esta invocación ───────────────────────────────────────────────────────────────────
 
@@ -352,30 +351,19 @@ async function advanceRun(run: RunRow): Promise<void> {
 
 // ─── Eventos y disparos por tiempo ───────────────────────────────────────────────────────────────
 
-function matchesTrigger(a: Automation, ev: EventRow): boolean {
-  const cfg = a.trigger_config ?? {};
-  const p = ev.payload ?? {};
-  switch (a.trigger_type) {
-    case "form_submitted": return !cfg.form_id || cfg.form_id === p.form_id;
-    case "appointment_booked":
-    case "appointment_rescheduled":
-    case "appointment_cancelled": return !cfg.calendar_id || cfg.calendar_id === p.calendar_id;
-    case "contact_tag_added": return !str(cfg.tag) || norm(str(cfg.tag)) === norm(str(p.tag));
-    default: return true;
-  }
-}
-
 async function processEvents(stats: Record<string, number>): Promise<void> {
   const { data, error } = await supabase.rpc("automation_claim_events", { p_limit: 100 });
   if (error) throw error;
   for (const ev of (data ?? []) as EventRow[]) {
     try {
-      const { data: autos } = await supabase.from("crm_automations")
-        .select("id, user_id, status, trigger_type, trigger_config, activated_at")
-        .eq("user_id", ev.user_id).eq("status", "active").eq("trigger_type", ev.type);
+      const { data: autos, error: autosError } = await supabase.from("crm_automations")
+        .select("id, user_id, status, triggers, activated_at")
+        .eq("user_id", ev.user_id).eq("status", "active");
+      if (autosError) throw autosError;
       const contactId = ev.contact_id ?? await findContactId(ev.user_id, ev.payload ?? {});
       for (const a of (autos ?? []) as Automation[]) {
-        if (!matchesTrigger(a, ev)) continue;
+        // Una sola ejecución por evento aunque coincidan varios disparadores de la misma automatización.
+        if (!triggersOf(a).some((t) => triggerMatchesEvent(t, ev.type, ev.payload ?? {}))) continue;
         const { data: runId } = await supabase.rpc("automation_start_run", {
           p_automation: a.id, p_contact: contactId, p_payload: { ...(ev.payload ?? {}), event_type: ev.type },
         });
@@ -390,39 +378,31 @@ async function processEvents(stats: Record<string, number>): Promise<void> {
 }
 
 async function processScheduled(stats: Record<string, number>): Promise<void> {
-  const { data } = await supabase.from("crm_automations")
-    .select("id, user_id, status, trigger_type, trigger_config, activated_at")
-    .eq("status", "active").in("trigger_type", SCHEDULED);
+  const { data, error: listError } = await supabase.from("crm_automations")
+    .select("id, user_id, status, triggers, activated_at").eq("status", "active");
+  if (listError) throw listError;
   const now = Date.now();
   for (const a of (data ?? []) as Automation[]) {
-    const cfg = a.trigger_config ?? {};
     const since = a.activated_at ? Date.parse(a.activated_at) : now;
-    try {
-      if (a.trigger_type === "schedule_weekly") {
-        const slot = weeklySlotDue(now, { ...cfg, timezone: cfg.timezone || await accountTz(a.user_id) }, since);
-        if (!slot) continue;
-        const { data: runId } = await supabase.rpc("automation_fire_once", {
-          p_automation: a.id, p_key: `semana:${slot.key}`, p_contact: null,
-          p_payload: { event_type: a.trigger_type, scheduled_at: new Date(slot.at).toISOString() },
+    for (const t of triggersOf(a).filter((x) => SCHEDULED.includes(x.type))) {
+      const cfg = t.config ?? {};
+      try {
+        const { data: due, error } = await supabase.rpc("automation_due_appointments", {
+          p_user: a.user_id, p_calendar: cfg.calendar_id || null,
+          p_offset_minutes: appointmentOffsetMinutes(t.type, cfg), p_since: new Date(since).toISOString(),
         });
-        if (runId) stats.scheduled++;
-        continue;
+        if (error) throw error;
+        for (const appt of (due ?? []) as { appointment_id: string; contact_id: string | null; calendar_id: string | null; starts_at: string }[]) {
+          // La clave lleva el disparador y la hora de la cita: si se reprograma, el aviso vuelve a salir para la nueva hora.
+          const { data: runId } = await supabase.rpc("automation_fire_once", {
+            p_automation: a.id, p_key: `${t.id}:${appt.appointment_id}@${Date.parse(appt.starts_at)}`, p_contact: appt.contact_id,
+            p_payload: { event_type: t.type, appointment_id: appt.appointment_id, calendar_id: appt.calendar_id },
+          });
+          if (runId) stats.scheduled++;
+        }
+      } catch (e) {
+        await recordError(a.id, e);
       }
-      const { data: due, error } = await supabase.rpc("automation_due_appointments", {
-        p_user: a.user_id, p_calendar: cfg.calendar_id || null,
-        p_offset_minutes: appointmentOffsetMinutes(a.trigger_type, cfg), p_since: new Date(since).toISOString(),
-      });
-      if (error) throw error;
-      for (const appt of (due ?? []) as { appointment_id: string; contact_id: string | null; calendar_id: string | null; starts_at: string }[]) {
-        // La clave lleva la hora de la cita: si se reprograma, el aviso vuelve a salir para la nueva hora.
-        const { data: runId } = await supabase.rpc("automation_fire_once", {
-          p_automation: a.id, p_key: `${appt.appointment_id}@${Date.parse(appt.starts_at)}`, p_contact: appt.contact_id,
-          p_payload: { event_type: a.trigger_type, appointment_id: appt.appointment_id, calendar_id: appt.calendar_id },
-        });
-        if (runId) stats.scheduled++;
-      }
-    } catch (e) {
-      await recordError(a.id, e);
     }
   }
 }

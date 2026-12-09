@@ -1,9 +1,9 @@
 // Datos de las Automatizaciones (sección Automatizaciones). Solo el superadmin: la base de datos no deja a nadie más.
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import { useAccountId } from "./useAuth";
 import { useAccount } from "./accountContext";
-import type { Step, TriggerConfig, TriggerType } from "../../supabase/functions/_shared/automation-core";
+import type { Step, Trigger } from "../../supabase/functions/_shared/automation-core";
 
 export type AutomationStatus = "draft" | "active" | "paused";
 
@@ -12,8 +12,7 @@ export interface CrmAutomation {
   user_id: string;
   name: string;
   status: AutomationStatus;
-  trigger_type: TriggerType | null;
-  trigger_config: TriggerConfig;
+  triggers: Trigger[];
   steps: Step[];
   activated_at: string | null;
   runs_count: number;
@@ -33,7 +32,7 @@ export interface AutomationSummary {
   is_own: boolean;
   name: string;
   status: AutomationStatus;
-  trigger_type: TriggerType | null;
+  triggers: Trigger[];
   runs_count: number;
   last_run_at: string | null;
   errors_count: number;
@@ -50,7 +49,7 @@ export interface AdminWaTemplate {
   variable_labels: Record<string, string> | null;
 }
 
-const LIST_COLUMNS = "id, user_id, name, status, trigger_type, runs_count, last_run_at, errors_count, last_error, last_error_at, updated_at";
+const LIST_COLUMNS = "id, user_id, name, status, triggers, runs_count, last_run_at, errors_count, last_error, last_error_at, updated_at";
 
 /**
  * En la cuenta principal: las de todas las cuentas (para el filtro por subcuenta; las ajenas solo se listan).
@@ -67,13 +66,14 @@ export const useAutomations = () => {
       if (isMain) {
         const { data, error } = await supabase.rpc("admin_automations_overview");
         if (error) throw error;
-        return ((data ?? []) as AutomationSummary[]).map((a) => ({ ...a, is_own: a.user_id === accountId }));
+        return ((data ?? []) as AutomationSummary[])
+          .map((a) => ({ ...a, triggers: Array.isArray(a.triggers) ? a.triggers : [], is_own: a.user_id === accountId }));
       }
       const { data, error } = await supabase
         .from("crm_automations").select(LIST_COLUMNS).eq("user_id", accountId!).order("updated_at", { ascending: false });
       if (error) throw error;
       return ((data ?? []) as Omit<AutomationSummary, "account_name" | "is_own">[])
-        .map((a) => ({ ...a, account_name: ctx?.account.name ?? "", is_own: true }));
+        .map((a) => ({ ...a, triggers: Array.isArray(a.triggers) ? a.triggers : [], account_name: ctx?.account.name ?? "", is_own: true }));
     },
   });
 };
@@ -86,7 +86,7 @@ export const useAutomation = (id: string | null) =>
       const { data, error } = await supabase.from("crm_automations").select("*").eq("id", id!).single();
       if (error) throw error;
       const a = data as CrmAutomation;
-      return { ...a, trigger_config: a.trigger_config ?? {}, steps: Array.isArray(a.steps) ? a.steps : [] };
+      return { ...a, triggers: Array.isArray(a.triggers) ? a.triggers : [], steps: Array.isArray(a.steps) ? a.steps : [] };
     },
   });
 
@@ -94,11 +94,11 @@ export const useCreateAutomation = () => {
   const qc = useQueryClient();
   const accountId = useAccountId();
   return useMutation({
-    mutationFn: async (init: Partial<Pick<CrmAutomation, "name" | "trigger_type" | "trigger_config" | "steps">> = {}) => {
+    mutationFn: async (init: Partial<Pick<CrmAutomation, "name" | "triggers" | "steps">> = {}) => {
       const { data, error } = await supabase
         .from("crm_automations")
         .insert({ user_id: accountId!, name: init.name ?? "Nueva automatización", status: "draft",
-                  trigger_type: init.trigger_type ?? null, trigger_config: init.trigger_config ?? {}, steps: init.steps ?? [] })
+                  triggers: init.triggers ?? [], steps: init.steps ?? [] })
         .select("*").single();
       if (error) throw error;
       return data as CrmAutomation;
@@ -107,18 +107,24 @@ export const useCreateAutomation = () => {
   });
 };
 
+/**
+ * Guarda cambios de una automatización y refresca la caché. Función suelta (no hook) para que el autoguardado
+ * del editor pueda terminar aunque el editor ya se haya cerrado.
+ */
+export async function saveAutomation(qc: QueryClient, id: string, patch: Partial<Omit<CrmAutomation, "id">>): Promise<CrmAutomation> {
+  const { data, error } = await supabase.from("crm_automations").update(patch).eq("id", id).select("*").single();
+  if (error) throw error;
+  const a = data as CrmAutomation;
+  const normalized = { ...a, triggers: Array.isArray(a.triggers) ? a.triggers : [], steps: Array.isArray(a.steps) ? a.steps : [] };
+  qc.setQueryData(["crm_automation", id], normalized);
+  qc.invalidateQueries({ queryKey: ["crm_automations"] });
+  return normalized;
+}
+
 export const useUpdateAutomation = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, ...patch }: Partial<CrmAutomation> & { id: string }) => {
-      const { data, error } = await supabase.from("crm_automations").update(patch).eq("id", id).select("*").single();
-      if (error) throw error;
-      return data as CrmAutomation;
-    },
-    onSuccess: (data) => {
-      qc.setQueryData(["crm_automation", data.id], { ...data, steps: Array.isArray(data.steps) ? data.steps : [] });
-      qc.invalidateQueries({ queryKey: ["crm_automations"] });
-    },
+    mutationFn: ({ id, ...patch }: Partial<CrmAutomation> & { id: string }) => saveAutomation(qc, id, patch),
   });
 };
 

@@ -58,7 +58,8 @@ const AutomationList = ({ onOpen }: { onOpen: (id: string) => void }) => {
     const q = search.trim().toLowerCase();
     return rows
       .filter((r) => accountFilter === "all" || (accountFilter === "own" ? r.is_own : r.user_id === accountFilter))
-      .filter((r) => !q || r.name.toLowerCase().includes(q) || (triggerDef(r.trigger_type)?.label ?? "").toLowerCase().includes(q)
+      .filter((r) => !q || r.name.toLowerCase().includes(q)
+        || r.triggers.some((t) => (triggerDef(t.type)?.label ?? "").toLowerCase().includes(q))
         || r.account_name.toLowerCase().includes(q))
       .sort((a, b) => Number(b.is_own) - Number(a.is_own) || a.account_name.localeCompare(b.account_name, "es")
         || b.updated_at.localeCompare(a.updated_at));
@@ -86,7 +87,7 @@ const AutomationList = ({ onOpen }: { onOpen: (id: string) => void }) => {
         // Igual que en el editor: no se activa si le falta algo
         const full = await fetchFull(row.id);
         const problems = validateAutomation({
-          trigger_type: full.trigger_type, trigger_config: full.trigger_config ?? {},
+          triggers: Array.isArray(full.triggers) ? full.triggers : [],
           steps: Array.isArray(full.steps) ? full.steps : [],
         });
         if (problems.length) {
@@ -109,8 +110,7 @@ const AutomationList = ({ onOpen }: { onOpen: (id: string) => void }) => {
       const full = await fetchFull(row.id);
       await createAutomation.mutateAsync({
         name: `${full.name} (copia)`,
-        trigger_type: full.trigger_type,
-        trigger_config: full.trigger_config ?? {},
+        triggers: Array.isArray(full.triggers) ? full.triggers : [],
         steps: cloneSteps(Array.isArray(full.steps) ? full.steps : []),
       });
       toast.success("Automatización duplicada como borrador");
@@ -184,8 +184,11 @@ const AutomationList = ({ onOpen }: { onOpen: (id: string) => void }) => {
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {filtered.map((row) => {
-            const def = triggerDef(row.trigger_type);
+            const def = triggerDef(row.triggers[0]?.type);
             const Icon = def ? GROUP_ICON[def.group] : TRIGGER_ICON;
+            const triggerText = def
+              ? `${def.label}${row.triggers.length > 1 ? ` y ${row.triggers.length - 1} más` : ""}`
+              : "Sin disparador";
             const busy = busyId === row.id;
             return (
               <div
@@ -202,7 +205,7 @@ const AutomationList = ({ onOpen }: { onOpen: (id: string) => void }) => {
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold leading-snug line-clamp-2 break-words">{row.name}</p>
-                    <p className="text-xs text-muted-foreground truncate mt-0.5">{def?.label ?? "Sin disparador"}</p>
+                    <p className="text-xs text-muted-foreground truncate mt-0.5">{triggerText}</p>
                   </div>
                   {row.is_own ? (
                     <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>

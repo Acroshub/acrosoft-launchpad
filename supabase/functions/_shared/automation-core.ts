@@ -4,8 +4,8 @@
  * Lo usan el motor (Edge Function run-automations) y el editor del CRM (src/components/crm/automations),
  * por eso este archivo NO importa nada: tiene que funcionar igual en Deno y en el navegador.
  *
- * Una automatización = un disparador + una lista de pasos. Los pasos son esperas, condiciones (con ramas
- * Sí / No que no se vuelven a unir, como en GoHighLevel) y acciones de comunicación.
+ * Una automatización = uno o varios disparadores (basta con que ocurra cualquiera) + una lista de pasos. Los pasos
+ * son esperas, condiciones (con ramas Sí / No que no se vuelven a unir, como en GoHighLevel) y acciones de comunicación.
  */
 
 // ─── Disparadores ────────────────────────────────────────────────────────────────────────────────
@@ -17,7 +17,6 @@ export type TriggerType =
   | "appointment_cancelled"
   | "appointment_before"
   | "appointment_after"
-  | "schedule_weekly"
   | "contact_created"
   | "contact_tag_added"
   | "sale_created"
@@ -39,13 +38,16 @@ export interface TriggerConfig {
   offset_unit?: "minutes" | "hours" | "days";
   /** contact_tag_added: una etiqueta concreta (vacío = cualquiera). */
   tag?: string | null;
-  /** schedule_weekly: días (0 = domingo … 6 = sábado) y hora local «HH:MM». */
-  days?: number[];
-  time?: string;
-  timezone?: string;
 }
 
-export type TriggerGroup = "Formularios" | "Calendario" | "Contactos" | "Ventas" | "WhatsApp IA" | "Programado";
+/** Un disparador de la automatización. `id` lo distingue de otro del mismo tipo (p. ej. dos formularios). */
+export interface Trigger {
+  id: string;
+  type: TriggerType;
+  config: TriggerConfig;
+}
+
+export type TriggerGroup = "Formularios" | "Calendario" | "Contactos" | "Ventas" | "WhatsApp IA";
 
 export interface TriggerDef {
   type: TriggerType;
@@ -67,7 +69,6 @@ export const TRIGGERS: TriggerDef[] = [
   { type: "appointment_cancelled", group: "Calendario", label: "Cita cancelada", description: "Una cita pasa a cancelada.", vars: ["contacto", "cita", "cuenta"] },
   { type: "appointment_before", group: "Calendario", label: "Antes de la cita", description: "Un tiempo antes de que empiece cada cita.", vars: ["contacto", "cita", "cuenta"], scheduled: true },
   { type: "appointment_after", group: "Calendario", label: "Después de la cita", description: "Un tiempo después de que empiece cada cita.", vars: ["contacto", "cita", "cuenta"], scheduled: true },
-  { type: "schedule_weekly", group: "Programado", label: "Repetir cada semana", description: "Ciertos días de la semana a una hora.", vars: ["cuenta"], scheduled: true },
   { type: "contact_created", group: "Contactos", label: "Contacto creado", description: "Entra un contacto nuevo.", vars: ["contacto", "cuenta"] },
   { type: "contact_tag_added", group: "Contactos", label: "Etiqueta añadida", description: "Un contacto recibe una etiqueta.", vars: ["contacto", "etiqueta", "cuenta"] },
   { type: "sale_created", group: "Ventas", label: "Venta registrada", description: "Se registra una venta.", vars: ["contacto", "venta", "cuenta"], mainOnly: true },
@@ -80,10 +81,33 @@ export const TRIGGERS: TriggerDef[] = [
   { type: "wa_delivery_failed", group: "WhatsApp IA", label: "Entrega fallida", description: "Un archivo o entregable no le llegó al cliente.", vars: ["contacto", "aviso", "cuenta"], mainOnly: true },
 ];
 
-export const TRIGGER_GROUPS: TriggerGroup[] = ["Formularios", "Calendario", "Contactos", "Ventas", "WhatsApp IA", "Programado"];
+export const TRIGGER_GROUPS: TriggerGroup[] = ["Formularios", "Calendario", "Contactos", "Ventas", "WhatsApp IA"];
 
 export const triggerDef = (t: TriggerType | string | null | undefined): TriggerDef | undefined =>
   TRIGGERS.find((x) => x.type === t);
+
+/** Ajustes con los que nace un disparador nuevo. */
+export function defaultTriggerConfig(t: TriggerType): TriggerConfig {
+  if (t === "appointment_before") return { offset_amount: 24, offset_unit: "hours" };
+  if (t === "appointment_after") return { offset_amount: 1, offset_unit: "hours" };
+  return {};
+}
+
+const normText = (s: unknown) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+
+/** ¿Este disparador se cumple con el evento? (mismo tipo y, si tiene filtro, el mismo formulario / calendario / etiqueta). */
+export function triggerMatchesEvent(t: Trigger, type: string, payload: Record<string, unknown>): boolean {
+  if (t.type !== type) return false;
+  const cfg = t.config ?? {};
+  switch (t.type) {
+    case "form_submitted": return !cfg.form_id || cfg.form_id === payload.form_id;
+    case "appointment_booked":
+    case "appointment_rescheduled":
+    case "appointment_cancelled": return !cfg.calendar_id || cfg.calendar_id === payload.calendar_id;
+    case "contact_tag_added": return !normText(cfg.tag) || normText(cfg.tag) === normText(payload.tag);
+    default: return true;
+  }
+}
 
 // ─── Variables ───────────────────────────────────────────────────────────────────────────────────
 
@@ -118,9 +142,13 @@ export const VARIABLES: VarDef[] = [
   { key: "cuenta.nombre", label: "Nombre de la cuenta", group: "cuenta" },
 ];
 
-/** Variables que se pueden usar en una automatización con este disparador. */
-export function variablesFor(t: TriggerType | string | null | undefined): VarDef[] {
-  const groups = new Set<VarGroup>(triggerDef(t)?.vars ?? ["cuenta"]);
+/**
+ * Variables que se pueden usar con estos disparadores (todas las de cualquiera de ellos: si la automatización
+ * arranca por otro, las que no apliquen quedan en blanco).
+ */
+export function variablesFor(types: (TriggerType | string | null | undefined)[]): VarDef[] {
+  const groups = new Set<VarGroup>(["cuenta"]);
+  for (const t of types) for (const g of triggerDef(t)?.vars ?? []) groups.add(g);
   return VARIABLES.filter((v) => groups.has(v.group));
 }
 
@@ -176,6 +204,7 @@ export type PhoneRecipient = "contact" | "custom";
 export type Step =
   | { id: string; type: "wait"; mode: "duration"; amount: number; unit: "minutes" | "hours" | "days" }
   | { id: string; type: "wait"; mode: "until_time"; time: string; days?: number[] }
+  | { id: string; type: "wait"; mode: "until_month_day"; time: string; month_days: number[] }
   | { id: string; type: "condition"; match: "all" | "any"; rules: ConditionRule[]; yes: Step[]; no: Step[] }
   | { id: string; type: "push"; to: PushRecipient[]; title: string; body: string; url?: string }
   | { id: string; type: "email"; to: EmailRecipient; address?: string; subject: string; body: string }
@@ -316,9 +345,29 @@ export function nextTimeOccurrence(nowMs: number, time: string, days: number[] |
   return nowMs + UNIT_MS.days;
 }
 
+/**
+ * Próxima vez (estrictamente después de `nowMs`) que el reloj de `tz` marca `time` en uno de los días del mes
+ * `monthDays` (1-31). Un día que el mes no tiene (31 en abril) cae en el último día de ese mes.
+ */
+export function nextMonthDayOccurrence(nowMs: number, time: string, monthDays: number[], tz: string): number {
+  const { h, min } = parseTime(time);
+  const wanted = new Set((monthDays ?? []).filter((d) => d >= 1 && d <= 31));
+  if (!wanted.size) return nextTimeOccurrence(nowMs, time, undefined, tz);
+  for (let i = 0; i <= 62; i++) {
+    const day = localDate(nowMs + i * UNIT_MS.days, tz);
+    const lastDay = new Date(Date.UTC(day.y, day.m, 0)).getUTCDate();
+    const hit = wanted.has(day.d) || (day.d === lastDay && [...wanted].some((d) => d > lastDay));
+    if (!hit) continue;
+    const at = wallClockToUtc(day.y, day.m, day.d, h, min, tz);
+    if (at > nowMs) return at;
+  }
+  return nowMs + UNIT_MS.days;
+}
+
 /** Cuándo se despierta una ejecución detenida en una espera. */
 export function waitUntil(step: Extract<Step, { type: "wait" }>, nowMs: number, tz: string): number {
   if (step.mode === "duration") return nowMs + Math.max(0, step.amount || 0) * UNIT_MS[step.unit];
+  if (step.mode === "until_month_day") return nextMonthDayOccurrence(nowMs, step.time, step.month_days, tz);
   return nextTimeOccurrence(nowMs, step.time, step.days, tz);
 }
 
@@ -329,40 +378,24 @@ export function appointmentOffsetMinutes(trigger: TriggerType, cfg: TriggerConfi
   return trigger === "appointment_before" ? -minutes : minutes;
 }
 
-/**
- * Turno de «repetir cada semana» que toca disparar ahora, o null. Se dispara una sola vez por día (la clave es la fecha local),
- * dentro de `graceMs` después de la hora y nunca antes de `sinceMs` (cuando se activó la automatización).
- */
-export function weeklySlotDue(nowMs: number, cfg: TriggerConfig, sinceMs: number, graceMs = 30 * 60_000): { key: string; at: number } | null {
-  const tz = cfg.timezone || DEFAULT_TZ;
-  const day = localDate(nowMs, tz);
-  if (cfg.days && cfg.days.length && !cfg.days.includes(day.dow)) return null;
-  const { h, min } = parseTime(cfg.time);
-  const at = wallClockToUtc(day.y, day.m, day.d, h, min, tz);
-  if (at > nowMs || nowMs - at > graceMs || at < sinceMs) return null;
-  return { key: day.key, at };
-}
-
 export const WEEKDAYS = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
 
 // ─── Validación (antes de activar) ───────────────────────────────────────────────────────────────
 
 export interface AutomationShape {
-  trigger_type: TriggerType | null;
-  trigger_config: TriggerConfig;
+  triggers: Trigger[];
   steps: Step[];
 }
 
 /** Problemas que impiden activar la automatización (vacío = lista para activarse). */
 export function validateAutomation(a: AutomationShape): string[] {
   const problems: string[] = [];
-  if (!a.trigger_type || !triggerDef(a.trigger_type)) problems.push("Elige un disparador.");
-  if (a.trigger_type === "appointment_before" || a.trigger_type === "appointment_after") {
-    if (!(Number(a.trigger_config.offset_amount) > 0)) problems.push("Indica cuánto tiempo antes o después de la cita.");
-  }
-  if (a.trigger_type === "schedule_weekly") {
-    if (!a.trigger_config.days?.length) problems.push("Elige al menos un día de la semana.");
-    if (!/^\d{1,2}:\d{2}$/.test(a.trigger_config.time ?? "")) problems.push("Indica la hora del disparador.");
+  const triggers = (a.triggers ?? []).filter((t) => triggerDef(t.type));
+  if (!triggers.length) problems.push("Añade al menos un disparador.");
+  for (const t of triggers) {
+    if ((t.type === "appointment_before" || t.type === "appointment_after") && !(Number(t.config?.offset_amount) > 0)) {
+      problems.push("Indica cuánto tiempo antes o después de la cita.");
+    }
   }
   const all = flattenSteps(a.steps);
   if (!all.some(isAction)) problems.push("Añade al menos una acción (push, email, WhatsApp o SMS).");
@@ -377,6 +410,7 @@ export function validateAutomation(a: AutomationShape): string[] {
     if (s.type === "sms") problems.push("El envío de SMS todavía no está disponible.");
     if (s.type === "condition" && !s.rules.length) problems.push("Una condición no tiene reglas.");
     if (s.type === "wait" && s.mode === "duration" && !(s.amount > 0)) problems.push("Una espera no tiene duración.");
+    if (s.type === "wait" && s.mode === "until_month_day" && !s.month_days?.length) problems.push("Una espera no tiene día del mes.");
   }
   return Array.from(new Set(problems));
 }

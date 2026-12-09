@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
   CONDITION_OPS, TRIGGERS, TRIGGER_GROUPS, WEEKDAYS, triggerDef,
-  type ConditionOp, type EmailRecipient, type PushRecipient, type Step, type TriggerConfig, type TriggerType, type VarDef,
+  type ConditionOp, type EmailRecipient, type PushRecipient, type Step, type Trigger, type TriggerConfig, type TriggerType, type VarDef,
 } from "../../../../supabase/functions/_shared/automation-core";
 import { GROUP_ICON, STEP_META, TRIGGER_ICON } from "./automationLabels";
 import { VarField, VariablePicker } from "./VarField";
@@ -59,6 +59,27 @@ const DayToggles = ({ days, onChange }: { days: number[]; onChange: (d: number[]
   </div>
 );
 
+const MonthDayToggles = ({ days, onChange }: { days: number[]; onChange: (d: number[]) => void }) => (
+  <div className="grid grid-cols-7 gap-1">
+    {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => {
+      const on = days.includes(d);
+      return (
+        <button
+          key={d}
+          type="button"
+          onClick={() => onChange(on ? days.filter((x) => x !== d) : [...days, d].sort((a, b) => a - b))}
+          className={cn(
+            "h-8 rounded-lg text-[11px] font-semibold border transition-colors",
+            on ? "bg-primary text-primary-foreground border-primary" : "bg-background text-muted-foreground hover:text-foreground",
+          )}
+        >
+          {d}
+        </button>
+      );
+    })}
+  </div>
+);
+
 const Note = ({ children, tone = "info" }: { children: React.ReactNode; tone?: "info" | "warn" }) => (
   <div className={cn(
     "flex items-start gap-2 rounded-xl border px-3 py-2.5 text-[11px] leading-snug",
@@ -69,27 +90,63 @@ const Note = ({ children, tone = "info" }: { children: React.ReactNode; tone?: "
   </div>
 );
 
-// ─── Disparador ──────────────────────────────────────────────────────────────────────────────────
+// ─── Disparadores ────────────────────────────────────────────────────────────────────────────────
 
-export const TriggerEditor = ({
-  type, config, onChange, isMain, forms, calendars, accountTz,
+/** Lista para elegir un disparador nuevo (solo se muestra al pulsar «Agregar disparador»). */
+export const TriggerPicker = ({
+  isMain, used, onPick,
 }: {
-  type: TriggerType | null;
-  config: TriggerConfig;
-  onChange: (type: TriggerType | null, config: TriggerConfig) => void;
   isMain: boolean;
+  /** Tipos que ya tiene la automatización (se marcan, pero se pueden repetir con otro filtro). */
+  used: TriggerType[];
+  onPick: (type: TriggerType) => void;
+}) => (
+  <div className="space-y-4">
+    {TRIGGER_GROUPS.map((g) => {
+      const items = TRIGGERS.filter((t) => t.group === g && (isMain || !t.mainOnly));
+      if (!items.length) return null;
+      const Icon = GROUP_ICON[g];
+      return (
+        <div key={g} className="space-y-1.5">
+          <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+            <Icon size={12} /> {g}
+          </p>
+          <div className="grid gap-1.5">
+            {items.map((t) => (
+              <button
+                key={t.type}
+                type="button"
+                onClick={() => onPick(t.type)}
+                className="text-left rounded-xl border px-3 py-2 transition-colors hover:border-primary/40 hover:bg-primary/5"
+              >
+                <p className="text-xs font-semibold flex items-center gap-1.5">
+                  {t.label}
+                  {used.includes(t.type) && <span className="text-[10px] font-medium text-muted-foreground">· ya añadido</span>}
+                </p>
+                <p className="text-[11px] text-muted-foreground leading-snug">{t.description}</p>
+              </button>
+            ))}
+          </div>
+        </div>
+      );
+    })}
+    {!isMain && <Note>Las subcuentas no tienen WhatsApp IA ni Ventas, por eso esos disparadores no aparecen aquí.</Note>}
+  </div>
+);
+
+/** Ajustes de un disparador ya añadido. */
+export const TriggerSettings = ({
+  trigger, onChange, forms, calendars,
+}: {
+  trigger: Trigger;
+  onChange: (t: Trigger) => void;
   forms: { id: string; name: string }[];
   calendars: { id: string; name: string }[];
-  accountTz: string;
 }) => {
-  const set = (patch: Partial<TriggerConfig>) => onChange(type, { ...config, ...patch });
-  const pick = (t: TriggerType) => {
-    const def = triggerDef(t);
-    const base: TriggerConfig = {};
-    if (t === "appointment_before" || t === "appointment_after") Object.assign(base, { offset_amount: t === "appointment_before" ? 24 : 1, offset_unit: "hours" });
-    if (t === "schedule_weekly") Object.assign(base, { days: [1, 2, 3, 4, 5], time: "09:00", timezone: accountTz });
-    onChange(t, def ? base : {});
-  };
+  const { type } = trigger;
+  const config = trigger.config ?? {};
+  const def = triggerDef(type);
+  const set = (patch: Partial<TriggerConfig>) => onChange({ ...trigger, config: { ...config, ...patch } });
   const calendarSelect = (
     <Field label="Calendario">
       <select className={selectCls} value={config.calendar_id ?? ""} onChange={(e) => set({ calendar_id: e.target.value || null })}>
@@ -100,85 +157,41 @@ export const TriggerEditor = ({
   );
 
   return (
-    <div className="space-y-5">
-      <div className="space-y-4">
-        {TRIGGER_GROUPS.map((g) => {
-          const items = TRIGGERS.filter((t) => t.group === g && (isMain || !t.mainOnly));
-          if (!items.length) return null;
-          const Icon = GROUP_ICON[g];
-          return (
-            <div key={g} className="space-y-1.5">
-              <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                <Icon size={12} /> {g}
-              </p>
-              <div className="grid gap-1.5">
-                {items.map((t) => (
-                  <button
-                    key={t.type}
-                    type="button"
-                    onClick={() => pick(t.type)}
-                    className={cn(
-                      "text-left rounded-xl border px-3 py-2 transition-colors",
-                      type === t.type ? "border-primary bg-primary/5" : "hover:bg-secondary/50",
-                    )}
-                  >
-                    <p className={cn("text-xs font-semibold", type === t.type && "text-primary")}>{t.label}</p>
-                    <p className="text-[11px] text-muted-foreground leading-snug">{t.description}</p>
-                  </button>
-                ))}
-              </div>
-            </div>
-          );
-        })}
-        {!isMain && <Note>Las subcuentas no tienen WhatsApp IA ni Ventas, por eso esos disparadores no aparecen aquí.</Note>}
-      </div>
-
-      {type && (
-        <div className="space-y-4 border-t pt-4">
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Ajustes del disparador</p>
-          {type === "form_submitted" && (
-            <Field label="Formulario">
-              <select className={selectCls} value={config.form_id ?? ""} onChange={(e) => set({ form_id: e.target.value || null })}>
-                <option value="">Cualquier formulario</option>
-                {forms.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+    <div className="space-y-4">
+      {def && <p className="text-xs text-muted-foreground leading-snug">{def.description}</p>}
+      {type === "form_submitted" && (
+        <Field label="Formulario">
+          <select className={selectCls} value={config.form_id ?? ""} onChange={(e) => set({ form_id: e.target.value || null })}>
+            <option value="">Cualquier formulario</option>
+            {forms.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+          </select>
+        </Field>
+      )}
+      {(type === "appointment_booked" || type === "appointment_rescheduled" || type === "appointment_cancelled") && calendarSelect}
+      {(type === "appointment_before" || type === "appointment_after") && (
+        <>
+          <Field label={type === "appointment_before" ? "Cuánto antes de la cita" : "Cuánto después de la cita"}>
+            <div className="flex gap-2">
+              <Input type="number" min={1} value={config.offset_amount ?? ""} onChange={(e) => set({ offset_amount: Number(e.target.value) })} className="h-9 w-24" />
+              <select className={selectCls} value={config.offset_unit ?? "hours"} onChange={(e) => set({ offset_unit: e.target.value as TriggerConfig["offset_unit"] })}>
+                <option value="minutes">minutos</option>
+                <option value="hours">horas</option>
+                <option value="days">días</option>
               </select>
-            </Field>
-          )}
-          {(type === "appointment_booked" || type === "appointment_rescheduled" || type === "appointment_cancelled") && calendarSelect}
-          {(type === "appointment_before" || type === "appointment_after") && (
-            <>
-              <Field label={type === "appointment_before" ? "Cuánto antes de la cita" : "Cuánto después de la cita"}>
-                <div className="flex gap-2">
-                  <Input type="number" min={1} value={config.offset_amount ?? ""} onChange={(e) => set({ offset_amount: Number(e.target.value) })} className="h-9 w-24" />
-                  <select className={selectCls} value={config.offset_unit ?? "hours"} onChange={(e) => set({ offset_unit: e.target.value as TriggerConfig["offset_unit"] })}>
-                    <option value="minutes">minutos</option>
-                    <option value="hours">horas</option>
-                    <option value="days">días</option>
-                  </select>
-                </div>
-              </Field>
-              {calendarSelect}
-              <Note>Solo citas confirmadas. Si la cita se reprograma, se vuelve a disparar para la nueva hora.</Note>
-            </>
-          )}
-          {type === "schedule_weekly" && (
-            <>
-              <Field label="Días"><DayToggles days={config.days ?? []} onChange={(days) => set({ days })} /></Field>
-              <Field label="Hora" hint={`Zona horaria: ${config.timezone || accountTz} (la de Mi Negocio).`}>
-                <Input type="time" value={config.time ?? "09:00"} onChange={(e) => set({ time: e.target.value })} className="h-9 w-32" />
-              </Field>
-              <Note>No va ligado a ningún contacto: úsalo para avisos al superadmin o a un correo / número fijo.</Note>
-            </>
-          )}
-          {type === "contact_tag_added" && (
-            <Field label="Etiqueta" hint="Vacío = cualquier etiqueta nueva.">
-              <Input value={config.tag ?? ""} onChange={(e) => set({ tag: e.target.value })} placeholder="ej. website-tree" className="h-9" />
-            </Field>
-          )}
-          {triggerDef(type)?.group === "WhatsApp IA" && (
-            <Note>Lo dispara el agente de WhatsApp IA de la cuenta principal. Las variables «Aviso» traen el texto que arma el agente.</Note>
-          )}
-        </div>
+            </div>
+          </Field>
+          {calendarSelect}
+          <Note>Solo citas confirmadas. Si la cita se reprograma, se vuelve a disparar para la nueva hora.</Note>
+        </>
+      )}
+      {type === "contact_tag_added" && (
+        <Field label="Etiqueta" hint="Vacío = cualquier etiqueta nueva.">
+          <Input value={config.tag ?? ""} onChange={(e) => set({ tag: e.target.value })} placeholder="ej. website-tree" className="h-9" />
+        </Field>
+      )}
+      {(type === "contact_created" || type === "sale_created") && <Note>Este disparador no tiene ajustes.</Note>}
+      {def?.group === "WhatsApp IA" && (
+        <Note>Lo dispara el agente de WhatsApp IA de la cuenta principal. Las variables «Aviso» traen el texto que arma el agente.</Note>
       )}
     </div>
   );
@@ -316,14 +329,21 @@ export const StepEditor = ({
   }
 
   if (step.type === "wait") {
+    const time = step.mode === "duration" ? "09:00" : step.time;
     return (
       <div className="space-y-4">
         <Segmented
           value={step.mode}
-          options={[{ value: "duration", label: "Un tiempo" }, { value: "until_time", label: "Hasta una hora" }]}
-          onChange={(mode) => onChange(mode === "duration"
-            ? { id: step.id, type: "wait", mode, amount: 1, unit: "hours" }
-            : { id: step.id, type: "wait", mode, time: "09:00", days: [] })}
+          options={[
+            { value: "duration", label: "Un tiempo" },
+            { value: "until_time", label: "Día de la semana" },
+            { value: "until_month_day", label: "Día del mes" },
+          ]}
+          onChange={(mode) => onChange(
+            mode === "duration" ? { id: step.id, type: "wait", mode, amount: 1, unit: "hours" }
+            : mode === "until_time" ? { id: step.id, type: "wait", mode, time, days: [] }
+            : { id: step.id, type: "wait", mode, time, month_days: [1] },
+          )}
         />
         {step.mode === "duration" ? (
           <Field label="Esperar">
@@ -336,7 +356,7 @@ export const StepEditor = ({
               </select>
             </div>
           </Field>
-        ) : (
+        ) : step.mode === "until_time" ? (
           <>
             <Field label="Hasta las" hint={`Zona horaria de la cuenta: ${accountTz}.`}>
               <Input type="time" value={step.time} onChange={(e) => onChange({ ...step, time: e.target.value })} className="h-9 w-32" />
@@ -345,7 +365,17 @@ export const StepEditor = ({
               <DayToggles days={step.days ?? []} onChange={(days) => onChange({ ...step, days })} />
             </Field>
           </>
+        ) : (
+          <>
+            <Field label="Hasta las" hint={`Zona horaria de la cuenta: ${accountTz}.`}>
+              <Input type="time" value={step.time} onChange={(e) => onChange({ ...step, time: e.target.value })} className="h-9 w-32" />
+            </Field>
+            <Field label="Días del mes" hint="Sigue el próximo de estos días que llegue. Si el mes no tiene ese día (31 en abril), sigue el último día del mes.">
+              <MonthDayToggles days={step.month_days} onChange={(month_days) => onChange({ ...step, month_days })} />
+            </Field>
+          </>
         )}
+        <Note>Con un disparador y esta espera puedes avisar en un momento fijo: por ejemplo, «Formulario enviado» → «esperar hasta el lunes a las 9:00» → push.</Note>
       </div>
     );
   }
@@ -396,10 +426,11 @@ export const StepEditor = ({
 // ─── Contenedor del panel ────────────────────────────────────────────────────────────────────────
 
 export const PanelShell = ({
-  kind, title, onClose, onDelete, children,
+  kind, title, subtitle, onClose, onDelete, children,
 }: {
   kind: Step["type"] | "trigger";
   title?: string;
+  subtitle?: string;
   onClose: () => void;
   onDelete?: () => void;
   children: React.ReactNode;
@@ -415,10 +446,10 @@ export const PanelShell = ({
         <div className={cn("w-8 h-8 rounded-lg flex items-center justify-center shrink-0", meta.tone)}><Icon size={15} /></div>
         <div className="flex-1 min-w-0">
           <p className="text-sm font-semibold leading-tight">{title ?? meta.label}</p>
-          <p className="text-[11px] text-muted-foreground">{kind === "trigger" ? "Qué pone en marcha la automatización" : "Configuración del paso"}</p>
+          <p className="text-[11px] text-muted-foreground">{subtitle ?? (kind === "trigger" ? "Ajustes del disparador" : "Configuración del paso")}</p>
         </div>
         {onDelete && (
-          <Button variant="ghost" size="icon" onClick={onDelete} className="h-8 w-8 text-muted-foreground hover:text-destructive" aria-label="Eliminar paso">
+          <Button variant="ghost" size="icon" onClick={onDelete} className="h-8 w-8 text-muted-foreground hover:text-destructive" aria-label={kind === "trigger" ? "Quitar disparador" : "Eliminar paso"}>
             <Trash2 size={15} />
           </Button>
         )}

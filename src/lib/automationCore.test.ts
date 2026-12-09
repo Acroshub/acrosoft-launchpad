@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest";
 import {
   renderTemplate, templateVariables, stepAt, nextPath, branchPath, flattenSteps, evaluateCondition,
-  wallClockToUtc, localDate, nextTimeOccurrence, waitUntil, weeklySlotDue, appointmentOffsetMinutes,
-  validateAutomation, variablesFor, type Step,
+  wallClockToUtc, localDate, nextTimeOccurrence, waitUntil, nextMonthDayOccurrence, appointmentOffsetMinutes,
+  validateAutomation, variablesFor, triggerMatchesEvent, type Step,
 } from "../../supabase/functions/_shared/automation-core";
 
 describe("renderTemplate", () => {
@@ -100,14 +100,14 @@ describe("tiempo", () => {
     expect(waitUntil({ id: "w", type: "wait", mode: "duration", amount: 2, unit: "hours" }, now, tz)).toBe(now + 7_200_000);
     expect(waitUntil({ id: "w", type: "wait", mode: "until_time", time: "09:00" }, now, tz)).toBe(Date.parse("2026-12-09T13:00:00Z"));
   });
-  it("turno semanal: una vez, dentro del margen y no antes de activarse", () => {
-    const cfg = { days: [3], time: "09:00", timezone: tz };
-    const at = Date.parse("2026-12-09T13:00:00Z");
-    expect(weeklySlotDue(at - 60_000, cfg, 0)).toBeNull();
-    expect(weeklySlotDue(at + 60_000, cfg, 0)).toEqual({ key: "2026-12-09", at });
-    expect(weeklySlotDue(at + 31 * 60_000, cfg, 0)).toBeNull();
-    expect(weeklySlotDue(at + 60_000, cfg, at + 1)).toBeNull();
-    expect(weeklySlotDue(at + 60_000, { ...cfg, days: [1] }, 0)).toBeNull();
+  it("día del mes: el próximo que toque, y el 31 cae en el último día si el mes es corto", () => {
+    const now = Date.parse("2026-12-09T12:00:00Z"); // 9 dic, 08:00 La Paz
+    expect(new Date(nextMonthDayOccurrence(now, "09:00", [9], tz)).toISOString()).toBe("2026-12-09T13:00:00.000Z");
+    expect(new Date(nextMonthDayOccurrence(now, "09:00", [1, 15], tz)).toISOString()).toBe("2026-12-15T13:00:00.000Z");
+    const feb = Date.parse("2027-02-10T12:00:00Z");
+    expect(new Date(nextMonthDayOccurrence(feb, "09:00", [31], tz)).toISOString()).toBe("2027-02-28T13:00:00.000Z");
+    expect(waitUntil({ id: "w", type: "wait", mode: "until_month_day", time: "09:00", month_days: [1] }, now, tz))
+      .toBe(Date.parse("2027-01-01T13:00:00Z"));
   });
   it("desfase de antes/después de la cita", () => {
     expect(appointmentOffsetMinutes("appointment_before", { offset_amount: 2, offset_unit: "hours" })).toBe(-120);
@@ -117,29 +117,54 @@ describe("tiempo", () => {
 
 describe("validación", () => {
   it("pide disparador y acción", () => {
-    const p = validateAutomation({ trigger_type: null, trigger_config: {}, steps: [] });
-    expect(p).toContain("Elige un disparador.");
+    const p = validateAutomation({ triggers: [], steps: [] });
+    expect(p).toContain("Añade al menos un disparador.");
     expect(p.some((x) => x.includes("al menos una acción"))).toBe(true);
   });
   it("una automatización completa no tiene problemas", () => {
     expect(validateAutomation({
-      trigger_type: "form_submitted", trigger_config: {},
+      triggers: [{ id: "t1", type: "form_submitted", config: {} }, { id: "t2", type: "contact_created", config: {} }],
       steps: [{ id: "p", type: "push", to: ["superadmin"], title: "Nuevo", body: "" }],
     })).toEqual([]);
   });
   it("revisa acciones dentro de las ramas", () => {
     const p = validateAutomation({
-      trigger_type: "form_submitted", trigger_config: {},
+      triggers: [{ id: "t1", type: "form_submitted", config: {} }],
       steps: [{ id: "c", type: "condition", match: "all", rules: [{ field: "a", op: "not_empty" }], yes: [{ id: "e", type: "email", to: "custom", subject: "", body: "" }], no: [] }],
     });
     expect(p.some((x) => x.includes("email"))).toBe(true);
+  });
+  it("pide el desfase de cada disparador antes/después de la cita", () => {
+    const p = validateAutomation({
+      triggers: [{ id: "t1", type: "appointment_before", config: { offset_amount: 0 } }],
+      steps: [{ id: "p", type: "push", to: ["superadmin"], title: "x", body: "" }],
+    });
+    expect(p).toContain("Indica cuánto tiempo antes o después de la cita.");
+  });
+});
+
+describe("disparadores", () => {
+  it("coincide por tipo y por filtro", () => {
+    const form = { id: "t", type: "form_submitted" as const, config: { form_id: "f1" } };
+    expect(triggerMatchesEvent(form, "form_submitted", { form_id: "f1" })).toBe(true);
+    expect(triggerMatchesEvent(form, "form_submitted", { form_id: "f2" })).toBe(false);
+    expect(triggerMatchesEvent(form, "contact_created", { form_id: "f1" })).toBe(false);
+    const tag = { id: "t", type: "contact_tag_added" as const, config: { tag: "Clientes VIP" } };
+    expect(triggerMatchesEvent(tag, "contact_tag_added", { tag: "clientes vip" })).toBe(true);
+    const anyCal = { id: "t", type: "appointment_booked" as const, config: {} };
+    expect(triggerMatchesEvent(anyCal, "appointment_booked", { calendar_id: "c9" })).toBe(true);
   });
 });
 
 describe("variables por disparador", () => {
   it("una cita trae variables de cita y no de venta", () => {
-    const keys = variablesFor("appointment_booked").map((v) => v.key);
+    const keys = variablesFor(["appointment_booked"]).map((v) => v.key);
     expect(keys).toContain("cita.fecha_hora");
     expect(keys).not.toContain("venta.monto");
+  });
+  it("con varios disparadores junta las variables de todos", () => {
+    const keys = variablesFor(["appointment_booked", "form_submitted"]).map((v) => v.key);
+    expect(keys).toContain("cita.fecha_hora");
+    expect(keys).toContain("formulario.respuestas");
   });
 });

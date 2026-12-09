@@ -1,11 +1,11 @@
 // Textos e íconos del editor de Automatizaciones.
 import {
   Bell, Mail, MessageCircle, MessageSquare, Clock, GitBranch, Zap,
-  ClipboardList, CalendarDays, Users, DollarSign, Bot, Repeat,
+  ClipboardList, CalendarDays, Users, DollarSign, Bot,
 } from "lucide-react";
 import {
-  CONDITION_OPS, VARIABLES, WEEKDAYS, triggerDef,
-  type Step, type TriggerConfig, type TriggerGroup, type TriggerType, type VarDef, type VarGroup,
+  CONDITION_OPS, VARIABLES, WEEKDAYS, triggerDef, variablesFor,
+  type Step, type Trigger, type TriggerGroup, type VarDef, type VarGroup,
 } from "../../../../supabase/functions/_shared/automation-core";
 
 export const STEP_META: Record<Step["type"], { label: string; icon: React.ElementType; tone: string }> = {
@@ -25,7 +25,6 @@ export const GROUP_ICON: Record<TriggerGroup, React.ElementType> = {
   Contactos: Users,
   Ventas: DollarSign,
   "WhatsApp IA": Bot,
-  Programado: Repeat,
 };
 
 export const VAR_GROUP_LABEL: Record<VarGroup, string> = {
@@ -53,8 +52,12 @@ export interface LabelCtx {
   templates: { id: string; name: string }[];
 }
 
-export function triggerSummary(type: TriggerType | null, cfg: TriggerConfig, ctx: LabelCtx): string {
-  if (!type) return "Elige qué pone en marcha esta automatización";
+export const monthDaysText = (days: number[] | undefined) =>
+  !days || !days.length ? "sin día elegido" : `el día ${[...days].sort((a, b) => a - b).join(", ")} de cada mes`;
+
+export function triggerSummary(trigger: Trigger, ctx: LabelCtx): string {
+  const { type } = trigger;
+  const cfg = trigger.config ?? {};
   const calendar = cfg.calendar_id ? ctx.calendars.find((c) => c.id === cfg.calendar_id)?.name ?? "un calendario" : "cualquier calendario";
   switch (type) {
     case "form_submitted":
@@ -66,8 +69,6 @@ export function triggerSummary(type: TriggerType | null, cfg: TriggerConfig, ctx
     case "appointment_before":
     case "appointment_after":
       return `${unitText(Number(cfg.offset_amount ?? 0), cfg.offset_unit ?? "hours")} ${type === "appointment_before" ? "antes" : "después"} · ${calendar}`;
-    case "schedule_weekly":
-      return `${daysText(cfg.days)} a las ${cfg.time ?? "09:00"}`;
     case "contact_tag_added":
       return cfg.tag ? `Etiqueta «${cfg.tag}»` : "Cualquier etiqueta";
     default:
@@ -96,9 +97,9 @@ export function stepSummary(step: Step, ctx: LabelCtx): string {
     case "sms":
       return "Próximamente";
     case "wait":
-      return step.mode === "duration"
-        ? `Esperar ${unitText(step.amount, step.unit)}`
-        : `Esperar hasta las ${step.time} (${daysText(step.days)})`;
+      if (step.mode === "duration") return `Esperar ${unitText(step.amount, step.unit)}`;
+      if (step.mode === "until_month_day") return `Esperar hasta las ${step.time}, ${monthDaysText(step.month_days)}`;
+      return `Esperar hasta las ${step.time} (${daysText(step.days)})`;
     case "condition": {
       if (!step.rules.length) return "Sin reglas";
       const r = step.rules[0];
@@ -109,14 +110,19 @@ export function stepSummary(step: Step, ctx: LabelCtx): string {
   }
 }
 
-/** Variables de los textos: las del disparador + cada respuesta del formulario elegido. */
-export function availableVars(type: TriggerType | null, cfg: TriggerConfig, forms: { id: string; fields: unknown }[]): VarDef[] {
-  const base = VARIABLES.filter((v) => (triggerDef(type)?.vars ?? ["cuenta"]).includes(v.group));
-  if (type !== "form_submitted" || !cfg.form_id) return base;
-  const form = forms.find((f) => f.id === cfg.form_id);
-  const fields = Array.isArray(form?.fields) ? (form!.fields as { label?: string; type?: string }[]) : [];
-  const answers: VarDef[] = fields
-    .filter((f) => f.label && f.type !== "heading")
-    .map((f) => ({ key: `respuesta.${f.label}`, label: f.label!, group: "formulario" as VarGroup }));
-  return [...base, ...answers];
+/** Variables de los textos: las de todos los disparadores + cada respuesta de los formularios elegidos. */
+export function availableVars(triggers: Trigger[], forms: { id: string; fields: unknown }[]): VarDef[] {
+  const out: VarDef[] = variablesFor(triggers.map((t) => t.type));
+  const seen = new Set(out.map((v) => v.key));
+  for (const t of triggers) {
+    if (t.type !== "form_submitted" || !t.config?.form_id) continue;
+    const form = forms.find((f) => f.id === t.config.form_id);
+    const fields = Array.isArray(form?.fields) ? (form!.fields as { label?: string; type?: string }[]) : [];
+    for (const f of fields) {
+      if (!f.label || f.type === "heading" || seen.has(`respuesta.${f.label}`)) continue;
+      seen.add(`respuesta.${f.label}`);
+      out.push({ key: `respuesta.${f.label}`, label: f.label, group: "formulario" as VarGroup });
+    }
+  }
+  return out;
 }
