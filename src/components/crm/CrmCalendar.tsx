@@ -370,7 +370,7 @@ const BlockDetailPanel = ({
 
 const CrmCalendar = ({ onNavigateToContact }: { onNavigateToContact?: (contactId: string) => void }) => {
   // ─── Supabase hooks ───
-  const { allowedIds, canItem } = useStaffPermissions();
+  const { allowedIds, canItem, can } = useStaffPermissions();
   const { data: allCalendars = [], isLoading: loadingConfig, isFetching: fetchingConfig, refetch: refetchCalendars } = useCalendars();
   const allowedCalendarIds = allowedIds("calendarios");
   const calendars = allowedCalendarIds
@@ -392,6 +392,8 @@ const CrmCalendar = ({ onNavigateToContact }: { onNavigateToContact?: (contactId
   }, []);
   const selectedCalendar = calendars.find((c) => c.id === selectedCalendarId) ?? calendars[0] ?? null;
   const canEditCalendar = selectedCalendar ? canItem("calendarios", selectedCalendar.id, "edit") : false;
+  // «Ver» un calendario no da acceso a su configuración: solo quien puede editarlo o crear calendarios.
+  const canCreateCalendar = can("calendarios", "create");
 
   // Clean up stale localStorage id if the calendar was deleted elsewhere.
   // Skip while the query is refetching — otherwise a freshly-created calendar
@@ -592,7 +594,10 @@ const CrmCalendar = ({ onNavigateToContact }: { onNavigateToContact?: (contactId
   // null = new calendar form; string = edit by ID; undefined = not in config mode
   const [editingCalendarId, setEditingCalendarId] = useState<string | null | undefined>(undefined);
   // Derive always-fresh calendar object from live query data
-  const editingCalendar = editingCalendarId === undefined
+  const canOpenConfig = editingCalendarId === null
+    ? canCreateCalendar
+    : !!editingCalendarId && canItem("calendarios", editingCalendarId, "edit");
+  const editingCalendar = editingCalendarId === undefined || !canOpenConfig
     ? undefined
     : editingCalendarId === null
       ? null
@@ -691,12 +696,16 @@ const CrmCalendar = ({ onNavigateToContact }: { onNavigateToContact?: (contactId
       <div className="flex flex-col items-center justify-center py-24">
         <CalendarDays size={40} className="text-muted-foreground/20 mb-4" />
         <p className="text-sm font-medium mb-1">No hay ningún calendario configurado</p>
-        <p className="text-xs text-muted-foreground mb-5">
-          Crea y vincula un calendario a un formulario para comenzar a recibir citas
-        </p>
-        <Button onClick={() => setEditingCalendarId(null)} className="h-9 rounded-xl text-sm font-medium px-5 gap-2">
-          <Plus size={16} /> Crear Calendario
-        </Button>
+        {canCreateCalendar && (
+          <>
+            <p className="text-xs text-muted-foreground mb-5">
+              Crea y vincula un calendario a un formulario para comenzar a recibir citas
+            </p>
+            <Button onClick={() => setEditingCalendarId(null)} className="h-9 rounded-xl text-sm font-medium px-5 gap-2">
+              <Plus size={16} /> Crear Calendario
+            </Button>
+          </>
+        )}
       </div>
     );
   }
@@ -706,7 +715,9 @@ const CrmCalendar = ({ onNavigateToContact }: { onNavigateToContact?: (contactId
     ? forms.some((f) => f.id === selectedCalendar.linked_form_id)
     : false;
 
-  if (selectedCalendar && !linkedFormExists) {
+  // Solo lo resuelve quien puede editar el calendario, y solo se sabe si puede leer los formularios
+  // (sin ese permiso la base de datos no se los devuelve y parecería borrado).
+  if (selectedCalendar && !linkedFormExists && canEditCalendar && can("formularios", "read")) {
     const BASIC_FORM_NAME = "Formulario Básico de Calendario";
 
     const handleLinkExisting = async (formId: string) => {
@@ -872,6 +883,7 @@ const CrmCalendar = ({ onNavigateToContact }: { onNavigateToContact?: (contactId
                         );
                       })}
                     </div>
+                    {canCreateCalendar && (
                     <div className="px-2 pb-2">
                       <button
                         onClick={() => { setDropdownOpen(false); setEditingCalendarId(null); }}
@@ -883,6 +895,7 @@ const CrmCalendar = ({ onNavigateToContact }: { onNavigateToContact?: (contactId
                         Crear nuevo calendario
                       </button>
                     </div>
+                    )}
                   </div>
                 </>
               )}
@@ -890,16 +903,18 @@ const CrmCalendar = ({ onNavigateToContact }: { onNavigateToContact?: (contactId
             <p className="text-xs text-muted-foreground mt-1 pl-1">Gestión de citas</p>
           </div>
 
-          {/* Engranaje — siempre visible */}
-          <Button
-            variant="ghost"
-            size="icon"
-            className="rounded-xl h-9 w-9 text-muted-foreground hover:text-foreground hover:bg-secondary shrink-0"
-            onClick={() => setEditingCalendarId(selectedCalendar?.id ?? null)}
-            title="Configurar calendario"
-          >
-            <Settings size={17} />
-          </Button>
+          {/* Engranaje — solo para quien puede editar este calendario */}
+          {canEditCalendar && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="rounded-xl h-9 w-9 text-muted-foreground hover:text-foreground hover:bg-secondary shrink-0"
+              onClick={() => setEditingCalendarId(selectedCalendar?.id ?? null)}
+              title="Configurar calendario"
+            >
+              <Settings size={17} />
+            </Button>
+          )}
         </div>
 
         {/* Fila 2: Segmented control + botones de acción */}

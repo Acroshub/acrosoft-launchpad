@@ -1173,9 +1173,10 @@ const FormBuilder = ({ form, onBack, onUpdate, showDocKeys = false, readOnly = f
 
 // ─── Main Component: Forms Library ─────────────────────────────────────────
 const CrmForms = ({ preselectedFormId, initialFormTab }: { preselectedFormId?: string; initialFormTab?: "campos" | "configuracion" | "compartir" } = {}) => {
-  const { allowedIds, can } = useStaffPermissions();
+  const { allowedIds, can, canItem } = useStaffPermissions();
   const canCreateForm = can("formularios", "create");
-  const canEditForm   = can("formularios", "edit");
+  // Por formulario: con «Seleccionar», el «Admin» de un formulario concreto basta para editarlo.
+  const canEditForm   = (formId: string) => canItem("formularios", formId, "edit");
   const canDeleteForm = can("formularios", "delete");
   const { data: allRawForms = [], isLoading } = useForms();
   const allowedFormIds = allowedIds("formularios");
@@ -1263,7 +1264,7 @@ const CrmForms = ({ preselectedFormId, initialFormTab }: { preselectedFormId?: s
   if (view === "builder" && selectedForm) {
     return <FormBuilder
       form={selectedForm}
-      readOnly={!canEditForm}
+      readOnly={!canEditForm(selectedForm.id)}
       showDocKeys={isSuperAdmin && selectedForm.id === ONBOARDING_FORM_ID}
       initialTab={initialFormTab}
       onBack={() => setView("list")}
@@ -1331,19 +1332,19 @@ const CrmForms = ({ preselectedFormId, initialFormTab }: { preselectedFormId?: s
           forms.map(form => (
             <div key={form.id} className="bg-card border rounded-2xl p-5 flex items-center justify-between group">
                <div
-                 className={`flex items-center gap-4 flex-1 ${canEditForm ? "cursor-pointer" : ""}`}
-                 onClick={() => canEditForm && handleEdit(form.id)}
+                 className={`flex items-center gap-4 flex-1 ${canEditForm(form.id) ? "cursor-pointer" : ""}`}
+                 onClick={() => canEditForm(form.id) && handleEdit(form.id)}
                >
                  <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">
                     <ClipboardList size={18} className="text-primary" />
                  </div>
                  <div>
-                   <p className={`text-sm font-semibold ${canEditForm ? "group-hover:text-primary" : ""} transition-colors`}>{form.name}</p>
+                   <p className={`text-sm font-semibold ${canEditForm(form.id) ? "group-hover:text-primary" : ""} transition-colors`}>{form.name}</p>
                    <p className="text-xs text-muted-foreground">{form.fields.filter(f => f.type !== "heading").length} campos configurados</p>
                  </div>
                </div>
                <div className="flex items-center gap-2">
-                 {canEditForm && (
+                 {canEditForm(form.id) && (
                    <Button
                      variant="ghost"
                      size="icon"
