@@ -32,7 +32,7 @@ describe("/sms-reminders — lo que exige Twilio para el opt-in por web", () => 
     const { container } = render(<SmsReminders />);
     const text = container.textContent ?? "";
     expect(text).toContain(SMS_SIGNUP_CONSENT);
-    expect(text).toMatch(/confirmation when you schedule an appointment through an Acros Software booking page/i);
+    expect(text).toMatch(/confirmation when you schedule an appointment with Acros Software/i);
     expect(text).toMatch(/no marketing or promotional messages/i);
     expect(text).toMatch(/Message frequency:\s*varies/i);
     expect(text).toMatch(/Message and data rates may apply/i);

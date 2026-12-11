@@ -11,8 +11,8 @@ const TermsAndConditions = () => (
     <LegalSection title="1. About these terms">
       <p>
         These terms apply when you use the website of {LEGAL.legalName} ("{LEGAL.brand}", "we", "us"), schedule
-        an appointment through one of our booking pages, and receive messages from us about your appointments. By
-        doing so you agree to them.
+        an appointment with us through any of our booking pages, and receive messages from us about your
+        appointments. By doing so you agree to them.
         Our <a href={LEGAL.privacyPath} className={link}>Privacy Policy</a> explains how we handle your information.
       </p>
     </LegalSection>
@@ -20,29 +20,35 @@ const TermsAndConditions = () => (
     <LegalSection title="2. Our services">
       <p>
         {LEGAL.brand} helps small businesses grow with consulting, digital marketing and software development
-        services. The specific scope, price and timeline of any service we provide to you is agreed with you
+        services, and coordinates service appointments for the people who contact us, assigning each one to a
+        qualified service professional. The specific scope, price and timeline of any service is agreed with you
         separately.
       </p>
     </LegalSection>
 
-    <LegalSection id="contacts" title="3. Our booking pages and your contact information">
+    <LegalSection id="appointments" title="3. Your appointments and who attends them">
       <p>
-        {LEGAL.brand} operates booking pages on its website and through its scheduling links. Some of them schedule
-        consultations and meetings with us; others schedule service appointments with businesses we work with (for
-        example, an on-site estimate). Whichever booking page you use, the information you submit is received and
-        managed by {LEGAL.legalName}, and you become a contact of {LEGAL.legalName}.
+        Every appointment you schedule through any {LEGAL.brand} booking page (on our website or through our
+        scheduling links) is an appointment with {LEGAL.legalName}. When you submit a booking page, you become a
+        contact of {LEGAL.legalName}: we receive, manage and confirm your appointment.
       </p>
       <p>
-        {LEGAL.legalName} is the sender of every appointment message you agree to receive. When your appointment is
-        with a business we work with, that business receives the appointment details it needs to prepare for and
-        attend it.
+        {LEGAL.brand} designates who attends each appointment: a member of our team or an independent service
+        professional we assign for the type of service you requested (for example, a tree service company for an
+        on-site estimate). Each assigned professional has its own calendar in our scheduling system, which is how
+        we show you the times available for your appointment. We share with the assigned professional only the
+        appointment details it needs to prepare for and attend your appointment.
+      </p>
+      <p>
+        {LEGAL.legalName} remains the sender of every appointment message you agree to receive, whoever attends
+        your appointment.
       </p>
     </LegalSection>
 
     <LegalSection id="sms" title="4. SMS messaging program: Appointment Reminders">
       <LegalList items={[
         <><strong>Program name:</strong> {LEGAL.brand} Appointment Reminders, sent by {LEGAL.legalName}.</>,
-        <><strong>What you will receive:</strong> text messages about the appointments you schedule through {LEGAL.brand} booking pages ({SMS_APPOINTMENT_TYPES}): a confirmation, reminders before the appointment, and a notice if it is rescheduled or canceled. Every message identifies {LEGAL.brand} as the sender. We do not send marketing or promotional messages through this program.</>,
+        <><strong>What you will receive:</strong> text messages about the appointments you schedule with {LEGAL.brand} ({SMS_APPOINTMENT_TYPES}), including appointments attended by a service professional we assign: a confirmation, reminders before the appointment, and a notice if it is rescheduled or canceled. Every message identifies {LEGAL.brand} as the sender. We do not send marketing or promotional messages through this program.</>,
         <><strong>How you opt in:</strong> by checking the separate, unchecked text-message consent box on our{" "}
           <a href={LEGAL.smsSignupPath} className={link}>SMS sign-up page</a> or on our appointment booking form, and submitting the form. Opting in is optional and is not a condition of scheduling an appointment or of buying anything.</>,
         <><strong>Message frequency:</strong> varies depending on your appointments.</>,

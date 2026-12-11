@@ -87,10 +87,9 @@ const SmsReminders = () => {
           <div className="space-y-3">
             <h1 className="text-3xl font-poppins font-bold tracking-tight">Appointment reminders by text message</h1>
             <p className="text-base text-[#14161F]/70 leading-relaxed">
-              {LEGAL.legalName} runs the booking pages where people schedule consultations with us and service
-              appointments with the businesses we work with. Sign up to receive text messages that confirm the
-              appointments you schedule through our booking pages ({SMS_APPOINTMENT_TYPES}) and remind you before
-              they happen.
+              {LEGAL.legalName} helps small businesses grow and coordinates service appointments, assigning each one
+              to our team or to a qualified service professional. Sign up to receive text messages that confirm the
+              appointments you schedule with us ({SMS_APPOINTMENT_TYPES}) and remind you before they happen.
             </p>
           </div>
         </header>
@@ -98,7 +97,7 @@ const SmsReminders = () => {
         <section aria-labelledby="what-you-get" className="space-y-3">
           <h2 id="what-you-get" className="text-sm font-semibold uppercase tracking-wide text-[#14161F]/55">What you will receive</h2>
           <ul className="list-disc list-inside space-y-1.5 text-sm text-[#14161F]/75 leading-relaxed pl-1">
-            <li>A confirmation when you schedule an appointment through an {LEGAL.brand} booking page.</li>
+            <li>A confirmation when you schedule an appointment with {LEGAL.brand}.</li>
             <li>Reminders before your appointment, and a notice if it is rescheduled or canceled.</li>
             <li>Nothing else: no marketing or promotional messages.</li>
           </ul>
@@ -115,7 +114,7 @@ const SmsReminders = () => {
           <section role="status" data-testid="sms-signup-done" className="rounded-xl border border-[#0F766E]/30 bg-[#0F766E]/5 p-6 space-y-2">
             <h2 className="text-lg font-poppins font-bold">You're signed up</h2>
             <p className="text-sm text-[#14161F]/75 leading-relaxed">
-              Thanks! You'll receive confirmations and reminders for the appointments you schedule through {LEGAL.brand} booking pages at{" "}
+              Thanks! You'll receive confirmations and reminders for your appointments with {LEGAL.brand} at{" "}
               <strong>{formatUsPhone(phone)}</strong>. Reply STOP to any message to unsubscribe, or HELP for help.
             </p>
           </section>
@@ -178,7 +177,7 @@ const SmsReminders = () => {
           <h2 id="sms-details" className="text-sm font-semibold uppercase tracking-wide text-[#14161F]/55">Program details</h2>
           <ul className="list-disc list-inside space-y-1.5 text-xs text-[#14161F]/65 leading-relaxed pl-1">
             <li><strong>Program:</strong> {LEGAL.brand} Appointment Reminders, sent by {LEGAL.legalName}.</li>
-            <li><strong>Who receives them:</strong> people who schedule {SMS_APPOINTMENT_TYPES} through {LEGAL.brand} booking pages and opt in. They become contacts of {LEGAL.legalName}, which sends every message.</li>
+            <li><strong>Who receives them:</strong> people who schedule {SMS_APPOINTMENT_TYPES} with {LEGAL.brand} and opt in, whoever we assign to attend the appointment. {LEGAL.legalName} sends every message.</li>
             <li><strong>Message frequency:</strong> varies depending on your appointments.</li>
             <li><strong>Message and data rates may apply.</strong> We do not charge you for the messages.</li>
             <li><strong>To unsubscribe:</strong> reply <strong>STOP</strong> to any message at any time.</li>
