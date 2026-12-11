@@ -4,10 +4,9 @@ import {
   LayoutDashboard, CalendarDays, Users, LogOut, ClipboardList,
   Settings, DollarSign, ShieldOff, Loader2,
   PlayCircle, GraduationCap, Menu, X, Briefcase,
-  Workflow, ListTodo, Calculator,
+  Workflow, ListTodo, Calculator, MessagesSquare,
 } from "lucide-react";
 import AcrosoftLogo from "@/components/shared/AcrosoftLogo";
-import WhatsAppIcon from "@/components/shared/WhatsAppIcon";
 import { useCurrentUser, signOut, useStaffPermissions, useIsMainAdmin, useIsAgencyAdmin } from "@/hooks/useAuth";
 import { useAccount } from "@/hooks/accountContext";
 import { AccountProvider } from "@/hooks/AccountProvider";
@@ -49,7 +48,8 @@ const navItems: NavItem[] = [
   // 2 · Automatización: lo que pasa solo (solo el superadmin). Automatizaciones también dentro de subcuentas.
   //     El id sigue siendo "comunicaciones" para no romper la vista guardada ni los permisos.
   { id: "comunicaciones", label: "Automatizaciones", icon: Workflow,      group: 2, agencyOnly: true },
-  { id: "agente_ia",      label: "WhatsApp IA",    icon: WhatsAppIcon,    group: 2, adminOnly: true },
+  // Antes «WhatsApp IA»: ahora junta por persona WhatsApp, SMS y correos. El id no cambia (vista guardada).
+  { id: "agente_ia",      label: "Comunicaciones", icon: MessagesSquare,  group: 2, adminOnly: true },
   // 3 · Negocio (solo el superadmin)
   { id: "servicios",      label: "Servicios",      icon: Briefcase,       group: 3, adminOnly: true },
   { id: "ventas",         label: "Ventas",         icon: DollarSign,      group: 3, adminOnly: true },

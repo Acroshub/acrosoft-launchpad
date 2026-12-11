@@ -1,7 +1,8 @@
 /**
  * twilio-sms-webhook
- * Twilio llama aquí cuando alguien responde un SMS al número toll-free. Solo nos interesan las bajas y altas:
- * STOP (y sus sinónimos) marca el número como dado de baja en crm_sms_recipients; START lo vuelve a habilitar.
+ * Twilio llama aquí cuando alguien responde un SMS al número toll-free.
+ *   - Todo SMS recibido queda en crm_comm_messages: se ve en el hilo de la persona en Comunicaciones.
+ *   - STOP (y sus sinónimos) marca el número como dado de baja en crm_sms_recipients; START lo vuelve a habilitar.
  * Twilio ya contesta por su cuenta a STOP/START/HELP, así que respondemos un TwiML vacío.
  *
  * Seguridad: se exige la firma X-Twilio-Signature (HMAC-SHA1 con el Auth Token sobre la URL + parámetros),
@@ -58,6 +59,12 @@ Deno.serve(async (req) => {
   const type = (params.get("OptOutType") ?? "").toUpperCase();
   const word = (params.get("Body") ?? "").trim().toUpperCase();
   const now = new Date().toISOString();
+
+  const { error: logError } = await supabase.from("crm_comm_messages").insert({
+    channel: "sms", direction: "in", status: "received", source: "inbound",
+    phone: phone.slice(1), body: (params.get("Body") ?? "").slice(0, 2000), provider_id: params.get("MessageSid"),
+  });
+  if (logError) console.error("[twilio-sms-webhook] historial", logError.message);
 
   if (type === "STOP" || (!type && OPT_OUT.has(word))) {
     const { error } = await supabase.from("crm_sms_recipients").upsert(

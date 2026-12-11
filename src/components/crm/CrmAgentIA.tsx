@@ -56,6 +56,12 @@ import { formatAmount } from "@/lib/currencies";
 import { CharCounter } from "@/components/ui/char-counter";
 import { AGENT_PROMPT_MAX_CHARS } from "@/lib/limits";
 import { formatWaIdentifier, normalizeWaIdentifier } from "@/lib/wa-recipient";
+import { formatTime, getDateLabel, getAvatarColor } from "@/components/crm/comms/format";
+import { AccountBadges, ChannelTabs, CommBubble, EmailComposer, SmsStopBadge, type ComposerChannel } from "@/components/crm/comms/CommParts";
+import CommThreadPanel from "@/components/crm/comms/CommThreadPanel";
+import { useCommMessages, useCommPeople, useCommRealtime, useCommThreadsExtra, useSmsOptOuts } from "@/hooks/useComms";
+import CommThreadRow from "@/components/crm/comms/CommThreadRow";
+import { COMM_THREAD_PREFIX, commPhoneKey, commThreadTitle, mergeTimeline, personName, type CommPerson, type CommThreadExtra } from "@/lib/comms";
 // ─── Emoji Picker inline (B19-8) ─────────────────────────────────────────────
 // ─── Emoji Picker (B19-8) — carga dinámica para evitar crash del bundle ───────
 const EmojiPickerLazy = lazy(() => import("@emoji-mart/react"));
@@ -134,45 +140,12 @@ No uses listas largas ni emojis excesivos.
 Si el cliente necesita hablar con una persona, dile que un asesor lo contactará pronto.`;
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-function formatTime(iso: string | null): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  const diff = Date.now() - d.getTime();
-  if (diff < 60000) return "ahora";
-  if (diff < 3600000) return `${Math.floor(diff / 60000)}m`;
-  if (diff < 86400000) return `${Math.floor(diff / 3600000)}h`;
-  return d.toLocaleDateString("es-ES", { day: "numeric", month: "short" });
-}
-
 function formatSaleAmount(amount: number, currency: string | null): string {
   return formatAmount(Number(amount), currency, 2);
 }
 
 function copyToClipboard(text: string, label: string) {
   navigator.clipboard.writeText(text).then(() => toast.success(`${label} copiado`));
-}
-
-function getDateLabel(iso: string): string {
-  const d = new Date(iso);
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const yesterday = new Date(today);
-  yesterday.setDate(today.getDate() - 1);
-  const msgDay = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  if (msgDay.getTime() === today.getTime()) return "Hoy";
-  if (msgDay.getTime() === yesterday.getTime()) return "Ayer";
-  return d.toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" });
-}
-
-function getAvatarColor(name: string): string {
-  const colors = [
-    "#1877F2", "#0a57d0", "#00a884", "#25D366",
-    "#FF6B6B", "#FF8C42", "#9B59B6", "#2ECC71",
-    "#E67E22", "#3498DB", "#E91E63", "#00BCD4",
-  ];
-  let hash = 0;
-  for (let i = 0; i < name.length; i++) hash = name.charCodeAt(i) + ((hash << 5) - hash);
-  return colors[Math.abs(hash) % colors.length];
 }
 
 // ─── Próximamente (SaaS clients) ──────────────────────────────────────────────
@@ -3642,7 +3615,7 @@ function MessageContextMenu({
 type UpcomingAppt = { appt: CrmAppointment; contact: CrmContact; minutesAway: number };
 
 const ChatPanel = ({
-  conv, onBack, onDelete, onToggleFavorite, onArchive, staffList, staffMap, highlightMessageId, onHighlightClear, pendingSale, onSaleConfirmed, upcomingAppt,
+  conv, onBack, onDelete, onToggleFavorite, onArchive, staffList, staffMap, highlightMessageId, onHighlightClear, pendingSale, onSaleConfirmed, upcomingAppt, comms,
 }: {
   conv: CrmWaConversation;
   onBack?: () => void;
@@ -3656,8 +3629,13 @@ const ChatPanel = ({
   pendingSale?: CrmSale | null;
   onSaleConfirmed?: () => void;
   upcomingAppt?: UpcomingAppt | null;
+  /** Solo el superadmin: SMS/correos de la persona en el mismo hilo, sus cuentas y si respondió STOP. */
+  comms?: { key: string | null; people: CommPerson[]; optedOutAt: string | null };
 }) => {
   const { data: messages = [], isLoading } = useWaMessages(conv.id);
+  const { data: commMessages = [] }        = useCommMessages(comms?.key ?? null, !!comms);
+  const timeline = useMemo(() => mergeTimeline(messages, comms ? commMessages : []), [messages, commMessages, comms]);
+  const [composerChannel, setComposerChannel] = useState<ComposerChannel>("whatsapp");
   const { data: allLabels = [] }           = useWaLabels();
   const { data: convLabels = [] }          = useConversationLabels(conv.id);
   const { data: allQuickReplies = [] }     = useQuickReplies();
@@ -3770,12 +3748,13 @@ const ChatPanel = ({
     setPendingQrMedia(null);
     setPendingFile(null);
     setWindowError(false);
+    setComposerChannel("whatsapp");
   }, [conv.id]);
 
   useEffect(() => {
     if (highlightMessageId) return; // el scroll al mensaje resaltado toma prioridad
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages.length, conv.ai_typing, highlightMessageId]);
+  }, [timeline.length, conv.ai_typing, highlightMessageId]);
 
   // Scroll al mensaje resaltado cuando los mensajes carguen
   useEffect(() => {
@@ -3994,6 +3973,8 @@ const ChatPanel = ({
               {conv.mode === "AI" ? <Bot size={10} /> : <User size={10} />}
               {conv.mode === "AI" ? "Responde la IA" : "Respondes tú"}
             </span>
+            {comms?.optedOutAt && <SmsStopBadge since={comms.optedOutAt} />}
+            {comms && <AccountBadges people={comms.people} max={2} />}
           </div>
         </div>
 
@@ -4327,7 +4308,7 @@ const ChatPanel = ({
         <div className="flex-1 overflow-y-auto py-3 bg-[#F0F2F5] dark:bg-zinc-900/50" style={{ overscrollBehavior: "contain" }}>
           {isLoading ? (
             <div className="flex justify-center pt-10"><Loader2 size={20} className="animate-spin text-muted-foreground" /></div>
-          ) : messages.length === 0 ? (
+          ) : timeline.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-full gap-3 text-muted-foreground px-6">
               <div className="w-14 h-14 rounded-full bg-white dark:bg-zinc-800 border flex items-center justify-center shadow-sm">
                 <MessageSquare size={22} className="opacity-30" />
@@ -4335,18 +4316,20 @@ const ChatPanel = ({
               <p className="text-sm text-center">Sin mensajes aún.<br />Cuando el contacto escriba, aparecerán aquí.</p>
             </div>
           ) : (
-            messages.reduce<React.ReactNode[]>((acc, msg, i) => {
-              const prevMsg = messages[i - 1];
-              const showDate = !prevMsg || getDateLabel(msg.created_at) !== getDateLabel(prevMsg.created_at);
+            timeline.reduce<React.ReactNode[]>((acc, item, i) => {
+              const prevItem = timeline[i - 1];
+              const showDate = !prevItem || getDateLabel(item.at) !== getDateLabel(prevItem.at);
               if (showDate) {
                 acc.push(
-                  <div key={`date-${msg.id}`} className="flex justify-center my-3 px-4">
+                  <div key={`date-${item.kind}-${item.msg.id}`} className="flex justify-center my-3 px-4">
                     <span className="text-[11px] text-muted-foreground bg-white dark:bg-zinc-800 border border-border/40 px-3 py-1 rounded-full shadow-sm font-medium capitalize">
-                      {getDateLabel(msg.created_at)}
+                      {getDateLabel(item.at)}
                     </span>
                   </div>
                 );
               }
+              if (item.kind === "comm") { acc.push(<CommBubble key={`comm-${item.msg.id}`} msg={item.msg} />); return acc; }
+              const msg = item.msg;
               acc.push(<MessageBubble key={msg.id} msg={msg} highlight={msg.id === highlightMessageId || msg.id === noteNavId} searchMatch={searchMatchSet.has(msg.id)} isActiveSearchMatch={searchMatches[searchIndex] === msg.id} onMsgContextMenu={(m, x, y) => setCtxMenu({ msg: m, x, y })} replyToMsg={msg.reply_to_id ? msgMap.get(msg.reply_to_id) : undefined} contactName={conv.contact_name ?? "Contacto"} />);
               return acc;
             }, [])
@@ -4358,6 +4341,10 @@ const ChatPanel = ({
 
       {/* Input */}
       {!showMediaGallery && <div className="px-3 pt-2 pb-4 lg:pb-3 border-t bg-card shrink-0" style={{ paddingBottom: "max(1.75rem, env(safe-area-inset-bottom))" }}>
+        {comms && <ChannelTabs value={composerChannel} onChange={setComposerChannel} />}
+        {comms && composerChannel === "email" ? (
+          <EmailComposer people={comms.people} phoneKey={comms.key} />
+        ) : <>
         {/* Reply preview bar */}
         {replyTo && (
           <div className="flex items-start gap-2 px-2 py-2 mb-2 rounded-xl bg-secondary/50 border border-border">
@@ -4642,6 +4629,7 @@ const ChatPanel = ({
             </button>
           </div>
         </div>
+        </>}
       </div>}
 
       {/* Context menu (B19-12) */}
@@ -4740,6 +4728,15 @@ const CrmAgentIA = ({
   const { data: appointments = [] }  = useAppointments();
   const { data: allContacts = [] }   = useContacts();
   const staffMap = useMemo(() => Object.fromEntries(staffList.map(s => [s.id, s])), [staffList]);
+
+  // Comunicaciones: solo el superadmin en su cuenta ve SMS, correos y de qué cuenta es cada persona.
+  const commsEnabled = isSuperAdmin && !principalId;
+  useCommRealtime(commsEnabled);
+  const { byKey: peopleByKey }       = useCommPeople(commsEnabled);
+  const { data: commExtra = [] }     = useCommThreadsExtra(commsEnabled);
+  const { byKey: smsOptOuts }        = useSmsOptOuts(commsEnabled);
+  const NO_PEOPLE: CommPerson[] = useMemo(() => [], []);
+  const peopleForPhone = (phone: string) => peopleByKey.get(commPhoneKey(phone) ?? "") ?? NO_PEOPLE;
 
   // Map convId → próxima cita (próximas 24h, solo cuando el teléfono del chat coincide con el contacto)
   const normalizePhone = normalizeWaIdentifier;
@@ -4845,6 +4842,13 @@ const CrmAgentIA = ({
       ?? null,
     [conversations, archivedConversations, selectedId]
   );
+  // Persona sin chat de WhatsApp (solo SMS / correos): su id en la lista es «comm:<clave>».
+  const selectedThreadKey = commsEnabled && selectedId?.startsWith(COMM_THREAD_PREFIX) ? selectedId.slice(COMM_THREAD_PREFIX.length) : null;
+  const selectedComms = useMemo(() => {
+    if (!commsEnabled || !selectedConv) return undefined;
+    const key = commPhoneKey(selectedConv.phone);
+    return { key, people: (key && peopleByKey.get(key)) || NO_PEOPLE, optedOutAt: (key && smsOptOuts.get(key)) || null };
+  }, [commsEnabled, selectedConv, peopleByKey, smsOptOuts, NO_PEOPLE]);
 
   // Mientras tenés el chat a la vista, lo que entra ya lo estás leyendo: se marca leído solo.
   // Antes el contador seguía subiendo en silencio (el badge se ocultaba por estar seleccionado) y
@@ -4937,6 +4941,31 @@ const CrmAgentIA = ({
     return result;
   }, [showArchived, conversations, archivedConversations, search, labelFilters, convLabelsMap, assignFilter, readFilter, staffRecord, pendingSaleConvIds, stickyUnreadIds]);
 
+  // Personas con SMS / correos pero sin chat: solo en «Todos», sin filtros (no tienen etiquetas, ni lectura, ni modo).
+  const matchesThread = (t: CommThreadExtra, q: string) => {
+    const people = peopleByKey.get(t.key) ?? NO_PEOPLE;
+    const name = commThreadTitle(t, people).toLowerCase();
+    const digits = q.replace(/\D/g, "");
+    return name.includes(q) || (!!t.email && t.email.includes(q)) || (!!digits && t.key.includes(digits));
+  };
+  const visibleThreads = useMemo(() => {
+    if (!commsEnabled || showArchived || readFilter !== "all" || labelFilters.length > 0 || assignFilter !== "all") return [];
+    const q = search.toLowerCase().trim();
+    return q ? commExtra.filter(t => matchesThread(t, q)) : commExtra;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [commsEnabled, showArchived, readFilter, labelFilters, assignFilter, search, commExtra, peopleByKey]);
+
+  // Lista final: chats con pago pendiente arriba y el resto (chats + hilos de SMS/correo) por último mensaje.
+  type ListRow = { kind: "wa"; conv: CrmWaConversation } | { kind: "comm"; thread: CommThreadExtra };
+  const listRows = useMemo<ListRow[]>(() => {
+    const wa: ListRow[] = filteredConvs.map(conv => ({ kind: "wa", conv }));
+    if (visibleThreads.length === 0) return wa;
+    const pinned = wa.filter(r => r.kind === "wa" && pendingSaleConvIds.has(r.conv.id));
+    const rest = [...wa.filter(r => !pinned.includes(r)), ...visibleThreads.map(thread => ({ kind: "comm" as const, thread }))];
+    const at = (r: ListRow) => new Date((r.kind === "wa" ? r.conv.last_message_at : r.thread.last_at) ?? 0).getTime();
+    return [...pinned, ...rest.sort((a, b) => at(b) - at(a))];
+  }, [filteredConvs, visibleThreads, pendingSaleConvIds]);
+
   // Cuántas conversaciones activas tiene cada etiqueta — para ordenar por uso y mostrar el
   // conteo antes de hacer clic (una etiqueta sin chats no debería robar el primer lugar).
   const labelCounts = useMemo(() => {
@@ -4981,7 +5010,7 @@ const CrmAgentIA = ({
   // Auto-select first conversation (or restore saved one)
   useEffect(() => {
     if (conversations.length === 0) return;
-    const exists = selectedId && conversations.some(c => c.id === selectedId);
+    const exists = selectedId && (conversations.some(c => c.id === selectedId) || selectedId.startsWith(COMM_THREAD_PREFIX));
     if (!exists) setSelectedId(conversations[0].id);
   }, [conversations]);
 
@@ -5355,7 +5384,7 @@ const CrmAgentIA = ({
             <div className="flex-1 overflow-y-auto overflow-x-hidden">
               {(showArchived || search.length < 3) ? (
                 /* ── Lista normal ── */
-                filteredConvs.length === 0 ? (
+                listRows.length === 0 ? (
                   <div className="flex flex-col items-center justify-center h-40 gap-2 text-muted-foreground px-6 text-center">
                     {!showArchived && labelFilters.length > 0 ? (
                       <>
@@ -5406,7 +5435,23 @@ const CrmAgentIA = ({
                     )}
                   </div>
                 ) : (
-                  filteredConvs.map(conv => {
+                  listRows.map(row => {
+                    if (row.kind === "comm") {
+                      const id = `${COMM_THREAD_PREFIX}${row.thread.key}`;
+                      return (
+                        <CommThreadRow
+                          key={id}
+                          thread={row.thread}
+                          people={peopleByKey.get(row.thread.key) ?? NO_PEOPLE}
+                          optedOutAt={smsOptOuts.get(row.thread.key) ?? null}
+                          selected={selectedId === id}
+                          onSelect={() => { setSelectedId(id); setMobileShowChat(true); setHighlightMessageId(null); }}
+                        />
+                      );
+                    }
+                    const conv = row.conv;
+                    const convPeople = commsEnabled ? peopleForPhone(conv.phone) : NO_PEOPLE;
+                    const convOptOut = commsEnabled ? smsOptOuts.get(commPhoneKey(conv.phone) ?? "") ?? null : null;
                     const hasPendingPayment = pendingSaleConvIds.has(conv.id);
                     const pendingSale = hasPendingPayment ? pendingSaleByConvId[conv.id] : null;
                     const unread = conv.unread_count ?? 0;
@@ -5414,7 +5459,7 @@ const CrmAgentIA = ({
                     // El badge se apaga solo cuando el chat está de verdad a la vista: en móvil,
                     // parado en la lista, un chat seleccionado que recibe mensajes sigue avisando.
                     const isUnread = unread > 0 && !(isSelected && chatPanelVisible);
-                    const convName = conv.contact_name ?? formatWaIdentifier(conv.phone);
+                    const convName = conv.contact_name ?? personName(convPeople) ?? formatWaIdentifier(conv.phone);
                     const convAvatarBg = getAvatarColor(convName);
                     const convLabels = convLabelsMap[conv.id] ?? [];
                     const preview = lastMessagePreview(lastMessages[conv.id]);
@@ -5487,11 +5532,17 @@ const CrmAgentIA = ({
                               Las etiquetas vivían en un renglón propio abajo del todo; se movieron
                               acá, a la derecha de este renglón —que estaba vacío— para dejarle el
                               último renglón al preview de la conversación sin que la fila crezca. */}
-                          {(subtitle || convLabels.length > 0) && (
+                          {(subtitle || convLabels.length > 0 || convPeople.length > 0 || convOptOut) && (
                             <div className="flex items-center justify-between gap-2 mt-0.5">
-                              <p className={`text-[11px] truncate flex-1 ${hasPendingPayment ? "text-amber-700 dark:text-amber-500 font-medium" : "text-muted-foreground/70"}`}>
-                                {subtitle}
-                              </p>
+                              <span className="flex items-center gap-1.5 flex-1 min-w-0">
+                                {subtitle && (
+                                  <p className={`text-[11px] truncate min-w-0 ${convPeople.length > 0 ? "shrink" : "flex-1"} ${hasPendingPayment ? "text-amber-700 dark:text-amber-500 font-medium" : "text-muted-foreground/70"}`}>
+                                    {subtitle}
+                                  </p>
+                                )}
+                                {convOptOut && <SmsStopBadge since={convOptOut} />}
+                                <AccountBadges people={convPeople} max={1} />
+                              </span>
                               {/* Antes eran 5 iconos de tag idénticos, solo diferenciados por color:
                                   sin leyenda no se puede saber qué etiqueta es cuál (y en móvil no hay
                                   hover que revele el title). Ahora se leen 2 nombres y el resto se
@@ -5591,7 +5642,8 @@ const CrmAgentIA = ({
                     return true;
                   });
 
-                  const hasResults = contactMatches.length > 0 || msgMatches.length > 0;
+                  const threadMatches = commsEnabled ? commExtra.filter(t => matchesThread(t, q)) : [];
+                  const hasResults = contactMatches.length > 0 || msgMatches.length > 0 || threadMatches.length > 0;
 
                   if (!hasResults && !searchingMsgs) {
                     return (
@@ -5634,6 +5686,26 @@ const CrmAgentIA = ({
                               </div>
                             </button>
                           ))}
+                        </>
+                      )}
+
+                      {/* Sección: personas con SMS / correos sin chat */}
+                      {threadMatches.length > 0 && (
+                        <>
+                          <p className="text-[10px] font-semibold text-muted-foreground/60 uppercase tracking-wide px-4 py-1.5 bg-secondary/30">SMS y correos</p>
+                          {threadMatches.map(t => {
+                            const id = `${COMM_THREAD_PREFIX}${t.key}`;
+                            return (
+                              <CommThreadRow
+                                key={id}
+                                thread={t}
+                                people={peopleByKey.get(t.key) ?? NO_PEOPLE}
+                                optedOutAt={smsOptOuts.get(t.key) ?? null}
+                                selected={selectedId === id}
+                                onSelect={() => { setSelectedId(id); setMobileShowChat(true); setSearch(""); setHighlightMessageId(null); }}
+                              />
+                            );
+                          })}
                         </>
                       )}
 
@@ -5731,6 +5803,14 @@ const CrmAgentIA = ({
                 pendingSale={pendingSaleByConvId[selectedConv.id] ?? null}
                 onSaleConfirmed={() => {/* react-query auto-refetches */}}
                 upcomingAppt={upcomingApptByConvId.get(selectedConv.id) ?? null}
+                comms={selectedComms}
+              />
+            ) : selectedThreadKey ? (
+              <CommThreadPanel
+                threadKey={selectedThreadKey}
+                people={peopleByKey.get(selectedThreadKey) ?? NO_PEOPLE}
+                optedOutAt={smsOptOuts.get(selectedThreadKey) ?? null}
+                onBack={() => setMobileShowChat(false)}
               />
             ) : (
               <div className="flex flex-col items-center justify-center h-full gap-3 text-muted-foreground">

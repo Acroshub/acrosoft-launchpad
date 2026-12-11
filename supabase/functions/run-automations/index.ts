@@ -5,10 +5,11 @@
  * En cada llamada:
  *   1. Convierte los eventos pendientes en ejecuciones de las automatizaciones activas que coinciden.
  *   2. Dispara los disparadores por tiempo: antes/después de la cita (una vez por cita) y Horario (una vez por turno).
- *   3. Avanza las ejecuciones que toca: esperas, condiciones y acciones (push, email, WhatsApp; SMS aún no).
+ *   3. Avanza las ejecuciones que toca: esperas, condiciones y acciones (push, email, WhatsApp, SMS).
+ *      Los SMS, correos y WhatsApp sin chat quedan en crm_comm_messages (historial de Comunicaciones).
  *
  * Una acción que falla no detiene el flujo: se anota en la automatización (errors_count / last_error) y se sigue.
- * Las ejecuciones y los eventos se borran al terminar: no se guarda historial.
+ * Las ejecuciones y los eventos se borran al terminar: de ellos no queda historial.
  */
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { requireInternal } from "../_shared/internal-auth.ts";
@@ -258,6 +259,42 @@ async function doPush(step: Extract<Step, { type: "push" }>, run: RunRow, vars: 
 
 const EMAIL_RE = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
 
+// ─── Historial de Comunicaciones ─────────────────────────────────────────────────────────────────
+// Cada SMS, correo y WhatsApp sin chat queda en crm_comm_messages y se ve en el hilo de la persona (sección
+// Comunicaciones del superadmin). Lo que va al propio superadmin no se guarda. Si guardar falla, el envío sigue.
+
+/** Solo dígitos con código de país; 10 dígitos = EE. UU./Canadá sin el 1 (igual que comm_phone_key en SQL). */
+function commPhoneKey(raw: string): string | null {
+  if (/[A-Za-z]/.test(raw)) return null; // BSUID de WhatsApp, no un teléfono
+  const d = raw.replace(/\D/g, "");
+  if (d.length === 10) return `1${d}`;
+  return d.length >= 7 && d.length <= 15 ? d : null;
+}
+
+interface CommRow {
+  channel: "sms" | "email" | "whatsapp"; phone?: string | null; email?: string | null; subject?: string | null;
+  body: string; status: "sent" | "failed"; error?: string | null; provider_id?: string | null;
+}
+
+async function logComm(run: RunRow, row: CommRow): Promise<void> {
+  try {
+    const { error } = await supabase.from("crm_comm_messages").insert({
+      ...row, direction: "out", source: "automation", account_id: run.user_id, contact_id: run.contact_id,
+      automation_id: run.automation_id,
+    });
+    if (error) console.error("[run-automations] historial:", error.message);
+  } catch (e) {
+    console.error("[run-automations] historial:", e instanceof Error ? e.message : e);
+  }
+}
+
+/** ¿El destino es el propio superadmin? (paso «Superadmin» o «Dueño» en la cuenta principal). */
+async function goesToAdmin(to: string, run: RunRow): Promise<boolean> {
+  if (to === "superadmin") return true;
+  return to === "owner" && run.user_id === (await getAdminId());
+}
+
+
 function escapeHtml(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
@@ -287,19 +324,31 @@ async function doEmail(step: Extract<Step, { type: "email" }>, run: RunRow, vars
 
   const brand = (vars["cuenta.nombre"] || "Acros Software").replace(/[<>"]/g, "").slice(0, 60);
   const from = `${brand} <${Deno.env.get("RESEND_FROM_EMAIL") ?? "noreply@acrosoftlabs.com"}>`;
+  const subject = renderTemplate(step.subject, vars).slice(0, 200) || brand;
+  const message = renderTemplate(step.body, vars);
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      from, to,
-      subject: renderTemplate(step.subject, vars).slice(0, 200) || brand,
-      html: emailHtml(renderTemplate(step.body, vars), brand),
-    }),
+    body: JSON.stringify({ from, to, subject, html: emailHtml(message, brand) }),
   });
-  if (!res.ok) throw new Error(`Email ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  const error = res.ok ? null : `Email ${res.status}: ${(await res.text()).slice(0, 200)}`;
+  const out = res.ok ? await res.json().catch(() => ({})) : {};
+
+  if (!(await goesToAdmin(step.to, run))) {
+    // El hilo es por teléfono: el correo al contacto (o al dueño) se junta con sus SMS y WhatsApp.
+    const phone = step.to === "contact" ? commPhoneKey(vars["contacto.telefono"] ?? "")
+      : step.to === "owner" ? commPhoneKey(await getAccountPhone(run.user_id)) : null;
+    for (const email of to) {
+      await logComm(run, {
+        channel: "email", phone, email: email.toLowerCase(), subject, body: message,
+        status: error ? "failed" : "sent", error, provider_id: out?.id ?? null,
+      });
+    }
+  }
+  if (error) throw new Error(error);
 }
 
-async function doWhatsApp(step: Extract<Step, { type: "whatsapp" }>, vars: Vars): Promise<void> {
+async function doWhatsApp(step: Extract<Step, { type: "whatsapp" }>, run: RunRow, vars: Vars): Promise<void> {
   // Las subcuentas no tienen WhatsApp propio: todo sale por el número del superadmin.
   const adminId = await getAdminId();
   if (!adminId) throw new Error("No se encontró al superadmin");
@@ -339,10 +388,12 @@ async function doWhatsApp(step: Extract<Step, { type: "whatsapp" }>, vars: Vars)
     if (!res.ok) {
       const msg = out?.error?.error_data?.details ?? out?.error?.message ?? `Meta ${res.status}`;
       failures.push(phones.length > 1 ? `${phone}: ${msg}` : msg);
+      // El intento fallido queda en el hilo de Comunicaciones de esa persona.
+      if (!isBsuid(phone)) await logComm(run, { channel: "whatsapp", phone: commPhoneKey(phone), body: content, status: "failed", error: String(msg).slice(0, 300) });
       continue;
     }
 
-    // Queda en la bandeja de WhatsApp IA si ya hay conversación con ese número.
+    // Queda en el chat de Comunicaciones si ya hay conversación con ese número; si no, en el historial de la persona.
     const { data: conv } = await supabase.from("crm_wa_conversations").select("id").eq("user_id", adminId).eq("phone", phone).maybeSingle();
     if (conv?.id) {
       await supabase.from("crm_wa_messages").insert({
@@ -350,6 +401,8 @@ async function doWhatsApp(step: Extract<Step, { type: "whatsapp" }>, vars: Vars)
         wa_message_id: out?.messages?.[0]?.id ?? null, delivery_status: "sent",
       });
       await supabase.from("crm_wa_conversations").update({ last_message_at: new Date().toISOString() }).eq("id", conv.id);
+    } else if (!isBsuid(phone)) {
+      await logComm(run, { channel: "whatsapp", phone: commPhoneKey(phone), body: content, status: "sent", provider_id: out?.messages?.[0]?.id ?? null });
     }
   }
   if (failures.length) {
@@ -385,8 +438,15 @@ async function doSms(step: Extract<Step, { type: "sms" }>, run: RunRow, vars: Va
     if (consent.phone && usPhoneE164(consent.phone) !== to) throw new Error("SMS: el teléfono del contacto no es el que aceptó los SMS");
   }
 
+  const keep = !(await goesToAdmin(step.to, run));
+  const log = (row: Omit<CommRow, "channel" | "phone">) => keep ? logComm(run, { channel: "sms", phone: commPhoneKey(to), ...row }) : Promise.resolve();
+
   const { data: rec } = await supabase.from("crm_sms_recipients").select("first_sent_at, opted_out_at").eq("phone", to).maybeSingle();
-  if (rec?.opted_out_at) throw new Error("SMS: el número se dio de baja (respondió STOP)");
+  if (rec?.opted_out_at) {
+    const error = "SMS: el número se dio de baja (respondió STOP)";
+    await log({ body: renderTemplate(step.text ?? "", vars), status: "failed", error });
+    throw new Error(error);
+  }
 
   const body = smsBody(renderTemplate(step.text ?? "", vars), !rec?.first_sent_at);
   if (!body) throw new Error("SMS: el mensaje quedó vacío");
@@ -406,10 +466,16 @@ async function doSms(step: Extract<Step, { type: "sms" }>, run: RunRow, vars: Va
         { phone: to, opted_out_at: new Date().toISOString(), opt_out_source: "twilio_21610", updated_at: new Date().toISOString() },
         { onConflict: "phone" },
       );
-      throw new Error("SMS: el número se dio de baja (respondió STOP)");
+      const error = "SMS: el número se dio de baja (respondió STOP)";
+      await log({ body, status: "failed", error });
+      throw new Error(error);
     }
-    throw new Error(`SMS: Twilio ${res.status}${out?.code ? ` (${out.code})` : ""}: ${String(out?.message ?? "").slice(0, 160)}`);
+    const error = `SMS: Twilio ${res.status}${out?.code ? ` (${out.code})` : ""}: ${String(out?.message ?? "").slice(0, 160)}`;
+    await log({ body, status: "failed", error });
+    throw new Error(error);
   }
+  const sent = await res.json().catch(() => ({}));
+  await log({ body, status: "sent", provider_id: sent?.sid ?? null });
   const now = new Date().toISOString();
   await supabase.from("crm_sms_recipients").upsert(
     { phone: to, first_sent_at: rec?.first_sent_at ?? now, last_sent_at: now, updated_at: now },
@@ -420,7 +486,7 @@ async function doSms(step: Extract<Step, { type: "sms" }>, run: RunRow, vars: Va
 async function runAction(step: Step, run: RunRow, vars: Vars, contact: Record<string, unknown> | null): Promise<void> {
   if (step.type === "push") return doPush(step, run, vars);
   if (step.type === "email") return doEmail(step, run, vars);
-  if (step.type === "whatsapp") return doWhatsApp(step, vars);
+  if (step.type === "whatsapp") return doWhatsApp(step, run, vars);
   if (step.type === "sms") return doSms(step, run, vars, contact);
 }
 
