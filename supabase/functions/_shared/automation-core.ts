@@ -137,6 +137,7 @@ export const VARIABLES: VarDef[] = [
   { key: "formulario.nombre", label: "Nombre del formulario", group: "formulario" },
   { key: "formulario.respuestas", label: "Todas las respuestas", group: "formulario" },
   { key: "cita.fecha_hora", label: "Fecha y hora", group: "cita" },
+  { key: "cita.fecha_hora_en", label: "Fecha y hora en inglés (Thursday, December 11 at 9:00 AM PST)", group: "cita" },
   { key: "cita.fecha", label: "Fecha", group: "cita" },
   { key: "cita.hora", label: "Hora", group: "cita" },
   { key: "cita.direccion", label: "Dirección (calle, ciudad, estado)", group: "cita" },
@@ -159,6 +160,7 @@ export const VARIABLES: VarDef[] = [
   { key: "agenda.citas_hoy", label: "Lista de citas de hoy (hora · contacto · calendario)", group: "agenda" },
   { key: "agenda.citas_hoy_detalle", label: "Citas de hoy con teléfono y dirección (un bloque por cita)", group: "agenda" },
   { key: "cuenta.nombre", label: "Nombre de la cuenta", group: "cuenta" },
+  { key: "cuenta.telefono", label: "Teléfono de la cuenta (Ajustes › Mi Cuenta)", group: "cuenta" },
 ];
 
 /**
@@ -569,6 +571,14 @@ export function smsBody(text: string, firstToThisNumber: boolean): string {
   const optOut = firstToThisNumber && !/\bstop\b/i.test(body) ? SMS_OPT_OUT_TEXT : "";
   const tail = [footer, optOut].filter(Boolean).join(". ");
   return tail ? `${body}\n\n${tail}` : body;
+}
+
+/** Teléfono para leer en un mensaje: (415) 424-9613 si es de EE. UU. / Canadá; si no, tal cual. */
+export function displayPhone(raw: string): string {
+  const e164 = usPhoneE164(raw);
+  if (!e164) return String(raw ?? "").trim();
+  const d = e164.slice(2);
+  return `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}`;
 }
 
 /** Número en formato +1XXXXXXXXXX, o null si no es de EE. UU. / Canadá. */

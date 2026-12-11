@@ -3,7 +3,7 @@ import {
   renderTemplate, templateVariables, stepAt, nextPath, branchPath, flattenSteps, evaluateCondition,
   wallClockToUtc, localDate, nextTimeOccurrence, waitUntil, nextMonthDayOccurrence, scheduleSlotDue, appointmentOffsetMinutes, noReplyMinutes, defaultTriggerConfig, smsBody, usPhoneE164,
   validateAutomation, variablesFor, triggerMatchesEvent, agendaDetail, renderTemplate as render, type Step,
-  appointmentAddress, waTemplateParam, fitWaTemplateParams, splitPhones,
+  appointmentAddress, waTemplateParam, fitWaTemplateParams, splitPhones, displayPhone,
 } from "../../supabase/functions/_shared/automation-core";
 
 describe("renderTemplate", () => {
@@ -281,5 +281,12 @@ describe("plantillas de WhatsApp", () => {
       { label: "Street Address", value: "1 Main St" }, { label: "City", value: "Austin" },
       { label: "State", value: "TX" }, { label: "ZIP Code", value: "78701" },
     ])).toEqual({ address: "1 Main St, Austin, TX", zip: "78701" });
+  });
+});
+
+describe("variables del SMS de confirmación", () => {
+  it("teléfono legible", () => {
+    expect(displayPhone("+1 4154249613")).toBe("(415) 424-9613");
+    expect(displayPhone("+591 68484191")).toBe("+591 68484191");
   });
 });

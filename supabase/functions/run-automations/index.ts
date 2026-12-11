@@ -18,7 +18,7 @@ import { appointmentAnswers } from "../_shared/appointment-answers.ts";
 import { formatWhen } from "../_shared/booking-meta.ts";
 import {
   DEFAULT_TZ, answerVarKey, smsBody, usPhoneE164, appointmentOffsetMinutes, noReplyMinutes, branchPath, evaluateCondition, nextPath,
-  agendaDetail, appointmentAddress, clock12, fitWaTemplateParams, localDate, renderTemplate, splitPhones, waTemplateParam, scheduleSlotDue, stepAt, triggerMatchesEvent, waitUntil, wallClockToUtc,
+  agendaDetail, appointmentAddress, displayPhone, clock12, fitWaTemplateParams, localDate, renderTemplate, splitPhones, waTemplateParam, scheduleSlotDue, stepAt, triggerMatchesEvent, waitUntil, wallClockToUtc,
   type Step, type StepPath, type Trigger, type TriggerType, type Vars,
 } from "../_shared/automation-core.ts";
 
@@ -104,7 +104,10 @@ async function findContactId(userId: string, payload: Record<string, unknown>): 
 
 async function buildVars(run: RunRow): Promise<{ vars: Vars; contact: Record<string, unknown> | null }> {
   const p = run.payload ?? {};
-  const vars: Vars = { "cuenta.nombre": await accountName(run.user_id) };
+  const vars: Vars = {
+    "cuenta.nombre": await accountName(run.user_id),
+    "cuenta.telefono": displayPhone(await getAccountPhone(run.user_id)),
+  };
 
   const contactId = run.contact_id ?? await findContactId(run.user_id, p);
   let contact: Record<string, unknown> | null = null;
@@ -151,6 +154,8 @@ async function buildVars(run: RunRow): Promise<{ vars: Vars; contact: Record<str
       }
       const answers = appointmentAnswers({ stored: appt.form_answers, contact: contact as never, formId: cal?.linked_form_id, fields });
       vars["cita.fecha_hora"] = formatWhen(startMs, tz);
+      vars["cita.fecha_hora_en"] = `${new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "long", month: "long", day: "numeric" }).format(new Date(startMs))} at ${
+        new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit", timeZoneName: "short" }).format(new Date(startMs))}`;
       vars["cita.fecha"] = new Intl.DateTimeFormat("es", { timeZone: tz, weekday: "long", day: "numeric", month: "long" }).format(new Date(startMs));
       vars["cita.hora"] = new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit", timeZoneName: "short" }).format(new Date(startMs));
       vars["cita.calendario"] = str(cal?.name);
