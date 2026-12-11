@@ -106,4 +106,34 @@ describe("StaffTab", () => {
     expect(screen.getByText("+34 653056234")).toBeInTheDocument();
     expect(screen.queryByText(/staff\.acrosoftlabs\.com/)).not.toBeInTheDocument();
   });
+
+  it("genera una contraseña visible y válida", () => {
+    rows = [ana(MAIN, { staff_user_id: "u1" })];
+    render(<StaffTab />);
+    fireEvent.click(screen.getByTitle("Editar"));
+    fireEvent.click(screen.getByRole("button", { name: /Generar/ }));
+    const input = screen.getByPlaceholderText("Sin cambios") as HTMLInputElement;
+    expect(input.type).toBe("text");
+    expect(input.value).toMatch(/^[A-Za-z2-9]{4}-[A-Za-z2-9]{4}-[A-Za-z2-9]{4}$/);
+    expect(screen.getByRole("button", { name: "Guardar cambios" })).not.toBeDisabled();
+  });
+
+  it("«Ver Todos» y «Administrar Todos» de calendarios y formularios quedan guardados", async () => {
+    rows = [ana(MAIN)];
+    render(<StaffTab />);
+    fireEvent.click(screen.getByTitle("Editar"));
+    const [verCalendarios, verFormularios] = screen.getAllByRole("button", { name: "Ver Todos" });
+    fireEvent.click(verCalendarios);
+    fireEvent.click(screen.getAllByRole("button", { name: "Administrar Todos" })[1]);
+    expect(verFormularios).toHaveClass("bg-primary");
+    fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
+    await waitFor(() => expect(update).toHaveBeenCalled());
+    expect((update.mock.calls[0] as any[])[0]).toMatchObject({
+      id: "ana-main",
+      perm_calendarios: { read: true, edit: false, create: false, delete: false },
+      perm_calendarios_items: null,
+      perm_formularios: { read: true, edit: true, create: true, delete: true },
+      perm_formularios_items: null,
+    });
+  });
 });

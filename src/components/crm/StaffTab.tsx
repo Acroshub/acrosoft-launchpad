@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Loader2, Users, Plus, Trash2, Mail, Phone, Pencil, ToggleLeft, ToggleRight, Eye, EyeOff } from "lucide-react";
+import { Loader2, Users, Plus, Trash2, Mail, Phone, Pencil, ToggleLeft, ToggleRight, Eye, EyeOff, Copy, Wand2 } from "lucide-react";
 import {
   useStaff, useCreateStaff, useUpdateStaff, useDeleteStaff, useStaffAccess, useStaffItemOptions, useContacts,
 } from "@/hooks/useCrmData";
@@ -15,7 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import DeleteConfirmDialog from "@/components/shared/DeleteConfirmDialog";
-import { MIN_STAFF_PASSWORD, staffLoginId, staffPhoneEmail } from "@/lib/staffLogin";
+import { MIN_STAFF_PASSWORD, generateStaffPassword, staffLoginId, staffPhoneEmail } from "@/lib/staffLogin";
 
 const SUPER_ADMIN_EMAIL = "e.daniel.acero.r@gmail.com";
 
@@ -111,7 +111,8 @@ const PermMatrix = ({
   onItemData,
 }: {
   perms: ReturnType<typeof DEFAULT_PERMS>;
-  onChange: (perms: ReturnType<typeof DEFAULT_PERMS>) => void;
+  /** Con `item`, los ítems de esa sección cambian en la misma actualización que los permisos. */
+  onChange: (perms: ReturnType<typeof DEFAULT_PERMS>, item?: { section: ItemSection; items: ItemPerms | null }) => void;
   itemData: Record<ItemSection, { items: ItemPerms | null; available: { id: string; name: string }[] }>;
   onItemData: (section: ItemSection, items: ItemPerms | null) => void;
 }) => {
@@ -138,24 +139,18 @@ const PermMatrix = ({
     const current = getItemMode(perms[key] as StaffPermission, itemData[section].items);
     // Clicking the active mode toggles it off → "none"
     const next = current === mode ? "none" : mode;
-    switch (next) {
-      case "none":
-        onChange({ ...perms, [key]: { read: false, edit: false, create: false, delete: false } });
-        onItemData(section, null);
-        break;
-      case "ver_todos":
-        onChange({ ...perms, [key]: { read: true, edit: false, create: false, delete: false } });
-        onItemData(section, null);
-        break;
-      case "admin_todos":
-        onChange({ ...perms, [key]: { read: true, edit: true, create: true, delete: true } });
-        onItemData(section, null);
-        break;
-      case "seleccionar":
-        onChange({ ...perms, [key]: { read: true, edit: false, create: false, delete: false } });
-        onItemData(section, itemData[section].items ?? {});
-        break;
-    }
+    // Permisos e ítems en UNA sola actualización: dos llamadas seguidas partían del mismo estado viejo y la
+    // segunda borraba la primera («Ver Todos» / «Administrar Todos» no quedaban marcados).
+    const sectionPerm: Record<ItemSectionMode, StaffPermission> = {
+      none:        { read: false, edit: false, create: false, delete: false },
+      ver_todos:   { read: true,  edit: false, create: false, delete: false },
+      admin_todos: { read: true,  edit: true,  create: true,  delete: true  },
+      seleccionar: { read: true,  edit: false, create: false, delete: false },
+    };
+    onChange(
+      { ...perms, [key]: sectionPerm[next] },
+      { section, items: next === "seleccionar" ? (itemData[section].items ?? {}) : null },
+    );
   };
 
   const toggleItemRead = (section: ItemSection, id: string) => {
@@ -322,7 +317,11 @@ const AccountPermissions = ({
   return (
     <PermMatrix
       perms={value.perms}
-      onChange={(perms) => onChange({ ...value, perms })}
+      onChange={(perms, item) => onChange({
+        ...value,
+        perms,
+        ...(item ? (item.section === "calendarios" ? { calItems: item.items } : { formItems: item.items }) : {}),
+      })}
       itemData={{
         calendarios: { items: value.calItems, available: itemsOf("calendarios") },
         formularios: { items: value.formItems, available: itemsOf("formularios") },
@@ -374,6 +373,19 @@ const StaffDialog = ({
 
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  // Se muestra al generarla para que se pueda copiar y pasar al staff.
+  const generatePassword = () => {
+    setPassword(generateStaffPassword());
+    setShowPassword(true);
+  };
+  const copyPassword = async () => {
+    try {
+      await navigator.clipboard.writeText(password);
+      toast.success("Contraseña copiada");
+    } catch {
+      toast.error("No se pudo copiar");
+    }
+  };
 
   // Con qué entra: el correo del contacto o, si no tiene, su teléfono (con un correo interno detrás).
   const newLoginEmail = selectedContact ? (selectedContact.email?.trim() || staffPhoneEmail(selectedContact.phone)) : null;
@@ -450,23 +462,40 @@ const StaffDialog = ({
               <label className="text-xs font-medium text-muted-foreground mb-1 block">
                 {initial && hasLogin ? "Nueva contraseña" : "Contraseña *"}
               </label>
-              <div className="relative">
-                <Input
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  type={showPassword ? "text" : "password"}
-                  autoComplete="new-password"
-                  placeholder={initial && hasLogin ? "Sin cambios" : `Mínimo ${MIN_STAFF_PASSWORD} caracteres`}
-                  className="h-9 pr-9"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((v) => !v)}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground"
-                  title={showPassword ? "Ocultar" : "Mostrar"}
-                >
-                  {showPassword ? <EyeOff size={14} /> : <Eye size={14} />}
-                </button>
+              <div className="flex gap-2">
+                <div className="relative flex-1">
+                  <Input
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    type={showPassword ? "text" : "password"}
+                    autoComplete="new-password"
+                    placeholder={initial && hasLogin ? "Sin cambios" : `Mínimo ${MIN_STAFF_PASSWORD} caracteres`}
+                    className="h-9 pr-16 font-mono"
+                  />
+                  <div className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center">
+                    {password && (
+                      <button
+                        type="button"
+                        onClick={copyPassword}
+                        className="p-1 text-muted-foreground hover:text-foreground"
+                        title="Copiar"
+                      >
+                        <Copy size={14} />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((v) => !v)}
+                      className="p-1 text-muted-foreground hover:text-foreground"
+                      title={showPassword ? "Ocultar" : "Mostrar"}
+                    >
+                      {showPassword ? <EyeOff size={14} /> : <Eye size={14} />}
+                    </button>
+                  </div>
+                </div>
+                <Button type="button" variant="outline" onClick={generatePassword} className="h-9 rounded-xl gap-1.5 text-xs shrink-0">
+                  <Wand2 size={13} /> Generar
+                </Button>
               </div>
               {password && !passwordOk && (
                 <p className="text-[10px] text-amber-600 mt-1">Mínimo {MIN_STAFF_PASSWORD} caracteres.</p>
@@ -504,7 +533,7 @@ const StaffDialog = ({
                     </label>
                   )}
                   {value && (
-                    <AccountPermissions accountId={a.id} value={value} onChange={(v) => setAccess({ ...access, [a.id]: v })} />
+                    <AccountPermissions accountId={a.id} value={value} onChange={(v) => setAccess((prev) => ({ ...prev, [a.id]: v }))} />
                   )}
                 </div>
               );

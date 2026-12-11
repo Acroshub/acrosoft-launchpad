@@ -22,3 +22,22 @@ export function staffLoginId(s: { email: string | null | undefined; phone: strin
     ? { kind: "phone", value: String(s.phone ?? "").trim() }
     : { kind: "email", value: String(s.email ?? "").trim() };
 }
+
+// Sin caracteres que se confunden al dictarla o escribirla (0/O, 1/l/I).
+const PW_LOWER = "abcdefghijkmnpqrstuvwxyz";
+const PW_UPPER = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+const PW_DIGITS = "23456789";
+const PW_ALPHABET = PW_LOWER + PW_UPPER + PW_DIGITS;
+
+/**
+ * Contraseña aleatoria fácil de pasar por WhatsApp: 3 bloques de 4 separados por guiones (p. ej. «Xk7m-Pq4r-Za9t»),
+ * con al menos una minúscula, una mayúscula y un número. Usa crypto.getRandomValues.
+ */
+export function generateStaffPassword(random: (n: number) => Uint32Array = (n) => crypto.getRandomValues(new Uint32Array(n))): string {
+  for (;;) {
+    const values = random(12);
+    const chars = Array.from(values, (v) => PW_ALPHABET[v % PW_ALPHABET.length]);
+    const pw = [chars.slice(0, 4), chars.slice(4, 8), chars.slice(8, 12)].map((g) => g.join("")).join("-");
+    if (/[a-z]/.test(pw) && /[A-Z]/.test(pw) && /[0-9]/.test(pw)) return pw;
+  }
+}
