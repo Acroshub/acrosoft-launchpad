@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { formatDistanceToNow } from "date-fns";
 import { es } from "date-fns/locale";
 import {
-  Plus, Search, Loader2, MoreHorizontal, Pencil, Copy, Trash2, ExternalLink, AlertTriangle, Workflow,
+  Plus, Search, Loader2, MoreHorizontal, ChevronDown, Pencil, Copy, Trash2, ExternalLink, AlertTriangle, Workflow,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -34,6 +34,8 @@ const GROUP_ORDER: GroupKey[] = [...TRIGGER_GROUPS, "none"];
 const GROUP_TITLE = (g: GroupKey) => (g === "none" ? "Sin disparador" : g);
 const GROUP_ICON_OF = (g: GroupKey) => (g === "none" ? TRIGGER_ICON : GROUP_ICON[g]);
 const GROUP_FILTER_KEY = "crm_automations_group";
+// Secciones plegadas en la vista «Todas» (se recuerdan en este dispositivo)
+const COLLAPSED_KEY = "crm_automations_collapsed";
 
 /** Tipos de disparador que tiene una automatización (sin repetir, en orden de aparición). */
 const groupsOf = (row: AutomationSummary): GroupKey[] => {
@@ -71,6 +73,22 @@ const AutomationList = ({ onOpen }: { onOpen: (id: string) => void }) => {
   const setGroupFilter = (g: GroupFilter) => {
     setGroupFilterState(g);
     localStorage.setItem(GROUP_FILTER_KEY, g);
+  };
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? "[]");
+      return new Set(Array.isArray(saved) ? saved.map(String) : []);
+    } catch {
+      return new Set();
+    }
+  });
+  const toggleSection = (g: string) => {
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (next.has(g)) next.delete(g); else next.add(g);
+      localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...next]));
+      return next;
+    });
   };
   const [toDelete, setToDelete] = useState<AutomationSummary | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -276,18 +294,30 @@ const AutomationList = ({ onOpen }: { onOpen: (id: string) => void }) => {
         <div className="space-y-6">
           {sections.map(({ group, rows: sectionRows }) => {
             const SectionIcon = GROUP_ICON_OF(group);
+            // Al buscar se ven todas las coincidencias, aunque la sección esté plegada.
+            const open = groupFilter !== "all" || !!search.trim() || !collapsed.has(group);
             return (
               <section key={group} className="space-y-2.5">
                 {groupFilter === "all" && (
-                  <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    <SectionIcon size={14} />
-                    {GROUP_TITLE(group)}
-                    <span className="font-normal tabular-nums">{sectionRows.length}</span>
+                  <h2>
+                    <button
+                      type="button"
+                      onClick={() => toggleSection(group)}
+                      aria-expanded={open}
+                      className="flex items-center gap-2 -mx-1.5 px-1.5 py-1 rounded-md text-xs font-semibold uppercase tracking-wide text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-colors"
+                    >
+                      <SectionIcon size={14} />
+                      {GROUP_TITLE(group)}
+                      <span className="font-normal tabular-nums">{sectionRows.length}</span>
+                      <ChevronDown size={14} className={cn("transition-transform", !open && "-rotate-90")} />
+                    </button>
                   </h2>
                 )}
-                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                  {sectionRows.map(renderCard)}
-                </div>
+                {open && (
+                  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                    {sectionRows.map(renderCard)}
+                  </div>
+                )}
               </section>
             );
           })}
