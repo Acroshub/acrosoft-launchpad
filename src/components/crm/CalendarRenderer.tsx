@@ -528,9 +528,10 @@ const BookingForm = ({
         <p role="alert" data-testid="booking-blocked" className="text-sm font-semibold text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2.5 text-center">
           {qualification!.blockedMessage}
         </p>
-      ) : formIncomplete ? (
+      ) : formIncomplete && qualification ? (
+        // Solo en el formulario de calificación: en los calendarios normales el botón bloqueado basta, sin texto extra.
         <p data-testid="booking-incomplete" className="text-xs text-gray-500 text-center">
-          {qualification ? "Completa todos los datos para agendar." : T.completeRequired}
+          Completa todos los datos para agendar.
         </p>
       ) : null}
 

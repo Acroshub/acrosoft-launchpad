@@ -137,7 +137,7 @@ describe("CalendarRenderer — botón de confirmar y opciones para landings", ()
     const { container } = render(<CalendarRenderer calendarId={CALENDAR_ID} />);
     await goToForm();
     expect(confirmBtn().disabled).toBe(true);
-    expect(screen.getByTestId("booking-incomplete").textContent).toBe("Fill in all required fields to confirm.");
+    expect(screen.queryByTestId("booking-incomplete")).toBeNull(); // sin texto de «faltan datos»: basta el botón bloqueado
 
     fillForm(container);
     expect(confirmBtn().disabled).toBe(false);
