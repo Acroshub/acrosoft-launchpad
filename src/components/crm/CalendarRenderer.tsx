@@ -859,20 +859,8 @@ const CalendarRenderer = ({ calendarId, lang: langProp, hideTitle = false, hideS
         {calendar.description && (
           <p className="text-sm text-gray-500 leading-relaxed">{calendar.description}</p>
         )}
-        {/* Duration + timezone badges */}
+        {/* Solo el selector de zona horaria (sin «60 min per session» ni «Online booking») */}
         <div className="flex items-center gap-2 flex-wrap">
-          <span
-            className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full"
-            style={{ backgroundColor: `${primaryColor}12`, color: primaryColor }}
-          >
-            <Clock size={11} strokeWidth={2.5} />
-            {T.minPerSession(calendar.duration_min ?? 30)}
-          </span>
-          <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-gray-100 text-gray-500">
-            <Calendar size={11} strokeWidth={2} />
-            {T.onlineBooking}
-          </span>
-          {/* Timezone selector */}
           <label className="inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-full bg-gray-100 text-gray-500 cursor-pointer hover:bg-gray-200 transition-colors">
             <Globe size={11} strokeWidth={2} />
             <select
