@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
   CONDITION_OPS, SMS_OPT_OUT_TEXT, TRIGGERS, TRIGGER_GROUPS, WEEKDAYS, smsBody, triggerDef,
-  type ConditionOp, type EmailRecipient, type PushRecipient, type Step, type Trigger, type TriggerConfig, type TriggerType, type VarDef,
+  type ConditionOp, type EmailRecipient, type PushRecipient, type SmsRecipient, type Step, type Trigger, type TriggerConfig, type TriggerType, type VarDef,
 } from "../../../../supabase/functions/_shared/automation-core";
 import { GROUP_ICON, STEP_META, TRIGGER_ICON } from "./automationLabels";
 import { VarField, VariablePicker } from "./VarField";
@@ -374,11 +374,17 @@ export const StepEditor = ({
     return (
       <div className="space-y-4">
         <Field label="Enviar a">
-          <select className={selectCls} value={step.to} onChange={(e) => onChange({ ...step, to: e.target.value as "contact" | "custom" })}>
+          <select className={selectCls} value={step.to} onChange={(e) => onChange({ ...step, to: e.target.value as SmsRecipient })}>
             {hasContact && <option value="contact">El contacto</option>}
+            {isMain
+              ? <option value="owner">Superadmin (tú)</option>
+              : <><option value="owner">Dueño de la subcuenta</option><option value="superadmin">Superadmin (tú)</option></>}
             <option value="custom">Otro número</option>
           </select>
         </Field>
+        {(step.to === "owner" || step.to === "superadmin") && (
+          <Note>Se usa el teléfono de Ajustes › Mi Cuenta de {step.to === "owner" && !isMain ? "esa cuenta" : "tu cuenta"}.</Note>
+        )}
         {step.to === "custom" && (
           <VarField label="Número de EE. UU. o Canadá" value={step.phone ?? ""} onChange={(phone) => onChange({ ...step, phone })} vars={vars} placeholder="+1 555 123 4567" />
         )}
@@ -390,7 +396,7 @@ export const StepEditor = ({
           </p>
         </div>
         <Note>
-          Sale del número toll-free. Solo para citas, solo a números +1 y solo a contactos que aceptaron los SMS al agendar. A quien se dio de baja no se le envía.
+          Sale del número toll-free de Acros Software. Solo para citas y a números +1. Al contacto, solo si aceptó los SMS al agendar; a quien se dio de baja, nunca.
         </Note>
       </div>
     );

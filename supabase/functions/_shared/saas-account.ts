@@ -284,7 +284,7 @@ export async function createBookingCalendar(
       schedule_interval: 60,
       min_advance_hours: 12,
       max_future_days: 4,
-      // Sin SMS: el número toll-free de Twilio es solo para recordatorios de citas con Acros Software, no en nombre de clientes.
+      // SMS apagados de inicio: se activan en Calendario › Integraciones (casilla de consentimiento en la reserva).
       sms_reminders_enabled: false,
       ...(schedule ? { availability: schedule } : {}),
     }).select("id, slug").single();

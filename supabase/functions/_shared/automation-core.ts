@@ -268,6 +268,8 @@ export interface ConditionRule { field: string; op: ConditionOp; value?: string 
 export type PushRecipient = "superadmin" | "owner" | "staff";
 export type EmailRecipient = "contact" | "superadmin" | "owner" | "custom";
 export type PhoneRecipient = "contact" | "custom";
+/** SMS: además del contacto o un número fijo, el dueño de la cuenta (su teléfono de Mi Cuenta) o el superadmin. */
+export type SmsRecipient = "contact" | "owner" | "superadmin" | "custom";
 
 export type Step =
   | { id: string; type: "wait"; mode: "duration"; amount: number; unit: "minutes" | "hours" | "days" }
@@ -277,7 +279,7 @@ export type Step =
   | { id: string; type: "push"; to: PushRecipient[]; title: string; body: string; url?: string }
   | { id: string; type: "email"; to: EmailRecipient; address?: string; subject: string; body: string }
   | { id: string; type: "whatsapp"; to: PhoneRecipient; phone?: string; mode: "template" | "text"; template_id?: string; template_vars?: string[]; text?: string }
-  | { id: string; type: "sms"; to: PhoneRecipient; phone?: string; text: string };
+  | { id: string; type: "sms"; to: SmsRecipient; phone?: string; text: string };
 
 export type StepType = Step["type"];
 export type ActionType = "push" | "email" | "whatsapp" | "sms";
@@ -480,21 +482,27 @@ export interface AutomationShape {
   steps: Step[];
 }
 
-// ─── SMS (Twilio, número toll-free de Acros Software) ────────────────────────────────────────────
-// Twilio aprobó el número SOLO para confirmaciones y recordatorios de citas que los clientes agendan con
-// Acros Software (ver src/lib/legal.ts). Por eso: solo disparadores de citas, solo la cuenta principal y,
-// al contacto, solo si aceptó los SMS al agendar. Un toll-free de EE. UU. solo entrega a números +1.
+// ─── SMS (Twilio, número toll-free de Acros Software LLC) ────────────────────────────────────────
+// El número es de Acros Software LLC y se usa para confirmaciones y recordatorios de citas agendadas en sus
+// páginas de reserva, también las de las subcuentas (son contactos de Acros Software; ver src/lib/legal.ts).
+// Reglas: solo disparadores de citas; al contacto, solo si aceptó los SMS al agendar; solo números +1 (un
+// toll-free de EE. UU. no entrega fuera); a quien respondió STOP no se le envía.
 
 export const SMS_TRIGGERS: TriggerType[] = [
   "appointment_booked", "appointment_rescheduled", "appointment_cancelled", "appointment_before", "appointment_after",
 ];
 export const SMS_OPT_OUT_TEXT = "Reply STOP to opt out.";
+export const SMS_FOOTER = "— Reminders by Acros Software";
 
-/** Texto final del SMS: el primero que recibe cada número lleva cómo darse de baja (si el mensaje no lo dice ya). */
+/** Texto final del SMS: pie con el remitente (Twilio pide que se identifique) y, solo en el primer SMS a cada
+ *  número, cómo darse de baja. No se repite lo que el mensaje ya dice. */
 export function smsBody(text: string, firstToThisNumber: boolean): string {
   const body = text.trim();
-  if (!firstToThisNumber || /\bstop\b/i.test(body)) return body;
-  return `${body} ${SMS_OPT_OUT_TEXT}`;
+  if (!body) return "";
+  const footer = /acros software/i.test(body) ? "" : SMS_FOOTER;
+  const optOut = firstToThisNumber && !/\bstop\b/i.test(body) ? SMS_OPT_OUT_TEXT : "";
+  const tail = [footer, optOut].filter(Boolean).join(". ");
+  return tail ? `${body}\n\n${tail}` : body;
 }
 
 /** Número en formato +1XXXXXXXXXX, o null si no es de EE. UU. / Canadá. */

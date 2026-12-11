@@ -10,7 +10,9 @@ const PrivacyPolicy = () => (
         {LEGAL.legalName} ("{LEGAL.brand}", "we", "us") is a company based in Miami, Florida, that helps small
         businesses grow with consulting, digital marketing and software development services. This policy explains
         how we handle the personal information of our clients and of the people who contact us or schedule an
-        appointment with us ({SMS_APPOINTMENT_TYPES}) through our website.
+        appointment ({SMS_APPOINTMENT_TYPES}) through our website or our booking pages, including booking pages
+        for service appointments with businesses we work with. Everyone who submits one of these pages becomes a
+        contact of {LEGAL.legalName}, and we manage that information as described here.
       </p>
     </LegalSection>
 
@@ -32,8 +34,8 @@ const PrivacyPolicy = () => (
 
     <LegalSection title="3. How we use your information">
       <LegalList items={[
-        "To schedule your appointments with us and provide the services you hired us for",
-        "To send you confirmations and reminders of your appointments with us by text message (only if you opted in), email or other channels you agreed to",
+        "To schedule your appointments, provide the services you hired us for and, when your appointment is with a business we work with, coordinate it with that business",
+        "To send you confirmations and reminders of your appointments by text message (only if you opted in), email or other channels you agreed to",
         "To respond to your questions and requests, including STOP and HELP replies",
         "To keep our website and systems secure, prevent abuse and meet legal obligations",
       ]} />
@@ -42,7 +44,8 @@ const PrivacyPolicy = () => (
     <LegalSection id="sms" title="4. Text messaging (SMS) and your mobile information">
       <p>
         We send appointment-related text messages (confirmations, reminders and changes to appointments you
-        scheduled with {LEGAL.brand}) only to people who opted in by checking the text-message consent box on our{" "}
+        scheduled through {LEGAL.brand} booking pages) only to people who opted in by checking the text-message
+        consent box on our{" "}
         <a href={LEGAL.smsSignupPath} className={link}>SMS sign-up page</a> or on our appointment booking form.
         Consent is optional and is not required to schedule an appointment or buy anything. You can withdraw it at
         any time by replying <strong>STOP</strong> to any message. We do not send marketing or promotional text messages.
@@ -64,6 +67,7 @@ const PrivacyPolicy = () => (
       <p>We do not sell your personal information. We share it only as needed to provide our services:</p>
       <LegalList items={[
         "With service providers that act on our instructions, such as cloud hosting, email delivery and the telecommunications provider that delivers our text messages. They may use your information only to provide those services to us",
+        "With the business that will provide the service you booked, when your appointment is with a business we work with, only so it can prepare for and attend that appointment. We never share your text-message opt-in data or consent",
         "When required by law, or to protect the rights, safety and security of our clients and our company",
       ]} />
     </LegalSection>

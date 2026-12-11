@@ -107,7 +107,7 @@ export function stepSummary(step: Step, ctx: LabelCtx): string {
       return `${who} · ${step.text || "Sin mensaje"}`;
     }
     case "sms":
-      return `${step.to === "contact" ? "Contacto" : step.phone || "Otro número"} · ${step.text || "Sin mensaje"}`;
+      return `${step.to === "contact" ? "Contacto" : step.to === "owner" ? "Dueño" : step.to === "superadmin" ? "Superadmin" : step.phone || "Otro número"} · ${step.text || "Sin mensaje"}`;
     case "wait":
       if (step.mode === "duration") return `Esperar ${unitText(step.amount, step.unit)}`;
       if (step.mode === "until_month_day") return `Esperar hasta las ${step.time}, ${monthDaysText(step.month_days)}`;

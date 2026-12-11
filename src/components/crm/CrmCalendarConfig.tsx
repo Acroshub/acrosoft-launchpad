@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { useStaffPermissions, useIsMainAdmin } from "@/hooks/useAuth";
+import { useStaffPermissions } from "@/hooks/useAuth";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -77,8 +77,8 @@ interface Props {
 
 const CrmCalendarConfig = ({ onBack, existingCalendar, onCreated, onGoogleConnected, initialSection }: Props) => {
   const { canItem, isStaff } = useStaffPermissions();
-  // SMS por el número toll-free de Acros Software: solo el superadmin en su cuenta principal.
-  const canSms = useIsMainAdmin() && !isStaff;
+  // SMS por el número toll-free de Acros Software: lo activa el dueño de la cuenta (o el superadmin), no el staff.
+  const canSms = !isStaff;
   const { data: forms = [] } = useForms();
   const { data: businessProfile } = useBusinessProfile();
   const createConfig = useCreateCalendarConfig();

@@ -340,13 +340,23 @@ async function doWhatsApp(step: Extract<Step, { type: "whatsapp" }>, vars: Vars)
   }
 }
 
-// Solo la cuenta principal, solo a números +1 y, al contacto, solo si aceptó los SMS al agendar (ver
-// SMS_TRIGGERS en automation-core: Twilio aprobó el número únicamente para citas con Acros Software).
+// Teléfono de Mi Cuenta del dueño de una cuenta (en la principal, el superadmin).
+const getAccountPhone = (userId: string) => cached(`phone:${userId}`, async () => {
+  const { data } = await supabase.from("crm_business_profile").select("contact_phone").eq("user_id", userId).maybeSingle();
+  return str(data?.contact_phone);
+});
+
+// Solo a números +1, nunca a quien se dio de baja y, al contacto, solo si aceptó los SMS al agendar (ver
+// SMS_TRIGGERS en automation-core: el número se usa solo para citas).
 async function doSms(step: Extract<Step, { type: "sms" }>, run: RunRow, vars: Vars, contact: Record<string, unknown> | null): Promise<void> {
   if (!TWILIO_SID || !TWILIO_TOKEN) throw new Error("SMS: Twilio no está configurado (faltan TWILIO_ACCOUNT_SID / TWILIO_AUTH_TOKEN)");
-  if (run.user_id !== await getAdminId()) throw new Error("SMS: solo la cuenta principal puede enviar SMS");
 
-  const raw = step.to === "contact" ? (vars["contacto.telefono"] ?? "") : renderTemplate(step.phone ?? "", vars);
+  let raw = "";
+  if (step.to === "contact") raw = vars["contacto.telefono"] ?? "";
+  else if (step.to === "owner") raw = await getAccountPhone(run.user_id);
+  else if (step.to === "superadmin") { const a = await getAdminId(); raw = a ? await getAccountPhone(a) : ""; }
+  else raw = renderTemplate(step.phone ?? "", vars);
+  if (!raw && (step.to === "owner" || step.to === "superadmin")) throw new Error("SMS: falta el teléfono en Ajustes › Mi Cuenta");
   const to = usPhoneE164(raw);
   if (!to) throw new Error("SMS: el número no es de EE. UU. o Canadá (+1); el número toll-free solo entrega ahí");
 
