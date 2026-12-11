@@ -3,8 +3,8 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
-  CONDITION_OPS, SMS_OPT_OUT_TEXT, TRIGGERS, TRIGGER_GROUPS, WEEKDAYS, smsBody, triggerDef,
-  type ConditionOp, type EmailRecipient, type PushRecipient, type SmsRecipient, type Step, type Trigger, type TriggerConfig, type TriggerType, type VarDef,
+  CONDITION_OPS, SMS_OPT_OUT_TEXT, TRIGGERS, TRIGGER_GROUPS, WEEKDAYS, renderTemplate, smsBody, triggerDef,
+  type ConditionOp, type EmailRecipient, type PushRecipient, type SmsRecipient, type Step, type Trigger, type TriggerConfig, type TriggerType, type VarDef, type Vars,
 } from "../../../../supabase/functions/_shared/automation-core";
 import { GROUP_ICON, STEP_META, TRIGGER_ICON } from "./automationLabels";
 import { VarField, VariablePicker } from "./VarField";
@@ -243,7 +243,7 @@ export const TriggerSettings = ({
 // ─── Pasos ───────────────────────────────────────────────────────────────────────────────────────
 
 export const StepEditor = ({
-  step, onChange, vars, isMain, templates, accountTz,
+  step, onChange, vars, isMain, templates, accountTz, sampleVars,
 }: {
   step: Step;
   onChange: (s: Step) => void;
@@ -251,6 +251,8 @@ export const StepEditor = ({
   isMain: boolean;
   templates: AdminWaTemplate[];
   accountTz: string;
+  /** Datos de ejemplo para las vistas previas (exampleVars). */
+  sampleVars: Vars;
 }) => {
   const hasContact = vars.some((v) => v.group === "contacto");
 
@@ -370,7 +372,8 @@ export const StepEditor = ({
   }
 
   if (step.type === "sms") {
-    const preview = smsBody(step.text || "…", true);
+    // Vista previa con datos de ejemplo en lugar de las {{variables}}, como le llegaría a alguien.
+    const preview = smsBody(renderTemplate(step.text ?? "", sampleVars) || "…", true);
     return (
       <div className="space-y-4">
         <Field label="Enviar a">
@@ -390,6 +393,7 @@ export const StepEditor = ({
         )}
         <VarField label="Mensaje" value={step.text} onChange={(text) => onChange({ ...step, text })} vars={vars} multiline rows={4} placeholder="Reminder: your consultation is tomorrow at {{cita.hora}}." />
         <div className="rounded-xl bg-muted/50 border border-border px-3 py-2.5 text-xs whitespace-pre-wrap leading-relaxed">
+          <p className="mb-1.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Vista previa con datos de ejemplo</p>
           {preview}
           <p className="mt-1.5 text-[10px] text-muted-foreground">
             {preview.length} caracteres{preview.length > 160 ? ` · ${Math.ceil(preview.length / 153)} SMS` : ""} · «{SMS_OPT_OUT_TEXT}» solo va en el primer SMS a cada número

@@ -241,6 +241,71 @@ export function appointmentAddress(answers: { label: string; value: string }[]):
 export const agendaDetail = (entries: AgendaEntry[]) =>
   entries.length ? entries.map(agendaDetailBlock).join("\n\n") : "No hay citas para hoy.";
 
+/**
+ * Fecha y hora de una cita como las escribe el motor (run-automations): cita.fecha_hora igual que formatWhen de
+ * booking-meta, cita.fecha, cita.hora y cita.fecha_hora_en.
+ */
+export function appointmentWhenVars(startMs: number, tz: string): Vars {
+  const d = new Date(startMs);
+  const fecha = new Intl.DateTimeFormat("es", { timeZone: tz, weekday: "long", day: "numeric", month: "long" }).format(d);
+  const hora = new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit", timeZoneName: "short" }).format(d);
+  const fechaEn = new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "long", month: "long", day: "numeric" }).format(d);
+  return { "cita.fecha_hora": `${fecha} a las ${hora}`, "cita.fecha": fecha, "cita.hora": hora, "cita.fecha_hora_en": `${fechaEn} at ${hora}` };
+}
+
+/**
+ * Valores de ejemplo para las vistas previas del editor: un contacto ficticio con una cita mañana a las 9:00 en la
+ * zona de la cuenta, y el nombre y teléfono reales de la cuenta si se conocen.
+ */
+export function exampleVars(o: { accountName?: string | null; accountPhone?: string | null; tz: string; now?: number }): Vars {
+  const now = o.now ?? Date.now();
+  const today = localDate(now, o.tz);
+  const tomorrow = localDate(wallClockToUtc(today.y, today.m, today.d, 12, 0, o.tz) + 86_400_000, o.tz);
+  const startMs = wallClockToUtc(tomorrow.y, tomorrow.m, tomorrow.d, 9, 0, o.tz);
+  const answers = [
+    { label: "Name", value: "John Smith" }, { label: "Phone Number", value: "+1 (305) 555-0142" },
+    { label: "Street Address", value: "1234 Oak St" }, { label: "City", value: "Los Angeles" },
+    { label: "State", value: "CA" }, { label: "ZIP Code", value: "90012" },
+  ];
+  const { address, zip } = appointmentAddress(answers);
+  const agenda: AgendaEntry[] = [
+    { hour: 9, minute: 0, contactName: "John Smith", contactPhone: "+1 (305) 555-0142", answers },
+    { hour: 14, minute: 30, contactName: "Maria Lopez", contactPhone: "+1 (305) 555-0199", answers: [{ label: "Street Address", value: "55 Pine Ave" }, { label: "City", value: "Pasadena" }] },
+  ];
+  return {
+    "contacto.nombre": "John Smith",
+    "contacto.telefono": "+1 (305) 555-0142",
+    "contacto.email": "john@example.com",
+    "contacto.empresa": "Smith Landscaping",
+    "contacto.etiquetas": "estimado",
+    "formulario.nombre": "Solicitud de estimado",
+    "formulario.respuestas": answers.map((a) => `• ${a.label}: ${a.value}`).join("\n"),
+    ...Object.fromEntries(answers.map((a) => [answerVarKey(a.label), a.value])),
+    ...appointmentWhenVars(startMs, o.tz),
+    "cita.direccion": address,
+    "cita.codigo_postal": zip,
+    "cita.calendario": "Book your appointment",
+    "cita.estado": "Confirmada",
+    "cita.respuestas": answers.map((a) => `• ${a.label}: ${a.value}`).join("\n"),
+    "cita.enlace": "https://acrosoftlabs.com/calendario/…",
+    "venta.concepto": "Poda de árboles",
+    "venta.monto": "450 USD",
+    "venta.estado": "Pagada",
+    "mensaje.remitente": "John Smith (+1 305 555 0142)",
+    "mensaje.texto": "Hola, quiero un estimado",
+    "mensaje.icono_modo": "🤖",
+    "aviso.titulo": "Comprobante recibido",
+    "aviso.texto": "John Smith envió un comprobante de pago.",
+    "etiqueta.nombre": "estimado",
+    "agenda.fecha": new Intl.DateTimeFormat("es", { timeZone: o.tz, weekday: "long", day: "numeric", month: "long" }).format(new Date(now)),
+    "agenda.total": String(agenda.length),
+    "agenda.citas_hoy": agenda.map((e) => `• ${clock12(e.hour, e.minute)} · ${e.contactName} (${e.contactPhone}) · Book your appointment`).join("\n"),
+    "agenda.citas_hoy_detalle": agendaDetail(agenda),
+    "cuenta.nombre": o.accountName?.trim() || "Mi negocio",
+    "cuenta.telefono": displayPhone(o.accountPhone ?? "") || "(305) 555-0100",
+  };
+}
+
 /** Respuestas sueltas de un formulario: {{respuesta.Nombre del campo}}. */
 export const answerVarKey = (label: string) => `respuesta.${label}`;
 

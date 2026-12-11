@@ -11,7 +11,7 @@ import { useForms, useCalendars, useBusinessProfile } from "@/hooks/useCrmData";
 import { useAccount } from "@/hooks/accountContext";
 import { saveAutomation, useAdminWaTemplates, useAutomation } from "@/hooks/useAutomations";
 import {
-  DEFAULT_TZ, defaultTriggerConfig, stepAt, triggerDef, validateAutomation,
+  DEFAULT_TZ, defaultTriggerConfig, exampleVars, stepAt, triggerDef, validateAutomation,
   type Step, type StepPath, type Trigger, type TriggerType,
 } from "../../../../supabase/functions/_shared/automation-core";
 import { insertStep, nestedCount, newId, newStep, removeStep, updateStep, type ListPath } from "@/lib/automationTree";
@@ -142,6 +142,10 @@ const AutomationEditor = ({ id, onBack }: { id: string; onBack: () => void }) =>
   const { data: templates = [] } = useAdminWaTemplates();
   const { data: profile } = useBusinessProfile();
   const accountTz = profile?.timezone || DEFAULT_TZ;
+  const sampleVars = useMemo(
+    () => exampleVars({ accountName: profile?.business_name || ctx?.account.name, accountPhone: profile?.contact_phone, tz: accountTz }),
+    [profile?.business_name, profile?.contact_phone, ctx?.account.name, accountTz],
+  );
 
   const [draft, setDraftState] = useState<Draft | null>(null);
   const [selection, setSelection] = useState<Selection>(null);
@@ -578,6 +582,7 @@ const AutomationEditor = ({ id, onBack }: { id: string; onBack: () => void }) =>
               isMain={isMain}
               templates={templates}
               accountTz={accountTz}
+              sampleVars={sampleVars}
             />
           </PanelShell>
         )}

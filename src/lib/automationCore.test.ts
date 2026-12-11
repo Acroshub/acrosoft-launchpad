@@ -1,9 +1,10 @@
 import { describe, it, expect } from "vitest";
+import { formatWhen } from "../../supabase/functions/_shared/booking-meta";
 import {
   renderTemplate, templateVariables, stepAt, nextPath, branchPath, flattenSteps, evaluateCondition,
   wallClockToUtc, localDate, nextTimeOccurrence, waitUntil, nextMonthDayOccurrence, scheduleSlotDue, appointmentOffsetMinutes, noReplyMinutes, defaultTriggerConfig, smsBody, usPhoneE164,
   validateAutomation, variablesFor, triggerMatchesEvent, agendaDetail, renderTemplate as render, type Step,
-  appointmentAddress, waTemplateParam, fitWaTemplateParams, splitPhones, displayPhone,
+  appointmentAddress, waTemplateParam, fitWaTemplateParams, splitPhones, displayPhone, exampleVars, appointmentWhenVars, VARIABLES,
 } from "../../supabase/functions/_shared/automation-core";
 
 describe("renderTemplate", () => {
@@ -288,5 +289,30 @@ describe("variables del SMS de confirmación", () => {
   it("teléfono legible", () => {
     expect(displayPhone("+1 4154249613")).toBe("(415) 424-9613");
     expect(displayPhone("+591 68484191")).toBe("+591 68484191");
+  });
+});
+
+describe("datos de ejemplo para las vistas previas", () => {
+  const now = Date.UTC(2026, 11, 11, 20, 0); // viernes 11 de diciembre, 12:00 PM en Los Ángeles
+  it("cita mañana a las 9:00 en la zona de la cuenta, con el mismo formato que el envío real", () => {
+    const v = exampleVars({ accountName: "Geo tree service", accountPhone: "+1 4154249613", tz: "America/Los_Angeles", now });
+    expect(v["cita.fecha_hora_en"]).toBe("Saturday, December 12 at 9:00 AM PST");
+    expect(v["cita.fecha_hora"]).toBe(formatWhen(Date.UTC(2026, 11, 12, 17, 0), "America/Los_Angeles"));
+    expect(v["cuenta.nombre"]).toBe("Geo tree service");
+    expect(v["cuenta.telefono"]).toBe("(415) 424-9613");
+    expect(v["cita.direccion"]).toBe("1234 Oak St, Los Angeles, CA");
+  });
+  it("sin datos de la cuenta usa valores genéricos", () => {
+    const v = exampleVars({ tz: "America/New_York", now });
+    expect(v["cuenta.nombre"]).toBe("Mi negocio");
+    expect(v["cuenta.telefono"]).toBe("(305) 555-0100");
+  });
+  it("cubre todas las variables del editor", () => {
+    const v = exampleVars({ tz: "America/La_Paz", now });
+    expect(VARIABLES.filter((x) => !v[x.key]).map((x) => x.key)).toEqual([]);
+  });
+  it("appointmentWhenVars coincide con formatWhen", () => {
+    const ms = Date.UTC(2026, 5, 1, 15, 30);
+    expect(appointmentWhenVars(ms, "America/New_York")["cita.fecha_hora"]).toBe(formatWhen(ms, "America/New_York"));
   });
 });
