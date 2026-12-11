@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Loader2, Users, ChevronRight, ChevronLeft, ToggleLeft, ToggleRight, CheckCircle2, AlertTriangle, Bell, User, Store, FileText } from "lucide-react";
-import { useAdminAlerts, useResolveAdminAlert, useServices, type AdminAlert } from "@/hooks/useCrmData";
+import { useAdminAlerts, useResolveAdminAlert, type AdminAlert } from "@/hooks/useCrmData";
 import CrmWaTemplates from "@/components/crm/CrmWaTemplates";
 import { useStaffPermissions } from "@/hooks/useAuth";
 import CrmMyAccount from "@/components/crm/CrmMyAccount";
@@ -77,14 +77,7 @@ type TabId = "cuenta" | "negocio" | "staff" | "saas" | "notificaciones" | "plant
 // ─── Plantillas de WhatsApp (admin) ─────────────────────────────────────────────
 // Se crean y sincronizan aquí; Envíos Masivos, Automatizaciones y Recordatorios solo
 // eligen entre las aprobadas.
-const WaTemplatesTab = () => {
-  const { data: services = [] } = useServices();
-  return (
-    <CrmWaTemplates
-      associationOptions={services.map(s => ({ id: s.id, label: s.name, type: "service" as const, entityId: s.id }))}
-    />
-  );
-};
+const WaTemplatesTab = () => <CrmWaTemplates />;
 
 // ─── Notificaciones Críticas (admin) ──────────────────────────────────────────
 // Solo lo que está roto AHORA: no se guarda historial. Al resolverse (o al cerrarla

@@ -662,8 +662,9 @@ export type CrmWaTemplate = {
   buttons: WaTemplateButton[]
   variable_labels: string[]
   usage_context: WaTemplateContext
-  association_type: WaTemplateAssocType | null
-  association_id: string | null
+  // Vínculo interno heredado (no va a Meta ni lo usa nada); la columna sigue en la tabla.
+  association_type?: WaTemplateAssocType | null
+  association_id?: string | null
   local_status: WaTemplateStatus
   meta_status: string | null
   rejection_reason: string | null

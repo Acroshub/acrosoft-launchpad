@@ -15,7 +15,6 @@ import type {
   CrmWaTemplate,
   WaTemplateCategory,
   WaTemplateButton,
-  WaTemplateAssocType,
 } from "@/lib/supabase";
 import { supabase } from "@/lib/supabase";
 import { useCurrentUser } from "@/hooks/useAuth";
@@ -221,8 +220,6 @@ const makeEmpty = (category: WaTemplateCategory) => ({
   body_text: "",
   buttons: (category === "MARKETING" ? [OPTOUT_BUTTON] : []) as WaTemplateButton[],
   variable_labels: [] as string[],
-  association_type: null as WaTemplateAssocType | null,
-  association_id: null as string | null,
 });
 
 function extractVarNums(text: string): number[] {
@@ -230,24 +227,15 @@ function extractVarNums(text: string): number[] {
   return [...new Set(matches.map(m => Number(m[1])))].sort((a, b) => a - b);
 }
 
-// entityId is a real UUID (for products/services/courses) or null (for conceptual types like calendar/form/general)
-interface AssocOption {
-  id: string;
-  label: string;
-  type: WaTemplateAssocType;
-  entityId?: string | null;
-}
-
 interface TemplateFormProps {
   initial?: Partial<ReturnType<typeof makeEmpty>>;
   onSave: (data: ReturnType<typeof makeEmpty>) => void;
   onCancel: () => void;
   loading?: boolean;
-  associationOptions?: AssocOption[];
 }
 
-function TemplateForm({ initial, onSave, onCancel, loading, associationOptions }: TemplateFormProps) {
-  const [form, setForm] = useState({ ...makeEmpty(initial?.category ?? "MARKETING"), ...initial });
+function TemplateForm({ initial, onSave, onCancel, loading }: TemplateFormProps) {
+  const [form, setForm] = useState({ ...makeEmpty(initial?.category ?? "UTILITY"), ...initial });
   const [preview, setPreview] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -367,14 +355,14 @@ function TemplateForm({ initial, onSave, onCancel, loading, associationOptions }
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <div className="inline-flex rounded-lg border border-border p-0.5 bg-muted/40" role="radiogroup" aria-label="Categoría">
-        {(["MARKETING", "UTILITY"] as const).map(c => (
+        {(["UTILITY", "MARKETING"] as const).map(c => (
           <button
             key={c}
             type="button"
             role="radio"
             aria-checked={form.category === c}
             onClick={() => setCategory(c)}
-            className={`h-7 px-3 rounded-md text-xs font-semibold transition-colors ${form.category === c ? "bg-background shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground"}`}
+            className={`h-7 px-3 rounded-md text-xs font-semibold transition-colors ${form.category === c ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
           >
             {CATEGORY_LABEL[c]}
           </button>
@@ -407,35 +395,6 @@ function TemplateForm({ initial, onSave, onCancel, loading, associationOptions }
           </select>
         </div>
       </div>
-
-      {/* Association */}
-      {associationOptions && associationOptions.length > 0 && (
-        <div className="space-y-1">
-          <label className="text-xs font-semibold text-muted-foreground">Vincular a (opcional)</label>
-          <select
-            value={
-              // Show the matching option: prefer entityId match, then type match for concept-only options
-              form.association_id
-                ? (associationOptions.find(o => o.entityId === form.association_id)?.id ?? "")
-                : (form.association_type
-                  ? (associationOptions.find(o => o.type === form.association_type && !o.entityId)?.id ?? "")
-                  : "")
-            }
-            onChange={e => {
-              const opt = associationOptions.find(o => o.id === e.target.value);
-              set("association_type", opt?.type ?? null);
-              // Only set association_id if it's a real UUID entity; concept-only options store null
-              set("association_id", opt?.entityId ?? null);
-            }}
-            className="w-full h-9 px-3 rounded-lg border border-border bg-background text-sm outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all"
-          >
-            <option value="">Sin vinculación específica</option>
-            {associationOptions.map(o => (
-              <option key={o.id} value={o.id}>{o.label}</option>
-            ))}
-          </select>
-        </div>
-      )}
 
       {/* Body */}
       <div className="space-y-1">
@@ -630,13 +589,9 @@ function TemplateForm({ initial, onSave, onCancel, loading, associationOptions }
 }
 
 // ─── Main component ───────────────────────────────────────────────────────────
-interface CrmWaTemplatesProps {
-  associationOptions?: AssocOption[];
-}
-
 type CategoryFilter = "ALL" | WaTemplateCategory;
 
-export default function CrmWaTemplates({ associationOptions }: CrmWaTemplatesProps) {
+export default function CrmWaTemplates() {
   const { user } = useCurrentUser();
   const { data: allTemplates = [], isLoading, refetch } = useWaTemplates();
   const [filter, setFilter] = useState<CategoryFilter>("ALL");
@@ -779,8 +734,6 @@ export default function CrmWaTemplates({ associationOptions }: CrmWaTemplatesPro
         buttons: formData.buttons,
         variable_labels: formData.variable_labels,
         usage_context: formData.category === "MARKETING" ? "remarketing" as const : "notification" as const,
-        association_type: formData.association_type,
-        association_id: formData.association_id,
         local_status: "DRAFT" as const,
       };
       if (editId) {
@@ -872,13 +825,10 @@ export default function CrmWaTemplates({ associationOptions }: CrmWaTemplatesPro
               body_text: editTemplate.body_text,
               buttons: editTemplate.buttons,
               variable_labels: editTemplate.variable_labels ?? [],
-              association_type: editTemplate.association_type ?? null,
-              association_id: editTemplate.association_id ?? null,
             } : undefined}
             onSave={handleSave}
             onCancel={() => { setShowForm(false); setEditId(null); }}
             loading={createTmpl.isPending || updateTmpl.isPending}
-            associationOptions={associationOptions}
           />
         </div>
       )}
