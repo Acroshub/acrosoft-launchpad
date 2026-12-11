@@ -357,7 +357,11 @@ async function doSms(step: Extract<Step, { type: "sms" }>, run: RunRow, vars: Va
     if (consent.phone && usPhoneE164(consent.phone) !== to) throw new Error("SMS: el teléfono del contacto no es el que aceptó los SMS");
   }
 
-  const body = smsBody(renderTemplate(step.text ?? "", vars));
+  const { data: rec } = await supabase.from("crm_sms_recipients").select("first_sent_at, opted_out_at").eq("phone", to).maybeSingle();
+  if (rec?.opted_out_at) throw new Error("SMS: el número se dio de baja (respondió STOP)");
+
+  const body = smsBody(renderTemplate(step.text ?? "", vars), !rec?.first_sent_at);
+  if (!body) throw new Error("SMS: el mensaje quedó vacío");
   const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${TWILIO_SID}/Messages.json`, {
     method: "POST",
     headers: {
@@ -368,10 +372,21 @@ async function doSms(step: Extract<Step, { type: "sms" }>, run: RunRow, vars: Va
   });
   if (!res.ok) {
     const out = await res.json().catch(() => ({}));
-    // 21610 = la persona respondió STOP: Twilio ya no le entrega nada.
-    if (out?.code === 21610) throw new Error("SMS: el contacto se dio de baja (respondió STOP)");
+    // 21610 = la persona respondió STOP: Twilio ya no le entrega nada. Queda registrado como baja.
+    if (out?.code === 21610) {
+      await supabase.from("crm_sms_recipients").upsert(
+        { phone: to, opted_out_at: new Date().toISOString(), opt_out_source: "twilio_21610", updated_at: new Date().toISOString() },
+        { onConflict: "phone" },
+      );
+      throw new Error("SMS: el número se dio de baja (respondió STOP)");
+    }
     throw new Error(`SMS: Twilio ${res.status}${out?.code ? ` (${out.code})` : ""}: ${String(out?.message ?? "").slice(0, 160)}`);
   }
+  const now = new Date().toISOString();
+  await supabase.from("crm_sms_recipients").upsert(
+    { phone: to, first_sent_at: rec?.first_sent_at ?? now, last_sent_at: now, updated_at: now },
+    { onConflict: "phone" },
+  );
 }
 
 async function runAction(step: Step, run: RunRow, vars: Vars, contact: Record<string, unknown> | null): Promise<void> {

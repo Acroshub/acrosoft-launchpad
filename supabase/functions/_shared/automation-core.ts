@@ -488,14 +488,13 @@ export interface AutomationShape {
 export const SMS_TRIGGERS: TriggerType[] = [
   "appointment_booked", "appointment_rescheduled", "appointment_cancelled", "appointment_before", "appointment_after",
 ];
-export const SMS_BRAND = "Acros Software";
+export const SMS_OPT_OUT_TEXT = "Reply STOP to opt out.";
 
-/** Texto final del SMS: identifica al remitente y lleva la baja (STOP) si el mensaje no la tiene. */
-export function smsBody(text: string): string {
-  let body = text.trim();
-  if (!body.toLowerCase().startsWith(SMS_BRAND.toLowerCase())) body = `${SMS_BRAND}: ${body}`;
-  if (!/\bstop\b/i.test(body)) body = `${body} Reply STOP to opt out.`;
-  return body;
+/** Texto final del SMS: el primero que recibe cada número lleva cómo darse de baja (si el mensaje no lo dice ya). */
+export function smsBody(text: string, firstToThisNumber: boolean): string {
+  const body = text.trim();
+  if (!firstToThisNumber || /\bstop\b/i.test(body)) return body;
+  return `${body} ${SMS_OPT_OUT_TEXT}`;
 }
 
 /** Número en formato +1XXXXXXXXXX, o null si no es de EE. UU. / Canadá. */

@@ -236,9 +236,10 @@ describe("SMS", () => {
     expect(p).toContain("Un SMS no tiene mensaje.");
     expect(p).toContain("Un SMS no tiene número de destino.");
   });
-  it("identifica al remitente y añade la baja una sola vez", () => {
-    expect(smsBody("Your call is tomorrow.")).toBe("Acros Software: Your call is tomorrow. Reply STOP to opt out.");
-    expect(smsBody("Acros Software: Hi. Reply STOP to opt out, HELP for help.")).toBe("Acros Software: Hi. Reply STOP to opt out, HELP for help.");
+  it("añade la baja solo en el primer SMS a cada número y no toca el remitente", () => {
+    expect(smsBody("Your call is tomorrow.", true)).toBe("Your call is tomorrow. Reply STOP to opt out.");
+    expect(smsBody("Your call is tomorrow.", false)).toBe("Your call is tomorrow.");
+    expect(smsBody("Hi. Reply STOP to opt out, HELP for help.", true)).toBe("Hi. Reply STOP to opt out, HELP for help.");
   });
   it("solo números +1", () => {
     expect(usPhoneE164("(305) 555-1234")).toBe("+13055551234");
