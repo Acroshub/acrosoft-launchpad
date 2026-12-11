@@ -10,6 +10,7 @@ import {
   useDeleteWaAutomation, useAutomationQueue, useWaTemplates,
   useServices, useDeleteWaSequence, useWaSequences,
 } from "@/hooks/useCrmData";
+import { isSendableTemplate } from "@/lib/waTemplates";
 import { useDuplicateWaAutomation } from "@/hooks/useDuplicateItems";
 import { automationUnchanged, NOT_MODIFIED_MSG } from "@/lib/duplicates";
 import { useCurrentUser } from "@/hooks/useAuth";
@@ -81,8 +82,8 @@ const PAYLOADS: { id: PayloadKind; icon: JSX.Element; title: string; note: strin
 function TemplateSelector({ selectedId, onSelect }: {
   selectedId: string; onSelect: (id: string, body: string) => void;
 }) {
-  const { data: templates = [], isLoading } = useWaTemplates("remarketing");
-  const approved = templates.filter(t => t.local_status === "APPROVED");
+  const { data: templates = [], isLoading } = useWaTemplates();
+  const approved = templates.filter(t => t.local_status === "APPROVED" && isSendableTemplate(t));
   if (isLoading) return <div className="flex justify-center py-4"><Loader2 size={16} className="animate-spin text-muted-foreground/50" /></div>;
   if (!approved.length) return (
     <p className="text-xs text-muted-foreground py-3 text-center">

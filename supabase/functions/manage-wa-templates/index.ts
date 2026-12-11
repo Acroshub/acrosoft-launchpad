@@ -139,43 +139,119 @@ async function submitToMeta(templateId: string, userId: string) {
 }
 
 // ─── Sync status from Meta ────────────────────────────────────────────────────
+type MetaComponent = {
+  type: string;
+  format?: string;
+  text?: string;
+  buttons?: Array<Record<string, unknown>>;
+};
+type MetaTemplate = {
+  id: string;
+  name: string;
+  status: string;
+  category?: string;
+  language?: string;
+  rejected_reason?: string;
+  components?: MetaComponent[];
+};
+
+const CATEGORIES = new Set(["MARKETING", "UTILITY", "AUTHENTICATION"]);
+const HEADER_TYPES = new Set(["TEXT", "IMAGE", "VIDEO", "DOCUMENT", "LOCATION"]);
+
+function toLocalStatus(status: string) {
+  if (status === "APPROVED") return "APPROVED";
+  if (status === "REJECTED") return "REJECTED";
+  if (status === "PAUSED" || status === "DISABLED") return "PAUSED";
+  return "PENDING";
+}
+
+// Plantilla de Meta → fila del CRM (sin user_id ni estado).
+function fromMeta(mt: MetaTemplate) {
+  const comps = mt.components ?? [];
+  const header = comps.find(c => c.type === "HEADER");
+  const body = comps.find(c => c.type === "BODY");
+  const footer = comps.find(c => c.type === "FOOTER");
+  const buttons = (comps.find(c => c.type === "BUTTONS")?.buttons ?? []).map(b => {
+    const out: Record<string, unknown> = { type: b.type, text: b.text ?? "" };
+    if (b.url) out.url = b.url;
+    if (b.phone_number) out.phone_number = b.phone_number;
+    return out;
+  });
+  const category = CATEGORIES.has(mt.category ?? "") ? mt.category! : "UTILITY";
+  const headerType = header?.format && HEADER_TYPES.has(header.format) ? header.format : "NONE";
+  return {
+    name: mt.name,
+    category,
+    language: mt.language ?? "es",
+    header_type: headerType,
+    header_text: headerType === "TEXT" ? (header?.text ?? null) : null,
+    body_text: body?.text ?? "",
+    footer_text: footer?.text ?? null,
+    buttons,
+    usage_context: category === "MARKETING" ? "remarketing" : "notification",
+  };
+}
+
+// Trae todas las plantillas de la WABA: actualiza estado y categoría de las que ya
+// están en el CRM e importa las que solo existen en Meta (creadas en el Business
+// Manager o desde otra herramienta).
 async function syncStatus(userId: string) {
   const cfg = await getConfig(userId);
   if (!cfg?.waba_id || !cfg?.access_token) {
     return { ok: false, error: "waba_not_configured" };
   }
 
-  const res = await fetch(
-    `${GRAPH}/${cfg.waba_id}/message_templates?fields=id,name,status,rejected_reason&limit=100`,
-    { headers: { Authorization: `Bearer ${cfg.access_token}` } },
-  );
-  if (!res.ok) return { ok: false, error: `Meta ${res.status}` };
+  const metaTemplates: MetaTemplate[] = [];
+  let next: string | null =
+    `${GRAPH}/${cfg.waba_id}/message_templates?fields=id,name,status,category,language,components,rejected_reason&limit=100`;
+  for (let page = 0; next && page < 20; page++) {
+    const res = await fetch(next, { headers: { Authorization: `Bearer ${cfg.access_token}` } });
+    if (!res.ok) return { ok: false, error: `Meta ${res.status}` };
+    const body = await res.json() as { data?: MetaTemplate[]; paging?: { next?: string } };
+    metaTemplates.push(...(body.data ?? []));
+    next = body.paging?.next ?? null;
+  }
+  if (!metaTemplates.length) return { ok: true, synced: 0, imported: 0 };
 
-  const { data: metaTemplates } = await res.json() as { data: Array<{ id: string; name: string; status: string; rejected_reason?: string }> };
-  if (!metaTemplates?.length) return { ok: true, synced: 0 };
+  const { data: local } = await supabase
+    .from("crm_wa_templates")
+    .select("meta_template_id")
+    .eq("user_id", userId)
+    .not("meta_template_id", "is", null);
+  const known = new Set((local ?? []).map(r => String(r.meta_template_id)));
 
   let synced = 0;
+  let imported = 0;
   for (const mt of metaTemplates) {
-    const localStatus =
-      mt.status === "APPROVED"  ? "APPROVED"  :
-      mt.status === "REJECTED"  ? "REJECTED"  :
-      mt.status === "PAUSED"    ? "PAUSED"    : "PENDING";
+    if (mt.status === "PENDING_DELETION" || mt.status === "DELETED") continue;
+    const status = {
+      local_status: toLocalStatus(mt.status),
+      meta_status: mt.status,
+      rejection_reason: (mt.rejected_reason && mt.rejected_reason !== "NONE") ? mt.rejected_reason : null,
+      updated_at: new Date().toISOString(),
+    };
 
-    const { count } = await supabase
+    if (known.has(String(mt.id))) {
+      // Meta puede recategorizar una plantilla (p. ej. Utilidad → Marketing).
+      const category = CATEGORIES.has(mt.category ?? "") ? { category: mt.category } : {};
+      const { count } = await supabase
+        .from("crm_wa_templates")
+        .update({ ...status, ...category })
+        .eq("user_id", userId)
+        .eq("meta_template_id", String(mt.id))
+        .select("id", { count: "exact", head: true });
+      if ((count ?? 0) > 0) synced++;
+      continue;
+    }
+
+    const { error } = await supabase
       .from("crm_wa_templates")
-      .update({
-        local_status: localStatus,
-        meta_status: mt.status,
-        rejection_reason: (mt.rejected_reason && mt.rejected_reason !== "NONE") ? mt.rejected_reason : null,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("user_id", userId)
-      .eq("meta_template_id", String(mt.id))
-      .select("id", { count: "exact", head: true });
-    if ((count ?? 0) > 0) synced++;
+      .insert({ ...fromMeta(mt), ...status, user_id: userId, meta_template_id: String(mt.id) });
+    if (error) console.error("[manage-wa-templates] import", mt.name, error.message);
+    else imported++;
   }
 
-  return { ok: true, synced };
+  return { ok: true, synced, imported };
 }
 
 // ─── Delete template from Meta + DB ──────────────────────────────────────────

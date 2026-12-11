@@ -2,7 +2,6 @@ import { useState } from "react";
 import { Copy, Loader2, Plus, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
-import { MetaEventSelect } from "@/components/crm/CrmWaMetaEvents";
 import { labelUnchanged, NOT_MODIFIED_MSG } from "@/lib/duplicates";
 
 export interface LabelFormValues {
@@ -34,7 +33,7 @@ export default function LabelForm({ initial, source, otherNames, colors, saving,
   const [color, setColor] = useState(initial?.color ?? colors[0]);
   const [hint, setHint] = useState(initial?.hint ?? "");
   const [removeHint, setRemoveHint] = useState(initial?.remove_hint ?? "");
-  const [metaEvent, setMetaEvent] = useState<string | null>(initial?.meta_event ?? null);
+  const metaEvent = null; // eventos a Meta retirados: al guardar se limpia
   const productId = initial?.product_id ?? null;
   const [improving, setImproving] = useState<"add" | "remove" | null>(null);
 
@@ -126,7 +125,6 @@ export default function LabelForm({ initial, source, otherNames, colors, saving,
         />
         <ImproveButton kind="remove" text={removeHint} />
       </div>
-      <MetaEventSelect value={metaEvent} onChange={setMetaEvent} />
       <div className="flex gap-2">
         <button
           type="button"

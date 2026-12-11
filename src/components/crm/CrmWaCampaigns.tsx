@@ -15,6 +15,7 @@ import {
   useCreateInstantCampaign, useDeleteInstantCampaign,
   useBusinessProfile,
 } from "@/hooks/useCrmData";
+import { isSendableTemplate } from "@/lib/waTemplates";
 import { supabase } from "@/lib/supabase";
 import {
   COUNTRY_INFO, getPhonePrefix, filterLabel, digits,
@@ -91,8 +92,8 @@ const STEP_HINTS = [
 // tener que deducirlo del número solo. Antes el nombre iba al lado y se ocultaba
 // en móvil (hidden sm:inline), que es justo donde más falta hace.
 function StepTemplate({ selected, onSelect }: { selected: CrmWaTemplate | null; onSelect: (t: CrmWaTemplate) => void }) {
-  const { data: templates = [], isLoading } = useWaTemplates("remarketing");
-  const approved = templates.filter(t => t.local_status === "APPROVED");
+  const { data: templates = [], isLoading } = useWaTemplates();
+  const approved = templates.filter(t => t.local_status === "APPROVED" && isSendableTemplate(t));
   if (isLoading) return <div className="flex items-center justify-center py-16"><Loader2 size={20} className="animate-spin text-muted-foreground/50" /></div>;
   if (!approved.length) return (
     <div className="text-center py-12 space-y-2">

@@ -10,6 +10,7 @@ import {
   MessageSquare,
 } from "lucide-react";
 import { useStaff, useBusinessProfile, useWaTemplates } from "@/hooks/useCrmData";
+import { isSendableTemplate } from "@/lib/waTemplates";
 import { useIsMainAdmin } from "@/hooks/useAuth";
 import DeleteConfirmDialog from "@/components/shared/DeleteConfirmDialog";
 import type { ReminderWaVarSource, ReminderWaVarMap } from "@/lib/supabase";
@@ -343,7 +344,7 @@ const RuleForm = ({
   const channels = getChannels(rule);
 
   const utilityApprovedTemplates = allTemplates.filter(
-    t => t.category === "UTILITY" && t.meta_status === "APPROVED",
+    t => t.category === "UTILITY" && t.meta_status === "APPROVED" && isSendableTemplate(t),
   );
 
   const selectedTemplate = utilityApprovedTemplates.find(t => t.id === rule.whatsapp_template_id);

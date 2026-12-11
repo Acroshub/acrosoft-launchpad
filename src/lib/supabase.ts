@@ -641,8 +641,9 @@ export type WaTemplateButton =
   | { type: 'URL';         text: string; url: string }
   | { type: 'PHONE_NUMBER'; text: string; phone_number: string }
 
-export type WaTemplateHeaderType = 'NONE' | 'TEXT' | 'IMAGE' | 'VIDEO' | 'DOCUMENT'
-export type WaTemplateCategory   = 'MARKETING' | 'UTILITY'
+export type WaTemplateHeaderType = 'NONE' | 'TEXT' | 'IMAGE' | 'VIDEO' | 'DOCUMENT' | 'LOCATION'
+// AUTHENTICATION solo llega importada desde Meta: el CRM no la crea ni la envía.
+export type WaTemplateCategory   = 'MARKETING' | 'UTILITY' | 'AUTHENTICATION'
 export type WaTemplateStatus     = 'DRAFT' | 'PENDING' | 'APPROVED' | 'REJECTED' | 'PAUSED'
 export type WaTemplateContext    = 'remarketing' | 'notification'
 export type WaTemplateAssocType  = 'product' | 'service' | 'course' | 'calendar' | 'form' | 'general'

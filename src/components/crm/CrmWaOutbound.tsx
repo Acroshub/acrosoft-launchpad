@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Bot, Send, FileText, ChevronRight } from "lucide-react";
 import { useWaTemplates } from "@/hooks/useCrmData";
+import { isSendableTemplate } from "@/lib/waTemplates";
 import CrmWaAutomations from "@/components/crm/CrmWaAutomations";
 import CrmWaCampaigns from "@/components/crm/CrmWaCampaigns";
 
@@ -24,8 +25,8 @@ const TABS = [
 export default function CrmWaOutbound({ onOpenTemplates }: { onOpenTemplates: () => void }) {
   const [tab, setTab] = useState<"automatico" | "envios">("automatico");
 
-  const { data: templates = [] } = useWaTemplates("remarketing");
-  const approved = templates.filter(t => t.local_status === "APPROVED").length;
+  const { data: templates = [] } = useWaTemplates();
+  const approved = templates.filter(t => t.local_status === "APPROVED" && isSendableTemplate(t)).length;
 
   return (
     <div className="space-y-4">

@@ -13,13 +13,13 @@ import {
 } from "@/hooks/useCrmData";
 import type {
   CrmWaTemplate,
-  WaTemplateContext,
   WaTemplateCategory,
   WaTemplateButton,
   WaTemplateAssocType,
 } from "@/lib/supabase";
 import { supabase } from "@/lib/supabase";
 import { useCurrentUser } from "@/hooks/useAuth";
+import { CATEGORY_LABEL, isEditableTemplate } from "@/lib/waTemplates";
 
 // ─── Meta pricing table ───────────────────────────────────────────────────────
 // Tarifas por MENSAJE de plantilla entregado (USD) — rate card vigente desde el
@@ -72,6 +72,23 @@ function StatusBadge({ status }: { status: CrmWaTemplate["local_status"] }) {
   );
 }
 
+const CATEGORY_CLS: Record<WaTemplateCategory, string> = {
+  MARKETING:      "bg-violet-100 text-violet-700 dark:bg-violet-900/30 dark:text-violet-300",
+  UTILITY:        "bg-sky-100 text-sky-700 dark:bg-sky-900/30 dark:text-sky-300",
+  AUTHENTICATION: "bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
+};
+function CategoryBadge({ category }: { category: WaTemplateCategory }) {
+  return (
+    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${CATEGORY_CLS[category] ?? CATEGORY_CLS.UTILITY}`}>
+      {CATEGORY_LABEL[category] ?? category}
+    </span>
+  );
+}
+
+const HEADER_LABEL: Record<string, string> = {
+  IMAGE: "Imagen", VIDEO: "Video", DOCUMENT: "Documento", LOCATION: "Ubicación",
+};
+
 // ─── WhatsApp preview ─────────────────────────────────────────────────────────
 function WaPreview({ template }: { template: Partial<CrmWaTemplate> }) {
   const hasButtons = (template.buttons ?? []).length > 0;
@@ -107,10 +124,9 @@ function WaPreview({ template }: { template: Partial<CrmWaTemplate> }) {
 }
 
 // ─── Pricing info panel ───────────────────────────────────────────────────────
-function PricingInfo({ collapsed, onToggle, showOnly }: {
+function PricingInfo({ collapsed, onToggle }: {
   collapsed: boolean;
   onToggle: () => void;
-  showOnly?: "marketing" | "utility";
 }) {
   return (
     <div className="rounded-xl border border-amber-200 dark:border-amber-800/40 bg-amber-50 dark:bg-amber-900/10 overflow-hidden">
@@ -121,7 +137,7 @@ function PricingInfo({ collapsed, onToggle, showOnly }: {
       >
         <Info size={14} className="text-amber-600 shrink-0" />
         <span className="text-xs font-semibold text-amber-800 dark:text-amber-400 flex-1">
-          Costos y políticas de Meta
+          Precios de Meta por plantilla
         </span>
         {collapsed ? <ChevronDown size={13} className="text-amber-600" /> : <ChevronUp size={13} className="text-amber-600" />}
       </button>
@@ -144,24 +160,18 @@ function PricingInfo({ collapsed, onToggle, showOnly }: {
                 <thead>
                   <tr className="bg-amber-100 dark:bg-amber-900/30">
                     <th className="text-left px-2.5 py-1.5 text-amber-800 dark:text-amber-400 font-semibold">Región</th>
-                    {(!showOnly || showOnly === "marketing") && (
-                      <th className="text-right px-2.5 py-1.5 text-amber-800 dark:text-amber-400 font-semibold">Marketing</th>
-                    )}
-                    {(!showOnly || showOnly === "utility") && (
-                      <th className="text-right px-2.5 py-1.5 text-amber-800 dark:text-amber-400 font-semibold">Utilidad / Autenticación</th>
-                    )}
+                    <th className="text-right px-2.5 py-1.5 text-amber-800 dark:text-amber-400 font-semibold">Marketing</th>
+                    <th className="text-right px-2.5 py-1.5 text-amber-800 dark:text-amber-400 font-semibold">Utilidad</th>
+                    <th className="text-right px-2.5 py-1.5 text-amber-800 dark:text-amber-400 font-semibold">Autenticación</th>
                   </tr>
                 </thead>
                 <tbody>
                   {META_PRICING.map((row, i) => (
                     <tr key={i} className="border-t border-amber-200 dark:border-amber-800/30">
                       <td className="px-2.5 py-1.5 text-amber-700 dark:text-amber-500">{row.region}</td>
-                      {(!showOnly || showOnly === "marketing") && (
-                        <td className="text-right px-2.5 py-1.5 text-amber-700 dark:text-amber-500 font-mono">{row.marketing}</td>
-                      )}
-                      {(!showOnly || showOnly === "utility") && (
-                        <td className="text-right px-2.5 py-1.5 text-amber-700 dark:text-amber-500 font-mono">{row.utility}</td>
-                      )}
+                      <td className="text-right px-2.5 py-1.5 text-amber-700 dark:text-amber-500 font-mono">{row.marketing}</td>
+                      <td className="text-right px-2.5 py-1.5 text-amber-700 dark:text-amber-500 font-mono">{row.utility}</td>
+                      <td className="text-right px-2.5 py-1.5 text-amber-700 dark:text-amber-500 font-mono">{row.utility}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -181,9 +191,9 @@ function PricingInfo({ collapsed, onToggle, showOnly }: {
 
           <div className="rounded-lg border border-amber-300 dark:border-amber-700/50 bg-amber-100/60 dark:bg-amber-900/20 px-2.5 py-2">
             <p className="text-[10px] text-amber-800 dark:text-amber-400 leading-relaxed">
-              <strong>Cambio el 1 de octubre de 2026:</strong> los mensajes libres dentro de las 24h y las
-              plantillas de utilidad enviadas dentro de esa ventana dejan de ser gratis — pasan a cobrarse
-              a la tarifa de utilidad de la tabla. Solo siguen gratis las 72h que abre un anuncio
+              <strong>Desde el 1 de octubre de 2026</strong> los mensajes libres dentro de las 24h y las
+              plantillas de utilidad enviadas dentro de esa ventana ya no son gratis: se cobran a la
+              tarifa de utilidad de la tabla. Solo siguen gratis las 72h que abre un anuncio
               Click-to-WhatsApp.
             </p>
           </div>
@@ -211,12 +221,12 @@ function getRejectionDescription(reason: string | null): string {
 // ─── Template form ────────────────────────────────────────────────────────────
 const OPTOUT_BUTTON: WaTemplateButton = { type: "QUICK_REPLY", text: "No, gracias" };
 
-const makeEmpty = (forcedCategory: WaTemplateCategory) => ({
+const makeEmpty = (category: WaTemplateCategory) => ({
   name: "",
-  category: forcedCategory,
+  category,
   language: "es",
   body_text: "",
-  buttons: (forcedCategory === "MARKETING" ? [OPTOUT_BUTTON] : []) as WaTemplateButton[],
+  buttons: (category === "MARKETING" ? [OPTOUT_BUTTON] : []) as WaTemplateButton[],
   variable_labels: [] as string[],
   association_type: null as WaTemplateAssocType | null,
   association_id: null as string | null,
@@ -236,7 +246,6 @@ interface AssocOption {
 }
 
 interface TemplateFormProps {
-  forcedCategory: WaTemplateCategory;
   initial?: Partial<ReturnType<typeof makeEmpty>>;
   onSave: (data: ReturnType<typeof makeEmpty>) => void;
   onCancel: () => void;
@@ -244,13 +253,10 @@ interface TemplateFormProps {
   associationOptions?: AssocOption[];
 }
 
-function TemplateForm({ forcedCategory, initial, onSave, onCancel, loading, associationOptions }: TemplateFormProps) {
-  const [form, setForm] = useState({ ...makeEmpty(forcedCategory), ...initial });
+function TemplateForm({ initial, onSave, onCancel, loading, associationOptions }: TemplateFormProps) {
+  const [form, setForm] = useState({ ...makeEmpty(initial?.category ?? "MARKETING"), ...initial });
   const [preview, setPreview] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-
-  // keep category in sync with forced value
-  useEffect(() => { setForm(f => ({ ...f, category: forcedCategory })); }, [forcedCategory]);
 
   const set = (k: keyof ReturnType<typeof makeEmpty>, v: any) => setForm(f => ({ ...f, [k]: v }));
 
@@ -263,7 +269,7 @@ function TemplateForm({ forcedCategory, initial, onSave, onCancel, loading, asso
       const { data: { session } } = await supabase.auth.getSession();
       const res = await fetch(
         `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/manage-wa-templates?action=rewrite`,
-        { method: "POST", headers: { Authorization: `Bearer ${session?.access_token}`, "Content-Type": "application/json" }, body: JSON.stringify({ body_text: form.body_text, category: forcedCategory }) }
+        { method: "POST", headers: { Authorization: `Bearer ${session?.access_token}`, "Content-Type": "application/json" }, body: JSON.stringify({ body_text: form.body_text, category: form.category }) }
       );
       const json = await res.json();
       if (json.ok && json.rewritten) {
@@ -337,7 +343,7 @@ function TemplateForm({ forcedCategory, initial, onSave, onCancel, loading, asso
     }
 
     // MARKETING requires at least one button (opt-out)
-    if (forcedCategory === "MARKETING" && form.buttons.length === 0) {
+    if (form.category === "MARKETING" && form.buttons.length === 0) {
       toast.error("Las plantillas de Marketing requieren al menos un botón de opt-out (ej. 'No, gracias')");
       return;
     }
@@ -356,8 +362,32 @@ function TemplateForm({ forcedCategory, initial, onSave, onCancel, loading, asso
     onSave({ ...form, name: cleanName });
   };
 
+  // Marketing exige el botón de opt-out; al pasar a Utilidad se quita si es el único.
+  const setCategory = (category: "MARKETING" | "UTILITY") => setForm(f => {
+    const onlyOptOut = f.buttons.length === 1 && f.buttons[0].type === "QUICK_REPLY" && f.buttons[0].text === OPTOUT_BUTTON.text;
+    const buttons = category === "MARKETING"
+      ? (f.buttons.length === 0 ? [OPTOUT_BUTTON] : f.buttons)
+      : (onlyOptOut ? [] : f.buttons);
+    return { ...f, category, buttons };
+  });
+
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
+      <div className="inline-flex rounded-lg border border-border p-0.5 bg-muted/40" role="radiogroup" aria-label="Categoría">
+        {(["MARKETING", "UTILITY"] as const).map(c => (
+          <button
+            key={c}
+            type="button"
+            role="radio"
+            aria-checked={form.category === c}
+            onClick={() => setCategory(c)}
+            className={`h-7 px-3 rounded-md text-xs font-semibold transition-colors ${form.category === c ? "bg-background shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground"}`}
+          >
+            {CATEGORY_LABEL[c]}
+          </button>
+        ))}
+      </div>
+
       {/* Name + Language */}
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1">
@@ -443,7 +473,7 @@ function TemplateForm({ forcedCategory, initial, onSave, onCancel, loading, asso
           onChange={e => set("body_text", e.target.value)}
           rows={4}
           maxLength={1024}
-          placeholder={forcedCategory === "MARKETING"
+          placeholder={form.category === "MARKETING"
             ? "Hola {{1}}, tenemos una oferta especial para ti en {{2}}. ¿Te interesa saber más?"
             : "Hola {{1}}, te recordamos tu cita el {{2}} a las {{3}}."}
           className="w-full px-3 py-2 rounded-lg border border-border bg-background text-base md:text-sm outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all resize-none"
@@ -451,12 +481,12 @@ function TemplateForm({ forcedCategory, initial, onSave, onCancel, loading, asso
         <div className="flex justify-between items-start gap-2">
           <div className="space-y-0.5">
             <p className="text-[10px] text-muted-foreground">{"{{1}}, {{2}}... se reemplazan por valores reales al enviar"}</p>
-            {forcedCategory === "MARKETING" && (
+            {form.category === "MARKETING" && (
               <p className="text-[10px] text-amber-600 dark:text-amber-500 flex items-center gap-1">
                 <ShieldOff size={9} /> Incluye siempre un botón de opt-out al final (ej. "No, gracias")
               </p>
             )}
-            {forcedCategory === "UTILITY" && (
+            {form.category === "UTILITY" && (
               <p className="text-[10px] text-muted-foreground/70">Sin lenguaje promocional — solo info transaccional (citas, recordatorios, confirmaciones)</p>
             )}
           </div>
@@ -499,7 +529,7 @@ function TemplateForm({ forcedCategory, initial, onSave, onCancel, loading, asso
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-1.5">
             <label className="text-xs font-semibold text-muted-foreground">
-              Botones {forcedCategory === "MARKETING" ? <span className="text-destructive">*</span> : "(opcional)"} · máx. 3
+              Botones {form.category === "MARKETING" ? <span className="text-destructive">*</span> : "(opcional)"} · máx. 3
             </label>
             <div className="group relative">
               <HelpCircle size={12} className="text-muted-foreground cursor-help" />
@@ -508,7 +538,7 @@ function TemplateForm({ forcedCategory, initial, onSave, onCancel, loading, asso
                 <br />• <strong>Respuesta rápida</strong>: el cliente toca para enviar un texto
                 <br />• <strong>Ir a URL</strong>: abre un enlace
                 <br />• <strong>Llamar</strong>: marca un número de teléfono
-                {forcedCategory === "MARKETING" && <><br /><br /><strong>Marketing requiere al menos un botón de opt-out</strong> (ej. "No, gracias") como último botón.</>}
+                {form.category === "MARKETING" && <><br /><br /><strong>Marketing requiere al menos un botón de opt-out</strong> (ej. "No, gracias") como último botón.</>}
               </div>
             </div>
           </div>
@@ -520,7 +550,7 @@ function TemplateForm({ forcedCategory, initial, onSave, onCancel, loading, asso
         </div>
         {form.buttons.map((btn, idx) => {
           const isLast = idx === form.buttons.length - 1;
-          const isOptOut = forcedCategory === "MARKETING" && isLast;
+          const isOptOut = form.category === "MARKETING" && isLast;
           return (
             <div key={idx} className={`flex items-center gap-2 p-2 rounded-lg ${isOptOut ? "bg-orange-50 dark:bg-orange-900/10 border border-orange-200 dark:border-orange-800/30" : "bg-muted/50"}`}>
               {isOptOut && (
@@ -566,7 +596,7 @@ function TemplateForm({ forcedCategory, initial, onSave, onCancel, loading, asso
             </div>
           );
         })}
-        {forcedCategory === "MARKETING" && form.buttons.length === 0 && (
+        {form.category === "MARKETING" && form.buttons.length === 0 && (
           <p className="text-[10px] text-destructive flex items-center gap-1">
             <AlertCircle size={10} /> Agrega al menos un botón de opt-out para poder guardar
           </p>
@@ -608,14 +638,20 @@ function TemplateForm({ forcedCategory, initial, onSave, onCancel, loading, asso
 
 // ─── Main component ───────────────────────────────────────────────────────────
 interface CrmWaTemplatesProps {
-  context: WaTemplateContext;
-  forcedCategory: WaTemplateCategory;
   associationOptions?: AssocOption[];
 }
 
-export default function CrmWaTemplates({ context, forcedCategory, associationOptions }: CrmWaTemplatesProps) {
+type CategoryFilter = "ALL" | WaTemplateCategory;
+
+export default function CrmWaTemplates({ associationOptions }: CrmWaTemplatesProps) {
   const { user } = useCurrentUser();
-  const { data: templates = [], isLoading, refetch } = useWaTemplates(context);
+  const { data: allTemplates = [], isLoading, refetch } = useWaTemplates();
+  const [filter, setFilter] = useState<CategoryFilter>("ALL");
+  const counts = allTemplates.reduce<Record<string, number>>((acc, t) => { acc[t.category] = (acc[t.category] ?? 0) + 1; return acc; }, {});
+  const filterOptions = (["ALL", "MARKETING", "UTILITY", "AUTHENTICATION"] as const)
+    .filter(f => f === "ALL" || (counts[f] ?? 0) > 0);
+  const activeFilter = filterOptions.includes(filter as typeof filterOptions[number]) ? filter : "ALL";
+  const templates = activeFilter === "ALL" ? allTemplates : allTemplates.filter(t => t.category === activeFilter);
   const createTmpl = useCreateWaTemplate();
   const updateTmpl = useUpdateWaTemplate();
   const deleteTmpl = useDeleteWaTemplate();
@@ -642,12 +678,12 @@ export default function CrmWaTemplates({ context, forcedCategory, associationOpt
       .then(({ data }) => setWabaOk(!!(data?.waba_id && data?.access_token)));
   }, [user?.id]);
 
-  // Auto-sync once: wait for both wabaOk=true AND templates loaded
+  // Sincroniza una vez al abrir (también trae las plantillas creadas fuera del CRM)
   useEffect(() => {
-    if (wabaOk !== true || templates.length === 0 || hasSyncedRef.current) return;
+    if (wabaOk !== true || isLoading || hasSyncedRef.current) return;
     hasSyncedRef.current = true;
     handleSync(true);
-  }, [wabaOk, templates.length]);
+  }, [wabaOk, isLoading]);
 
   const handleSync = async (silent = false) => {
     if (!silent) setSyncing(true);
@@ -662,7 +698,8 @@ export default function CrmWaTemplates({ context, forcedCategory, associationOpt
       if (json.ok) {
         await refetch();
         setLastSyncAt(new Date());
-        if (!silent) toast.success(`Estados sincronizados con Meta${json.synced > 0 ? ` (${json.synced} actualizada(s))` : ""}`);
+        if (json.imported > 0) toast.success(`${json.imported} plantilla(s) traída(s) desde Meta`);
+        else if (!silent) toast.success("Sincronizado con Meta");
       } else if (!silent) {
         toast.error(json.error === "waba_not_configured" ? "Configura tu WABA en Conexión primero" : "Error al sincronizar con Meta");
       }
@@ -740,7 +777,7 @@ export default function CrmWaTemplates({ context, forcedCategory, associationOpt
     try {
       const payload = {
         name: formData.name,
-        category: forcedCategory,
+        category: formData.category,
         language: formData.language,
         header_type: "NONE" as const,
         header_text: null,
@@ -748,7 +785,7 @@ export default function CrmWaTemplates({ context, forcedCategory, associationOpt
         footer_text: null,
         buttons: formData.buttons,
         variable_labels: formData.variable_labels,
-        usage_context: context,
+        usage_context: formData.category === "MARKETING" ? "remarketing" as const : "notification" as const,
         association_type: formData.association_type,
         association_id: formData.association_id,
         local_status: "DRAFT" as const,
@@ -770,8 +807,6 @@ export default function CrmWaTemplates({ context, forcedCategory, associationOpt
 
   const editTemplate = templates.find(t => t.id === editId);
 
-  const pricingShowOnly = forcedCategory === "MARKETING" ? "marketing" : "utility";
-
   return (
     <>
     <div className="space-y-3">
@@ -781,10 +816,7 @@ export default function CrmWaTemplates({ context, forcedCategory, associationOpt
           <AlertCircle size={14} className="text-red-500 shrink-0 mt-0.5" />
           <p className="text-xs text-red-700 dark:text-red-400">
             Necesitas configurar tu <strong>WABA ID y token de acceso</strong> en{" "}
-            {context === "notification"
-              ? <><strong>Agente IA → Conexión</strong> para enviar plantillas a Meta.</>
-              : <><strong>la sección Conexión</strong> para enviar plantillas a Meta.</>
-            }
+            <strong>la sección Conexión</strong> para enviar plantillas a Meta.
           </p>
         </div>
       )}
@@ -814,7 +846,6 @@ export default function CrmWaTemplates({ context, forcedCategory, associationOpt
       <PricingInfo
         collapsed={pricingOpen}
         onToggle={() => setPricingOpen(p => !p)}
-        showOnly={pricingShowOnly}
       />
 
       {/* Header */}
@@ -823,7 +854,7 @@ export default function CrmWaTemplates({ context, forcedCategory, associationOpt
           <p className="text-sm font-semibold">Mis plantillas</p>
           <div className="flex items-center gap-2 flex-wrap">
             <p className="text-xs text-muted-foreground">
-              {templates.length} plantilla{templates.length !== 1 ? "s" : ""} · <strong>{forcedCategory === "MARKETING" ? "Marketing" : "Utilidad"}</strong>
+              {allTemplates.length} plantilla{allTemplates.length !== 1 ? "s" : ""} en Meta y el CRM
             </p>
             {autoSyncing && (
               <span className="flex items-center gap-1 text-[10px] text-muted-foreground/60">
@@ -862,8 +893,8 @@ export default function CrmWaTemplates({ context, forcedCategory, associationOpt
         <div className="rounded-xl border border-border bg-card p-4">
           <p className="text-sm font-semibold mb-4">{editId ? "Editar plantilla" : "Nueva plantilla"}</p>
           <TemplateForm
-            forcedCategory={forcedCategory}
             initial={editTemplate ? {
+              category: editTemplate.category,
               name: editTemplate.name,
               language: editTemplate.language,
               body_text: editTemplate.body_text,
@@ -877,6 +908,21 @@ export default function CrmWaTemplates({ context, forcedCategory, associationOpt
             loading={createTmpl.isPending || updateTmpl.isPending}
             associationOptions={associationOptions}
           />
+        </div>
+      )}
+
+      {!showForm && filterOptions.length > 2 && (
+        <div className="flex gap-1.5 flex-wrap">
+          {filterOptions.map(f => (
+            <button
+              key={f}
+              type="button"
+              onClick={() => setFilter(f)}
+              className={`h-7 px-3 rounded-full text-xs font-medium border transition-colors ${activeFilter === f ? "bg-foreground text-background border-foreground" : "border-border text-muted-foreground hover:text-foreground"}`}
+            >
+              {f === "ALL" ? "Todas" : CATEGORY_LABEL[f]} <span className="opacity-60">{f === "ALL" ? allTemplates.length : counts[f]}</span>
+            </button>
+          ))}
         </div>
       )}
 
@@ -903,6 +949,7 @@ export default function CrmWaTemplates({ context, forcedCategory, associationOpt
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <span className="text-sm font-medium truncate">{tmpl.name}</span>
                     <StatusBadge status={tmpl.local_status} />
+                    <CategoryBadge category={tmpl.category} />
                     <span className="text-[10px] text-muted-foreground">{tmpl.language}</span>
                   </div>
                   <p className="text-xs text-muted-foreground mt-0.5 truncate">{tmpl.body_text}</p>
@@ -988,7 +1035,13 @@ export default function CrmWaTemplates({ context, forcedCategory, associationOpt
 
                   {/* Message detail */}
                   <div className="space-y-1.5 text-xs text-muted-foreground">
+                    {tmpl.header_type !== "NONE" && (
+                      <div><span className="font-semibold text-foreground">Encabezado: </span>{tmpl.header_type === "TEXT" ? tmpl.header_text : HEADER_LABEL[tmpl.header_type]}</div>
+                    )}
                     <div><span className="font-semibold text-foreground">Mensaje: </span>{tmpl.body_text}</div>
+                    {tmpl.footer_text && (
+                      <div><span className="font-semibold text-foreground">Pie: </span>{tmpl.footer_text}</div>
+                    )}
                     {extractVarNums(tmpl.body_text).length > 0 && (
                       <div className="flex flex-wrap gap-1.5 pt-0.5">
                         {extractVarNums(tmpl.body_text).map(num => (
@@ -1011,13 +1064,15 @@ export default function CrmWaTemplates({ context, forcedCategory, associationOpt
                     )}
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => { setEditId(tmpl.id); setShowForm(true); setExpandedId(null); }}
-                    className="text-primary hover:underline text-xs"
-                  >
-                    Editar plantilla
-                  </button>
+                  {isEditableTemplate(tmpl) && (
+                    <button
+                      type="button"
+                      onClick={() => { setEditId(tmpl.id); setShowForm(true); setExpandedId(null); }}
+                      className="text-primary hover:underline text-xs"
+                    >
+                      Editar plantilla
+                    </button>
+                  )}
                 </div>
               )}
             </div>

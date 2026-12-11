@@ -45,7 +45,6 @@ import CrmWaOutbound from "@/components/crm/CrmWaOutbound";
 import LabelForm from "@/components/crm/wa/LabelForm";
 import { useDuplicateWaLabel, useDuplicateWaFlow } from "@/hooks/useDuplicateItems";
 import { flowUnchanged, labelUnchanged, NOT_MODIFIED_MSG } from "@/lib/duplicates";
-import CrmWaMetaEvents, { metaEventLabel } from "@/components/crm/CrmWaMetaEvents";
 import { sequenceDeleteWarning, SequenceViewer } from "@/components/crm/wa/sequences";
 import { SequenceEditor } from "@/components/crm/wa/SequenceEditor";
 import { toDraftSequence, type DraftSequence } from "@/components/crm/wa/sequence-model";
@@ -1263,8 +1262,6 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId }: { onClose: () =>
   const [responseLengthSP, setResponseLengthSP]       = useState("normal");
   const [emojiLevelSP, setEmojiLevelSP]               = useState("poco");
   const [showCatalogOnAsk, setShowCatalogOnAsk]       = useState(true);
-  const [doUpsell, setDoUpsell]                       = useState(false);
-  const [applyDiscounts, setApplyDiscounts]           = useState(true);
   // Label form state
   // null = lista; "new" = formulario de etiqueta nueva; un id = formulario editando esa etiqueta.
   const [labelView, setLabelView] = useState<null | "new" | string>(null);
@@ -1304,7 +1301,7 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId }: { onClose: () =>
     systemPrompt: "", schedulingCalendarId: "", canServices: true, canTransfer: false,
     autoDetectPaymentsSP: false, spServicesMode: "none", spSelectedServiceIds: [] as string[],
     agentPersonalitySP: "",
-    responseLengthSP: "normal", emojiLevelSP: "poco", doUpsell: false, applyDiscounts: true,
+    responseLengthSP: "normal", emojiLevelSP: "poco",
   }));
 
   // Perfil de WhatsApp
@@ -1363,8 +1360,6 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId }: { onClose: () =>
     setResponseLengthSP(config.response_length ?? "normal");
     setEmojiLevelSP(config.emoji_level ?? "poco");
     setShowCatalogOnAsk(config.show_catalog_on_ask ?? true);
-    setDoUpsell(config.do_upsell ?? false);
-    setApplyDiscounts(config.apply_discounts ?? true);
     setProfilePicUrl(config.profile_picture_url ?? null);
     if (config.agent_about) setBio(config.agent_about);
     setSavedConexionAgenteSnapshot(JSON.stringify({
@@ -1382,8 +1377,6 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId }: { onClose: () =>
       agentPersonalitySP: config.agent_personality ?? "",
       responseLengthSP: config.response_length ?? "normal",
       emojiLevelSP: config.emoji_level ?? "poco",
-      doUpsell: config.do_upsell ?? false,
-      applyDiscounts: config.apply_discounts ?? true,
     }));
     // Doble rAF: deja pintar el estado real sin transición y recién luego la habilita,
     // para que el cambio de valores inicial no se vea como una animación de encendido.
@@ -1493,13 +1486,13 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId }: { onClose: () =>
     systemPrompt, schedulingCalendarId, canServices, canTransfer,
     autoDetectPaymentsSP, spServicesMode, spSelectedServiceIds,
     agentPersonalitySP,
-    responseLengthSP, emojiLevelSP, doUpsell, applyDiscounts,
+    responseLengthSP, emojiLevelSP,
   }), [
     phoneNumberId, accessToken, wabaId, appSecret,
     systemPrompt, schedulingCalendarId, canServices, canTransfer,
     autoDetectPaymentsSP, spServicesMode, spSelectedServiceIds,
     agentPersonalitySP,
-    responseLengthSP, emojiLevelSP, doUpsell, applyDiscounts,
+    responseLengthSP, emojiLevelSP,
   ]);
   const hasUnsavedConexionAgenteChanges = currentConexionAgenteSnapshot !== savedConexionAgenteSnapshot;
 
@@ -1535,9 +1528,9 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId }: { onClose: () =>
         emoji_level: emojiLevelSP as "none" | "poco" | "medio" | "mucho",
         use_business_faq: true,
         show_catalog_on_ask: showCatalogOnAsk,
-        do_upsell: doUpsell,
+        do_upsell: false,
         confirm_summary: true,
-        apply_discounts: applyDiscounts,
+        apply_discounts: false,
       });
 
       // Re-suscribir al WABA si hay credenciales completas
@@ -2211,26 +2204,6 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId }: { onClose: () =>
                   </div>
                 )}
               </div>
-              <div className="flex items-center justify-between py-3 border-t">
-                <div>
-                  <p className="text-sm font-medium">Sugerir Servicios Complementarios</p>
-                  <p className="text-xs text-muted-foreground">Sugiere servicios complementarios cuando sea relevante</p>
-                </div>
-                <button onClick={() => setDoUpsell(v => !v)} className="relative shrink-0 rounded-full" style={{ width: 40, height: 22 }}>
-                  <span className={`absolute inset-0 rounded-full ${switchesReady ? "transition-colors" : ""} ${doUpsell ? "bg-primary" : "bg-secondary border"}`} />
-                  <span className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow ${switchesReady ? "transition-all" : ""} ${doUpsell ? "left-[22px]" : "left-0.5"}`} />
-                </button>
-              </div>
-              <div className="flex items-center justify-between py-3 border-t">
-                <div>
-                  <p className="text-sm font-medium">Aplicar descuentos</p>
-                  <p className="text-xs text-muted-foreground">El agente mostrará precios con descuento cuando estén configurados para la moneda del contacto</p>
-                </div>
-                <button onClick={() => setApplyDiscounts(v => !v)} className="relative shrink-0 rounded-full" style={{ width: 40, height: 22 }}>
-                  <span className={`absolute inset-0 rounded-full ${switchesReady ? "transition-colors" : ""} ${applyDiscounts ? "bg-primary" : "bg-secondary border"}`} />
-                  <span className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow ${switchesReady ? "transition-all" : ""} ${applyDiscounts ? "left-[22px]" : "left-0.5"}`} />
-                </button>
-              </div>
             </div>
 
             {/* El agente podrá vender: */}
@@ -2415,9 +2388,6 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId }: { onClose: () =>
                           </span>
                         )}
                       </div>
-                      {l.meta_event && (
-                        <p className="text-[10px] text-primary/80 truncate">Meta: {metaEventLabel(l.meta_event)}</p>
-                      )}
                       {l.hint && <p className="text-[10px] text-muted-foreground/70 truncate">+ {l.hint}</p>}
                       {l.remove_hint && <p className="text-[10px] text-destructive/60 truncate">− {l.remove_hint}</p>}
                     </div>
@@ -2448,7 +2418,6 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId }: { onClose: () =>
                   </div>
                 ))}
               </div>
-              <CrmWaMetaEvents />
               </>
               ) : (
                 /* Vista de formulario (crear o editar) — key: al cambiar de etiqueta el formulario se reinicia */
@@ -3131,8 +3100,6 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId }: { onClose: () =>
           {/* ── Plantillas / Remarketing ── */}
           {section === "plantillas" && (
             <CrmWaTemplates
-              context="remarketing"
-              forcedCategory="MARKETING"
               associationOptions={[
                 ...allServices.map(s => ({ id: s.id, label: s.name, type: "service" as const, entityId: s.id })),
               ]}
