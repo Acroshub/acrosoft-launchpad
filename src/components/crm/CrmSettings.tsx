@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { Loader2, Users, ChevronRight, ChevronLeft, ToggleLeft, ToggleRight, CheckCircle2, AlertTriangle, Bell, User, Store } from "lucide-react";
-import { useAdminAlerts, useResolveAdminAlert, type AdminAlert } from "@/hooks/useCrmData";
+import { Loader2, Users, ChevronRight, ChevronLeft, ToggleLeft, ToggleRight, CheckCircle2, AlertTriangle, Bell, User, Store, FileText } from "lucide-react";
+import { useAdminAlerts, useResolveAdminAlert, useServices, type AdminAlert } from "@/hooks/useCrmData";
+import CrmWaTemplates from "@/components/crm/CrmWaTemplates";
 import { useStaffPermissions } from "@/hooks/useAuth";
 import CrmMyAccount from "@/components/crm/CrmMyAccount";
 import CrmBusiness from "@/components/crm/CrmBusiness";
@@ -71,7 +72,19 @@ const NotificationsTab = () => {
 };
 
 export type SettingsTabId = TabId;
-type TabId = "cuenta" | "negocio" | "staff" | "saas" | "notificaciones" | "alertas";
+type TabId = "cuenta" | "negocio" | "staff" | "saas" | "notificaciones" | "plantillas" | "alertas";
+
+// ─── Plantillas de WhatsApp (admin) ─────────────────────────────────────────────
+// Se crean y sincronizan aquí; Envíos Masivos, Automatizaciones y Recordatorios solo
+// eligen entre las aprobadas.
+const WaTemplatesTab = () => {
+  const { data: services = [] } = useServices();
+  return (
+    <CrmWaTemplates
+      associationOptions={services.map(s => ({ id: s.id, label: s.name, type: "service" as const, entityId: s.id }))}
+    />
+  );
+};
 
 // ─── Notificaciones Críticas (admin) ──────────────────────────────────────────
 // Solo lo que está roto AHORA: no se guarda historial. Al resolverse (o al cerrarla
@@ -192,10 +205,11 @@ const ALL_TABS: TabDef[] = [
   { id: "negocio",       label: "Mi Negocio",        description: "Información y perfil del negocio", icon: Store,   group: "General",                                                  Component: CrmBusiness         },
   { id: "staff",         label: "Staff",             description: "Equipo y permisos",          icon: Users,         group: "General",      adminOnly: true,  saasClientVisible: true,   Component: StaffTab            },
   { id: "notificaciones",label: "Notificaciones",    description: "Permiso de notificaciones push", icon: Bell,      group: "General",                                                  Component: NotificationsTab    },
+  { id: "plantillas",    label: "Plantillas de WhatsApp", description: "Crear y revisar plantillas de Meta", icon: FileText, group: "WhatsApp", adminOnly: true,          Component: WaTemplatesTab      },
   { id: "alertas",       label: "Notificaciones Críticas", description: "Fallos del Agente IA de WhatsApp", icon: AlertTriangle, group: "Sistema", adminOnly: true,            Component: AlertasCriticasTab  },
 ];
 
-const SETTINGS_GROUPS = ["General", "Sistema"];
+const SETTINGS_GROUPS = ["General", "WhatsApp", "Sistema"];
 
 const CrmSettings = ({
   isSuperAdmin, isSaasClient, initialTab,

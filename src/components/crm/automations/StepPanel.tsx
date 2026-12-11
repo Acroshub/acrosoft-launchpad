@@ -9,6 +9,7 @@ import {
 import { GROUP_ICON, STEP_META, TRIGGER_ICON } from "./automationLabels";
 import { VarField, VariablePicker } from "./VarField";
 import type { AdminWaTemplate } from "@/hooks/useAutomations";
+import { openSettingsTab } from "@/lib/crmNav";
 
 const selectCls = "w-full h-9 rounded-lg border border-input bg-background px-3 text-base md:text-sm focus:outline-none focus:ring-1 focus:ring-primary";
 
@@ -185,6 +186,21 @@ export const TriggerSettings = ({
           <Note>Solo citas confirmadas. Si la cita se reprograma, se vuelve a disparar para la nueva hora.</Note>
         </>
       )}
+      {type === "wa_no_reply" && (
+        <>
+          <Field label="Tiempo sin escribir">
+            <div className="flex gap-2">
+              <Input type="number" min={1} value={config.offset_amount ?? ""} onChange={(e) => set({ offset_amount: Number(e.target.value) })} className="h-9 w-24" />
+              <select className={selectCls} value={config.offset_unit ?? "hours"} onChange={(e) => set({ offset_unit: e.target.value as TriggerConfig["offset_unit"] })}>
+                <option value="minutes">minutos</option>
+                <option value="hours">horas</option>
+                <option value="days">días</option>
+              </select>
+            </div>
+          </Field>
+          <Note>Una vez por conversación. Si el cliente escribe durante una espera, se detiene. Pasadas 24 h sin respuesta, solo llegan plantillas.</Note>
+        </>
+      )}
       {type === "contact_tag_added" && (
         <Field label="Etiqueta" hint="Vacío = cualquier etiqueta nueva.">
           <Input value={config.tag ?? ""} onChange={(e) => set({ tag: e.target.value })} placeholder="ej. website-tree" className="h-9" />
@@ -320,7 +336,14 @@ export const StepEditor = ({
                 {templates.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.language})</option>)}
               </select>
             </Field>
-            {!templates.length && <Note tone="warn">No hay plantillas aprobadas por Meta. Créalas en WhatsApp IA › Plantillas.</Note>}
+            {!templates.length && (
+              <Note tone="warn">
+                No hay plantillas aprobadas por Meta.{" "}
+                {isMain
+                  ? <>Créalas en <button type="button" onClick={() => openSettingsTab("plantillas")} className="font-medium underline">Ajustes › Plantillas de WhatsApp</button>.</>
+                  : "Créalas desde la cuenta principal, en Ajustes › Plantillas de WhatsApp."}
+              </Note>
+            )}
             {tpl && (
               <div className="rounded-xl bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200/60 dark:border-emerald-800/40 px-3 py-2.5 text-xs whitespace-pre-wrap leading-relaxed">
                 {tpl.body_text}

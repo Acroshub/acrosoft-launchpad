@@ -34,6 +34,7 @@ import type {
   WaVarMap, WaVarSource, WaAudienceFilter, WaAudienceMatch, WaCampaignPart,
   CrmWaInstantCampaign, CrmWaInstantCampaignLog,
 } from "@/lib/supabase";
+import { openSettingsTab } from "@/lib/crmNav";
 
 // ─── Shared helpers ───────────────────────────────────────────────────────────
 
@@ -99,7 +100,7 @@ function StepTemplate({ selected, onSelect }: { selected: CrmWaTemplate | null; 
     <div className="text-center py-12 space-y-2">
       <CheckCircle2 size={28} className="mx-auto text-muted-foreground/30" />
       <p className="text-sm text-muted-foreground">No tienes plantillas APROBADAS.</p>
-      <p className="text-xs text-muted-foreground/70">Ve a la sección Plantillas, crea una y envíala a Meta para aprobación.</p>
+      <p className="text-xs text-muted-foreground/70">Créala en <button type="button" onClick={() => openSettingsTab("plantillas")} className="text-primary font-medium hover:underline">Ajustes › Plantillas de WhatsApp</button>.</p>
     </div>
   );
   return (
@@ -799,7 +800,7 @@ function StepReview({
           <Info size={13} className="text-amber-600 shrink-0 mt-0.5" />
           <p className="text-[11px] text-amber-700 dark:text-amber-400 leading-relaxed">
             Meta cobra <strong>cada mensaje de plantilla entregado</strong>, no la conversación: la tarifa depende del país
-            del destinatario y de la categoría de la plantilla. Revisa los precios en Plantillas.
+            del destinatario y de la categoría de la plantilla. Revisa los precios en Ajustes › Plantillas de WhatsApp.
           </p>
         </div>
       ) : (
@@ -1163,7 +1164,7 @@ export default function CrmWaCampaigns() {
       <div className="flex items-start gap-2 p-3 rounded-xl bg-secondary/40 border border-border">
         <Info size={13} className="text-muted-foreground shrink-0 mt-0.5" />
         <p className="text-[11px] text-muted-foreground leading-relaxed">
-          <strong className="text-foreground">Regla de 24h de Meta:</strong> si un contacto te escribió en las últimas 24h puedes responderle con cualquier mensaje (gratis hasta el 1 oct 2026). Pasado ese tiempo solo puedes contactarlo con <strong>plantillas aprobadas</strong> (con costo por cada mensaje entregado).
+          <strong className="text-foreground">Regla de 24h de Meta:</strong> si un contacto te escribió en las últimas 24h puedes responderle con cualquier mensaje (desde el 1 oct 2026 se cobra a tarifa de utilidad). Pasado ese tiempo solo puedes contactarlo con <strong>plantillas aprobadas</strong> (con costo por cada mensaje entregado).
         </p>
       </div>
 

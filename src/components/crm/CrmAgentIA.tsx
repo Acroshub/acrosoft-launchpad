@@ -40,7 +40,6 @@ import {
 } from "@/hooks/useCrmData";
 import { FLOW_COUNTRY_OPTIONS, FLOW_COUNTRY_BY_CODE } from "@/lib/countries";
 import DeleteConfirmDialog from "@/components/shared/DeleteConfirmDialog";
-import CrmWaTemplates from "@/components/crm/CrmWaTemplates";
 import CrmWaOutbound from "@/components/crm/CrmWaOutbound";
 import LabelForm from "@/components/crm/wa/LabelForm";
 import { useDuplicateWaLabel, useDuplicateWaFlow } from "@/hooks/useDuplicateItems";
@@ -1277,9 +1276,9 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId }: { onClose: () =>
   const [editingQr, setEditingQr]               = useState<CrmQuickReply | null>(null);
   const editingQrFileRef                        = useRef<HTMLInputElement>(null);
   const [editingQrUploading, setEditingQrUploading] = useState(false);
-  // "perfil" y "plantillas" son sub-secciones ocultas: no aparecen en SECTIONS,
-  // se entra a ellas desde dentro de otra sección y el back devuelve al padre.
-  const [section, setSection]             = useState<"conexion"|"agente"|"perfil"|"etiquetas"|"respuestas"|"flujos"|"seguimiento"|"plantillas">("conexion");
+  // "perfil" es una sub-sección oculta: no aparece en SECTIONS, se entra desde
+  // dentro de otra sección. Las plantillas viven en Ajustes › Plantillas de WhatsApp.
+  const [section, setSection]             = useState<"conexion"|"agente"|"perfil"|"etiquetas"|"respuestas"|"flujos"|"seguimiento">("conexion");
   const queryClientForLabels = useQueryClient();
   // Etiquetas sugeridas (Interesado, Calificado, Inició pago, Compra): se crean como borrador una sola vez
   // por cuenta (la función en la base lo garantiza), al abrir Etiquetas.
@@ -1730,7 +1729,7 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId }: { onClose: () =>
     { id: "etiquetas" as const,   label: "Etiquetas",   icon: Tag,       desc: "Gestionar etiquetas" },
     { id: "respuestas" as const,  label: "Respuestas Rápidas", icon: Zap, desc: "/ atajos de respuesta rápida" },
     { id: "flujos" as const,      label: "Flujos",      icon: GitBranch, desc: "Automatiza conversaciones paso a paso" },
-    { id: "seguimiento" as const, label: "Seguimiento y Envíos", icon: Send, desc: "Seguimientos automáticos y envíos masivos" },
+    { id: "seguimiento" as const, label: "Envíos Masivos", icon: Send, desc: "Un mensaje a muchos contactos a la vez" },
   ];
 
   return (
@@ -1910,18 +1909,13 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId }: { onClose: () =>
           {/* Section header */}
           <div className="px-4 py-3 border-b flex items-center gap-1 shrink-0">
             <button
-              onClick={() => {
-                // Sub-sección oculta: el back devuelve a su sección padre, no a la lista
-                if (section === "plantillas") setSection("seguimiento");
-                else setMobileShowSection(false);
-              }}
+              onClick={() => setMobileShowSection(false)}
               className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl hover:bg-secondary transition-colors -ml-1.5"
             >
               <ChevronLeft size={18} className="text-muted-foreground" />
             </button>
             <h2 className="text-sm font-semibold flex-1 truncate">
               {section === "perfil"     ? "Perfil WhatsApp"
-             : section === "plantillas" ? "Plantillas"
              : SECTIONS.find(s => s.id === section)?.label ?? "Configuración"}
             </h2>
             {section === "respuestas" && (
@@ -3097,25 +3091,14 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId }: { onClose: () =>
             </div>
           )}
 
-          {/* ── Plantillas / Remarketing ── */}
-          {section === "plantillas" && (
-            <CrmWaTemplates
-              associationOptions={[
-                ...allServices.map(s => ({ id: s.id, label: s.name, type: "service" as const, entityId: s.id })),
-              ]}
-            />
-          )}
-
-          {/* ── Seguimiento y Envíos ── */}
-          {section === "seguimiento" && (
-            <CrmWaOutbound onOpenTemplates={() => setSection("plantillas")} />
-          )}
+          {/* ── Envíos Masivos ── */}
+          {section === "seguimiento" && <CrmWaOutbound />}
 
           </div>{/* end inner padding wrapper */}
           </div>{/* end scrollable area */}
 
           {/* Footer — fijo en la base, fuera del scroll */}
-          {section !== "perfil" && section !== "etiquetas" && section !== "respuestas" && section !== "flujos" && section !== "plantillas" && section !== "seguimiento" && (
+          {section !== "perfil" && section !== "etiquetas" && section !== "respuestas" && section !== "flujos" && section !== "seguimiento" && (
             <div className="px-5 py-4 border-t shrink-0">
               <Button
                 onClick={handleSave}

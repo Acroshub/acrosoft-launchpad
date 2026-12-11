@@ -17,7 +17,7 @@ import { isBsuid, normalizeWaIdentifier, recipientField } from "../_shared/wa-re
 import { appointmentAnswers } from "../_shared/appointment-answers.ts";
 import { formatWhen } from "../_shared/booking-meta.ts";
 import {
-  DEFAULT_TZ, answerVarKey, appointmentOffsetMinutes, branchPath, evaluateCondition, nextPath,
+  DEFAULT_TZ, answerVarKey, appointmentOffsetMinutes, noReplyMinutes, branchPath, evaluateCondition, nextPath,
   agendaDetail, clock12, localDate, renderTemplate, scheduleSlotDue, stepAt, triggerMatchesEvent, waitUntil, wallClockToUtc,
   type Step, type StepPath, type Trigger, type TriggerType, type Vars,
 } from "../_shared/automation-core.ts";
@@ -27,7 +27,7 @@ const GRAPH = "https://graph.facebook.com/v21.0";
 const SITE_URL = (Deno.env.get("SITE_URL") ?? "").replace(/\/$/, "");
 const TIME_BUDGET_MS = 40_000;
 
-const SCHEDULED: TriggerType[] = ["appointment_before", "appointment_after", "schedule"];
+const SCHEDULED: TriggerType[] = ["appointment_before", "appointment_after", "schedule", "wa_no_reply"];
 
 interface Automation {
   id: string; user_id: string; status: string; triggers: Trigger[] | null; activated_at: string | null;
@@ -364,7 +364,14 @@ async function advanceRun(run: RunRow): Promise<void> {
   const steps = Array.isArray(run.steps) ? run.steps : [];
   let path: StepPath | null = Array.isArray(run.cursor) && run.cursor.length ? run.cursor : [0];
   // Despertó de una espera: el cursor sigue sobre ella.
-  if (run.status === "waiting") path = nextPath(steps, path);
+  if (run.status === "waiting") {
+    // «Sin respuesta»: si el cliente escribió mientras tanto, el seguimiento ya no tiene sentido.
+    if (await clientRepliedSince(run)) {
+      await supabase.from("crm_automation_runs").delete().eq("id", run.id);
+      return;
+    }
+    path = nextPath(steps, path);
+  }
 
   const { vars } = await buildVars(run);
   const tz = await accountTz(run.user_id);
@@ -391,6 +398,14 @@ async function advanceRun(run: RunRow): Promise<void> {
     path = nextPath(steps, path);
   }
   await supabase.from("crm_automation_runs").delete().eq("id", run.id);
+}
+
+async function clientRepliedSince(run: RunRow): Promise<boolean> {
+  const p = run.payload ?? {};
+  if (p.event_type !== "wa_no_reply" || !p.conversation_id || !p.last_user_at) return false;
+  const { data } = await supabase.from("crm_wa_messages").select("id")
+    .eq("conversation_id", str(p.conversation_id)).eq("role", "user").gt("created_at", str(p.last_user_at)).limit(1);
+  return (data ?? []).length > 0;
 }
 
 // ─── Eventos y disparos por tiempo ───────────────────────────────────────────────────────────────
@@ -441,6 +456,10 @@ async function processScheduled(stats: Record<string, number>): Promise<void> {
           if (runId) stats.scheduled++;
           continue;
         }
+        if (t.type === "wa_no_reply") {
+          await fireNoReply(a, t, since, stats);
+          continue;
+        }
         const { data: due, error } = await supabase.rpc("automation_due_appointments", {
           p_user: a.user_id, p_calendar: cfg.calendar_id || null,
           p_offset_minutes: appointmentOffsetMinutes(t.type, cfg), p_since: new Date(since).toISOString(),
@@ -458,6 +477,37 @@ async function processScheduled(stats: Record<string, number>): Promise<void> {
         await recordError(a.id, e);
       }
     }
+  }
+}
+
+/** «Sin respuesta»: conversaciones del WhatsApp del superadmin cuyo cliente lleva el tiempo elegido sin escribir. */
+async function fireNoReply(a: Automation, t: Trigger, since: number, stats: Record<string, number>): Promise<void> {
+  const minutes = noReplyMinutes(t.config ?? {});
+  if (minutes <= 0) return;
+  // El WhatsApp es del superadmin: las subcuentas no tienen conversaciones propias.
+  const adminId = await getAdminId();
+  if (!adminId || a.user_id !== adminId) return;
+  const { data: due, error } = await supabase.rpc("automation_due_no_reply", {
+    p_user: adminId, p_offset_minutes: minutes, p_since: new Date(since).toISOString(),
+  });
+  if (error) throw error;
+  for (const c of (due ?? []) as {
+    conversation_id: string; contact_id: string | null; phone: string; contact_name: string | null;
+    mode: string | null; last_user_at: string; last_text: string | null;
+  }[]) {
+    const phoneLabel = isBsuid(c.phone) ? "Usuario de WhatsApp" : c.phone;
+    // Una vez por conversación: si el cliente responde y vuelve a callarse, no se le insiste.
+    const { data: runId } = await supabase.rpc("automation_fire_once", {
+      p_automation: a.id, p_key: `${t.id}:${c.conversation_id}`, p_contact: c.contact_id,
+      p_payload: {
+        event_type: t.type, conversation_id: c.conversation_id, last_user_at: c.last_user_at,
+        contact_phone: c.phone, contact_name: c.contact_name,
+        mensaje_texto: str(c.last_text).slice(0, 300),
+        icono_modo: c.mode === "AI" || c.mode === "FLOW" ? "🤖" : "🧑",
+        remitente: c.contact_name ? `${c.contact_name} (${phoneLabel})` : phoneLabel,
+      },
+    });
+    if (runId) stats.scheduled++;
   }
 }
 

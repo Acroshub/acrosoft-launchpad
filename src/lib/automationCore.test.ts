@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   renderTemplate, templateVariables, stepAt, nextPath, branchPath, flattenSteps, evaluateCondition,
-  wallClockToUtc, localDate, nextTimeOccurrence, waitUntil, nextMonthDayOccurrence, scheduleSlotDue, appointmentOffsetMinutes,
+  wallClockToUtc, localDate, nextTimeOccurrence, waitUntil, nextMonthDayOccurrence, scheduleSlotDue, appointmentOffsetMinutes, noReplyMinutes, defaultTriggerConfig,
   validateAutomation, variablesFor, triggerMatchesEvent, agendaDetail, renderTemplate as render, type Step,
 } from "../../supabase/functions/_shared/automation-core";
 
@@ -204,5 +204,22 @@ describe("agenda del día con dirección", () => {
       "agenda.citas_hoy_detalle": agendaDetail([{ hour: 9, minute: 30, answers: geo }]),
     });
     expect(body).toBe("RECORDATORIOS CITAS DE HOY miércoles, 9 de diciembre:\n\n9:30 AM: Juan Pérez\n+1 555 123 4567\n123 Main St, Austin, TX, 78701");
+  });
+});
+
+describe("disparador «Sin respuesta»", () => {
+  it("convierte el tiempo elegido a minutos", () => {
+    expect(noReplyMinutes({ offset_amount: 6, offset_unit: "hours" })).toBe(360);
+    expect(noReplyMinutes({ offset_amount: 2, offset_unit: "days" })).toBe(2880);
+    expect(noReplyMinutes({ offset_amount: 45, offset_unit: "minutes" })).toBe(45);
+    expect(noReplyMinutes({})).toBe(0);
+  });
+  it("nace con 6 horas y exige un tiempo para activarse", () => {
+    expect(defaultTriggerConfig("wa_no_reply")).toEqual({ offset_amount: 6, offset_unit: "hours" });
+    const push: Step = { id: "s1", type: "push", to: ["owner"], title: "t", body: "b" } as Step;
+    expect(validateAutomation({ triggers: [{ id: "t1", type: "wa_no_reply", config: {} }], steps: [push] }))
+      .toContain("Indica cuánto tiempo sin respuesta.");
+    expect(validateAutomation({ triggers: [{ id: "t1", type: "wa_no_reply", config: { offset_amount: 6, offset_unit: "hours" } }], steps: [push] }))
+      .toEqual([]);
   });
 });

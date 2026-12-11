@@ -22,6 +22,7 @@ export type TriggerType =
   | "contact_tag_added"
   | "sale_created"
   | "wa_message_received"
+  | "wa_no_reply"
   | "wa_human_handoff"
   | "wa_payment_received"
   | "wa_purchase_intent"
@@ -34,7 +35,8 @@ export interface TriggerConfig {
   form_id?: string | null;
   /** Disparadores de citas: un calendario concreto (vacío = cualquiera). */
   calendar_id?: string | null;
-  /** appointment_before / appointment_after: cuánto antes o después de la cita. */
+  /** appointment_before / appointment_after: cuánto antes o después de la cita.
+   *  wa_no_reply: cuánto tiempo lleva el cliente sin escribir. */
   offset_amount?: number;
   offset_unit?: "minutes" | "hours" | "days";
   /** contact_tag_added: una etiqueta concreta (vacío = cualquiera). */
@@ -81,6 +83,7 @@ export const TRIGGERS: TriggerDef[] = [
   { type: "contact_tag_added", group: "Contactos", label: "Etiqueta añadida", description: "Un contacto recibe una etiqueta.", vars: ["contacto", "etiqueta", "cuenta"] },
   { type: "sale_created", group: "Ventas", label: "Venta registrada", description: "Se registra una venta.", vars: ["contacto", "venta", "cuenta"], mainOnly: true },
   { type: "wa_message_received", group: "WhatsApp IA", label: "Mensaje recibido", description: "Un cliente escribe por WhatsApp.", vars: ["contacto", "mensaje", "cuenta"], mainOnly: true },
+  { type: "wa_no_reply", group: "WhatsApp IA", label: "Sin respuesta", description: "El cliente lleva un tiempo sin escribir por WhatsApp.", vars: ["contacto", "mensaje", "cuenta"], mainOnly: true, scheduled: true },
   { type: "wa_human_handoff", group: "WhatsApp IA", label: "Chat pasa a humano", description: "El agente deja la conversación a una persona.", vars: ["contacto", "aviso", "cuenta"], mainOnly: true },
   { type: "wa_purchase_intent", group: "WhatsApp IA", label: "Cliente quiere comprar", description: "Quiere pagar y no hay métodos de pago configurados.", vars: ["contacto", "aviso", "cuenta"], mainOnly: true },
   { type: "wa_payment_received", group: "WhatsApp IA", label: "Comprobante recibido", description: "El cliente envía un comprobante de pago.", vars: ["contacto", "aviso", "cuenta"], mainOnly: true },
@@ -99,6 +102,7 @@ export function defaultTriggerConfig(t: TriggerType): TriggerConfig {
   if (t === "appointment_before") return { offset_amount: 24, offset_unit: "hours" };
   if (t === "appointment_after") return { offset_amount: 1, offset_unit: "hours" };
   if (t === "schedule") return { repeat: "daily", time: "06:00", days: [1, 2, 3, 4, 5], month_days: [1] };
+  if (t === "wa_no_reply") return { offset_amount: 6, offset_unit: "hours" };
   return {};
 }
 
@@ -434,6 +438,12 @@ export function waitUntil(step: Extract<Step, { type: "wait" }>, nowMs: number, 
 }
 
 /** Desfase (en minutos, con signo) de «antes/después de la cita»: antes es negativo. */
+/** wa_no_reply: minutos de silencio del cliente que disparan la automatización. */
+export function noReplyMinutes(cfg: TriggerConfig): number {
+  const amount = Math.max(0, Number(cfg.offset_amount ?? 0));
+  return Math.round(amount * (UNIT_MS[cfg.offset_unit ?? "hours"] / 60_000));
+}
+
 export function appointmentOffsetMinutes(trigger: TriggerType, cfg: TriggerConfig): number {
   const amount = Math.max(0, Number(cfg.offset_amount ?? 0));
   const minutes = amount * (UNIT_MS[cfg.offset_unit ?? "hours"] / 60_000);
@@ -478,6 +488,9 @@ export function validateAutomation(a: AutomationShape): string[] {
   for (const t of triggers) {
     if ((t.type === "appointment_before" || t.type === "appointment_after") && !(Number(t.config?.offset_amount) > 0)) {
       problems.push("Indica cuánto tiempo antes o después de la cita.");
+    }
+    if (t.type === "wa_no_reply" && !(Number(t.config?.offset_amount) > 0)) {
+      problems.push("Indica cuánto tiempo sin respuesta.");
     }
     if (t.type === "schedule") {
       if (!/^\d{1,2}:\d{2}$/.test(t.config?.time ?? "")) problems.push("Indica la hora del disparador Horario.");

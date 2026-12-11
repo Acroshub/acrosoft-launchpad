@@ -14,6 +14,7 @@ import { isSendableTemplate } from "@/lib/waTemplates";
 import { useIsMainAdmin } from "@/hooks/useAuth";
 import DeleteConfirmDialog from "@/components/shared/DeleteConfirmDialog";
 import type { ReminderWaVarSource, ReminderWaVarMap } from "@/lib/supabase";
+import { openSettingsTab } from "@/lib/crmNav";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -540,7 +541,7 @@ const RuleForm = ({
             </p>
             {utilityApprovedTemplates.length === 0 ? (
               <p className="text-[11px] text-muted-foreground italic">
-                No tienes plantillas UTILITY aprobadas. Créalas en Plantillas WhatsApp.
+                No tienes plantillas de Utilidad aprobadas. Créalas en <button type="button" onClick={() => openSettingsTab("plantillas")} className="text-primary font-medium hover:underline">Ajustes › Plantillas de WhatsApp</button>.
               </p>
             ) : (
               <select

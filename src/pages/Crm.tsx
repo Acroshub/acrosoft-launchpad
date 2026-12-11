@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   LayoutDashboard, CalendarDays, Users, LogOut, ClipboardList,
@@ -18,7 +18,8 @@ import CrmCalendar from "@/components/crm/CrmCalendar";
 import CrmForms from "@/components/crm/CrmForms";
 import CrmTareas from "@/components/crm/CrmTareas";
 import CrmContacts from "@/components/crm/CrmContacts";
-import CrmSettings from "@/components/crm/CrmSettings";
+import CrmSettings, { type SettingsTabId } from "@/components/crm/CrmSettings";
+import { OPEN_SETTINGS_EVENT } from "@/lib/crmNav";
 import CrmVentas from "@/components/crm/CrmVentas";
 import CrmAgentIA from "@/components/crm/CrmAgentIA";
 import CrmAutomations from "@/components/crm/automations/CrmAutomations";
@@ -84,6 +85,17 @@ const CrmApp = () => {
     if (v !== "contacts") setPendingContactId(undefined);
   };
 
+  // Pestaña de Ajustes pedida desde otra sección (openSettingsTab en src/lib/crmNav.ts).
+  const [settingsTab, setSettingsTab] = useState<SettingsTabId | undefined>();
+  useEffect(() => {
+    const onOpen = (e: Event) => {
+      setSettingsTab((e as CustomEvent<SettingsTabId>).detail);
+      setView("settings");
+    };
+    window.addEventListener(OPEN_SETTINGS_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_SETTINGS_EVENT, onOpen);
+  }, []);
+
   const handleNavigateToContact = (contactId: string) => {
     setView("contacts");
     setPendingContactId(contactId);
@@ -143,6 +155,7 @@ const CrmApp = () => {
   };
 
   const handleNavClick = (id: View) => {
+    setSettingsTab(undefined);
     setView(id);
     setSidebarOpen(false);
   };
@@ -164,7 +177,7 @@ const CrmApp = () => {
       case "contacts":  return can("contactos","read")      ? <CrmContacts isSuperAdmin={effectiveIsAdmin} initialContactId={pendingContactId} /> : null;
       case "ventas":    return effectiveIsAdmin ? <CrmVentas /> : <CrmOverview onNavigate={navigateTo} />;
       case "rentabilidad": return effectiveIsAdmin ? <CrmRentabilidad onNavigate={navigateTo} /> : <CrmOverview onNavigate={navigateTo} />;
-      case "settings":  return <CrmSettings key={view} isSuperAdmin={effectiveIsAdmin} isSaasClient={isSaasClient} />;
+      case "settings":  return <CrmSettings key={`${view}:${settingsTab ?? ""}`} initialTab={settingsTab} isSuperAdmin={effectiveIsAdmin} isSaasClient={isSaasClient} />;
       case "agente_ia": return effectiveIsAdmin
         ? <CrmAgentIA isSuperAdmin isSaasClient={isSaasClient} />
         : <CrmOverview onNavigate={navigateTo} />;

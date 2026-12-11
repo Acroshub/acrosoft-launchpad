@@ -342,7 +342,7 @@ const AutomationEditor = ({ id, onBack }: { id: string; onBack: () => void }) =>
   const stepInvalid = (s: Step) => validateAutomation({ triggers: [{ id: "x", type: "contact_created", config: {} }], steps: [s] })
     .some((p) => !p.includes("al menos una acción") && !(s.type === "condition" && p !== "Una condición no tiene reglas."));
   const triggerInvalid = (t: Trigger) =>
-    (t.type === "appointment_before" || t.type === "appointment_after") && !(Number(t.config?.offset_amount) > 0);
+    (t.type === "appointment_before" || t.type === "appointment_after" || t.type === "wa_no_reply") && !(Number(t.config?.offset_amount) > 0);
 
   const renderList = (list: Step[], listPath: ListPath): React.ReactNode => {
     const last = list[list.length - 1];

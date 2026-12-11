@@ -79,6 +79,8 @@ export function triggerSummary(trigger: Trigger, ctx: LabelCtx): string {
       if (cfg.repeat === "monthly") return cap(`${monthDaysText(cfg.month_days)} a las ${time}`);
       return `Todos los días a las ${time}`;
     }
+    case "wa_no_reply":
+      return `${unitText(Number(cfg.offset_amount ?? 0), cfg.offset_unit ?? "hours")} sin escribir`;
     case "contact_tag_added":
       return cfg.tag ? `Etiqueta «${cfg.tag}»` : "Cualquier etiqueta";
     default:
