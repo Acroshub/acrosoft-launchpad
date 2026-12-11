@@ -28,15 +28,9 @@ import { CATEGORY_LABEL, isEditableTemplate } from "@/lib/waTemplates";
 // Utilidad y autenticación comparten tarifa; el precio depende del país del
 // destinatario, no del nuestro. Fuente: business.whatsapp.com/products/platform-pricing
 const META_PRICING = [
-  { region: "Colombia",                marketing: "$0.0125", utility: "$0.0008" },
-  { region: "México",                  marketing: "$0.0305", utility: "$0.0085" },
-  { region: "Estados Unidos / Canadá", marketing: "$0.0250", utility: "$0.0034" },
-  { region: "Brasil",                  marketing: "$0.0625", utility: "$0.0068" },
-  { region: "Argentina",               marketing: "$0.0618", utility: "$0.0260" },
-  { region: "Perú",                    marketing: "$0.0703", utility: "$0.0200" },
-  { region: "Chile",                   marketing: "$0.0889", utility: "$0.0200" },
-  { region: "España",                  marketing: "$0.0707", utility: "$0.0200" },
-  { region: "Resto de Latinoamérica",  marketing: "$0.0740", utility: "$0.0113" },
+  { region: "Estados Unidos", marketing: "$0.0250", utility: "$0.0034" },
+  // Bolivia no tiene tarifa propia: Meta la cobra como «Resto de Latinoamérica».
+  { region: "Bolivia",        marketing: "$0.0740", utility: "$0.0113" },
 ];
 
 const LANGUAGES = [
@@ -180,7 +174,6 @@ function PricingInfo({ collapsed, onToggle }: {
             <p className="text-[10px] text-amber-600 dark:text-amber-600 mt-1 leading-relaxed">
               * Se cobra <strong>cada mensaje entregado</strong>, no la conversación: 3 plantillas al mismo
               contacto en un día cuestan 3 veces. Cuenta el país del destinatario.
-              «Resto de Latinoamérica» cubre Bolivia, Ecuador, Paraguay, Venezuela, Uruguay y Centroamérica.
               Utilidad y autenticación bajan por volumen mensual; marketing no.
               Tarifas vigentes desde el 1 jul 2026 — verifica en{" "}
               <a href="https://business.whatsapp.com/products/platform-pricing" target="_blank" rel="noopener noreferrer" className="underline inline-flex items-center gap-0.5">
@@ -820,27 +813,6 @@ export default function CrmWaTemplates({ associationOptions }: CrmWaTemplatesPro
           </p>
         </div>
       )}
-
-      {/* Meta marketing messages activation notice */}
-      <div className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50 dark:bg-amber-900/10 border border-amber-200 dark:border-amber-800/40">
-        <Info size={14} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-        <div className="flex-1 min-w-0 space-y-1">
-          <p className="text-xs text-amber-800 dark:text-amber-300 font-medium">
-            Paso previo: activa los mensajes de marketing en tu cuenta de Meta
-          </p>
-          <p className="text-xs text-amber-700 dark:text-amber-400/80">
-            Antes de que Meta apruebe tus plantillas, debes completar el onboarding de mensajes de marketing en tu Ads Manager. Entra al link, busca el aviso "<strong>Activar mensajes de marketing</strong>" y sigue los pasos.
-          </p>
-          <a
-            href="https://business.facebook.com/adsmanager/manage/accounts"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 text-xs font-semibold text-amber-800 dark:text-amber-300 hover:underline mt-0.5"
-          >
-            Ir a Meta Ads Manager <ExternalLink size={11} />
-          </a>
-        </div>
-      </div>
 
       {/* Pricing info */}
       <PricingInfo
