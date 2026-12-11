@@ -429,14 +429,19 @@ async function doSms(step: Extract<Step, { type: "sms" }>, run: RunRow, vars: Va
   else raw = renderTemplate(step.phone ?? "", vars);
   if (!raw && (step.to === "owner" || step.to === "superadmin")) throw new Error("SMS: falta el teléfono en Ajustes › Mi Cuenta");
   const to = usPhoneE164(raw);
-  if (!to) throw new Error("SMS: el número no es de EE. UU. o Canadá (+1); el número toll-free solo entrega ahí");
 
+  // Al contacto, que no le corresponda un SMS es lo normal (número de fuera de EE. UU./Canadá o no aceptó los SMS
+  // al agendar): el paso se salta sin marcar error. Los errores quedan para fallos de verdad.
   if (step.to === "contact") {
     const fields = (contact?.custom_fields ?? {}) as Record<string, unknown>;
     const consent = fields._sms_consent as { phone?: string } | undefined;
-    if (!consent) throw new Error("SMS: el contacto no aceptó recibir SMS al agendar");
-    if (consent.phone && usPhoneE164(consent.phone) !== to) throw new Error("SMS: el teléfono del contacto no es el que aceptó los SMS");
+    const skip = !to ? "el número no es +1"
+      : !consent ? "no aceptó recibir SMS al agendar"
+      : consent.phone && usPhoneE164(consent.phone) !== to ? "su teléfono no es el que aceptó los SMS"
+      : null;
+    if (skip) { console.log(`[run-automations] ${run.automation_id}: SMS al contacto omitido (${skip})`); return; }
   }
+  if (!to) throw new Error("SMS: el número no es de EE. UU. o Canadá (+1); el número toll-free solo entrega ahí");
 
   const keep = !(await goesToAdmin(step.to, run));
   const log = (row: Omit<CommRow, "channel" | "phone">) => keep ? logComm(run, { channel: "sms", phone: commPhoneKey(to), ...row }) : Promise.resolve();
