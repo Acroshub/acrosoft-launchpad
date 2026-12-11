@@ -480,6 +480,32 @@ export interface AutomationShape {
   steps: Step[];
 }
 
+// ─── SMS (Twilio, número toll-free de Acros Software) ────────────────────────────────────────────
+// Twilio aprobó el número SOLO para confirmaciones y recordatorios de citas que los clientes agendan con
+// Acros Software (ver src/lib/legal.ts). Por eso: solo disparadores de citas, solo la cuenta principal y,
+// al contacto, solo si aceptó los SMS al agendar. Un toll-free de EE. UU. solo entrega a números +1.
+
+export const SMS_TRIGGERS: TriggerType[] = [
+  "appointment_booked", "appointment_rescheduled", "appointment_cancelled", "appointment_before", "appointment_after",
+];
+export const SMS_BRAND = "Acros Software";
+
+/** Texto final del SMS: identifica al remitente y lleva la baja (STOP) si el mensaje no la tiene. */
+export function smsBody(text: string): string {
+  let body = text.trim();
+  if (!body.toLowerCase().startsWith(SMS_BRAND.toLowerCase())) body = `${SMS_BRAND}: ${body}`;
+  if (!/\bstop\b/i.test(body)) body = `${body} Reply STOP to opt out.`;
+  return body;
+}
+
+/** Número en formato +1XXXXXXXXXX, o null si no es de EE. UU. / Canadá. */
+export function usPhoneE164(raw: string): string | null {
+  const digits = String(raw ?? "").replace(/\D/g, "");
+  if (digits.length === 10) return `+1${digits}`;
+  if (digits.length === 11 && digits.startsWith("1")) return `+${digits}`;
+  return null;
+}
+
 /** Problemas que impiden activar la automatización (vacío = lista para activarse). */
 export function validateAutomation(a: AutomationShape): string[] {
   const problems: string[] = [];
@@ -500,6 +526,9 @@ export function validateAutomation(a: AutomationShape): string[] {
   }
   const all = flattenSteps(a.steps);
   if (!all.some(isAction)) problems.push("Añade al menos una acción (push, email, WhatsApp o SMS).");
+  if (all.some((s) => s.type === "sms") && triggers.some((t) => !SMS_TRIGGERS.includes(t.type))) {
+    problems.push("Los SMS solo se pueden usar con disparadores de citas.");
+  }
   for (const s of all) {
     if (s.type === "push" && (!s.to.length || !s.title.trim())) problems.push("Una notificación push no tiene destinatario o título.");
     if (s.type === "email" && (!s.subject.trim() || !s.body.trim() || (s.to === "custom" && !s.address?.trim()))) problems.push("Un email no tiene asunto, mensaje o destinatario.");
@@ -508,7 +537,10 @@ export function validateAutomation(a: AutomationShape): string[] {
       if (s.mode === "template" && !s.template_id) problems.push("Un WhatsApp no tiene plantilla elegida.");
       if (s.mode === "text" && !s.text?.trim()) problems.push("Un WhatsApp no tiene mensaje.");
     }
-    if (s.type === "sms") problems.push("El envío de SMS todavía no está disponible.");
+    if (s.type === "sms") {
+      if (!s.text.trim()) problems.push("Un SMS no tiene mensaje.");
+      if (s.to === "custom" && !s.phone?.trim()) problems.push("Un SMS no tiene número de destino.");
+    }
     if (s.type === "condition" && !s.rules.length) problems.push("Una condición no tiene reglas.");
     if (s.type === "wait" && s.mode === "duration" && !(s.amount > 0)) problems.push("Una espera no tiene duración.");
     if (s.type === "wait" && s.mode === "until_month_day" && !s.month_days?.length) problems.push("Una espera no tiene día del mes.");

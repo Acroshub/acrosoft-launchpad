@@ -47,11 +47,12 @@ const isTyping = (el: EventTarget | null) =>
 const Line = ({ className }: { className?: string }) => <div className={cn("w-px h-5 bg-border", className)} />;
 
 const ADD_OPTIONS: { group: string; items: { type: Step["type"]; disabled?: boolean; note?: string }[] }[] = [
-  { group: "Comunicación", items: [{ type: "push" }, { type: "email" }, { type: "whatsapp" }, { type: "sms", disabled: true, note: "Próximamente" }] },
+  { group: "Comunicación", items: [{ type: "push" }, { type: "email" }, { type: "whatsapp" }, { type: "sms" }] },
   { group: "Lógica", items: [{ type: "wait" }, { type: "condition" }] },
 ];
 
-const AddStepButton = ({ onAdd }: { onAdd: (type: Step["type"]) => void }) => {
+// SMS: el número toll-free es de Acros Software, así que solo existe en la cuenta principal.
+const AddStepButton = ({ onAdd, isMain }: { onAdd: (type: Step["type"]) => void; isMain: boolean }) => {
   const [open, setOpen] = useState(false);
   return (
     <div className="flex flex-col items-center">
@@ -70,7 +71,7 @@ const AddStepButton = ({ onAdd }: { onAdd: (type: Step["type"]) => void }) => {
           {ADD_OPTIONS.map((g) => (
             <div key={g.group} className="py-1">
               <p className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{g.group}</p>
-              {g.items.map(({ type, disabled, note }) => {
+              {g.items.filter(({ type }) => isMain || type !== "sms").map(({ type, disabled, note }) => {
                 const m = STEP_META[type];
                 const Icon = m.icon;
                 return (
@@ -348,7 +349,7 @@ const AutomationEditor = ({ id, onBack }: { id: string; onBack: () => void }) =>
     const last = list[list.length - 1];
     return (
       <div className="flex flex-col items-center">
-        <AddStepButton onAdd={(t) => add(listPath, 0, t)} />
+        <AddStepButton isMain={isMain} onAdd={(t) => add(listPath, 0, t)} />
         {list.map((s, i) => {
           const path: StepPath = [...listPath, i];
           const meta = STEP_META[s.type];
@@ -380,7 +381,7 @@ const AutomationEditor = ({ id, onBack }: { id: string; onBack: () => void }) =>
                   </div>
                 </div>
               ) : (
-                <AddStepButton onAdd={(t) => add(listPath, i + 1, t)} />
+                <AddStepButton isMain={isMain} onAdd={(t) => add(listPath, i + 1, t)} />
               )}
             </Fragment>
           );

@@ -3,7 +3,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
-  CONDITION_OPS, TRIGGERS, TRIGGER_GROUPS, WEEKDAYS, triggerDef,
+  CONDITION_OPS, TRIGGERS, TRIGGER_GROUPS, WEEKDAYS, smsBody, triggerDef,
   type ConditionOp, type EmailRecipient, type PushRecipient, type Step, type Trigger, type TriggerConfig, type TriggerType, type VarDef,
 } from "../../../../supabase/functions/_shared/automation-core";
 import { GROUP_ICON, STEP_META, TRIGGER_ICON } from "./automationLabels";
@@ -370,10 +370,26 @@ export const StepEditor = ({
   }
 
   if (step.type === "sms") {
+    const preview = smsBody(step.text || "…");
     return (
       <div className="space-y-4">
-        <Note tone="warn">El envío de SMS llegará pronto. Mientras tanto, una automatización con este paso no se puede activar.</Note>
-        <VarField label="Mensaje" value={step.text} onChange={(text) => onChange({ ...step, text })} vars={vars} multiline rows={4} />
+        <Field label="Enviar a">
+          <select className={selectCls} value={step.to} onChange={(e) => onChange({ ...step, to: e.target.value as "contact" | "custom" })}>
+            {hasContact && <option value="contact">El contacto</option>}
+            <option value="custom">Otro número</option>
+          </select>
+        </Field>
+        {step.to === "custom" && (
+          <VarField label="Número de EE. UU. o Canadá" value={step.phone ?? ""} onChange={(phone) => onChange({ ...step, phone })} vars={vars} placeholder="+1 555 123 4567" />
+        )}
+        <VarField label="Mensaje" value={step.text} onChange={(text) => onChange({ ...step, text })} vars={vars} multiline rows={4} placeholder="Reminder: your consultation is tomorrow at {{cita.hora}}." />
+        <div className="rounded-xl bg-muted/50 border border-border px-3 py-2.5 text-xs whitespace-pre-wrap leading-relaxed">
+          {preview}
+          <p className="mt-1.5 text-[10px] text-muted-foreground">{preview.length} caracteres{preview.length > 160 ? ` · ${Math.ceil(preview.length / 153)} SMS` : ""}</p>
+        </div>
+        <Note>
+          Sale del número toll-free de Acros Software. Solo para citas, solo a números +1 y solo a contactos que aceptaron los SMS al agendar.
+        </Note>
       </div>
     );
   }

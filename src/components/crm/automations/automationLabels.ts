@@ -13,7 +13,7 @@ export const STEP_META: Record<Step["type"], { label: string; icon: React.Elemen
   push: { label: "Notificación push", icon: Bell, tone: "bg-violet-500/10 text-violet-600 dark:text-violet-400" },
   email: { label: "Enviar email", icon: Mail, tone: "bg-sky-500/10 text-sky-600 dark:text-sky-400" },
   whatsapp: { label: "Enviar WhatsApp", icon: MessageCircle, tone: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" },
-  sms: { label: "Enviar SMS", icon: MessageSquare, tone: "bg-slate-500/10 text-slate-500" },
+  sms: { label: "Enviar SMS", icon: MessageSquare, tone: "bg-teal-500/10 text-teal-600 dark:text-teal-400" },
   wait: { label: "Esperar", icon: Clock, tone: "bg-amber-500/10 text-amber-600 dark:text-amber-400" },
   condition: { label: "Condición Si / No", icon: GitBranch, tone: "bg-orange-500/10 text-orange-600 dark:text-orange-400" },
 };
@@ -107,7 +107,7 @@ export function stepSummary(step: Step, ctx: LabelCtx): string {
       return `${who} · ${step.text || "Sin mensaje"}`;
     }
     case "sms":
-      return "Próximamente";
+      return `${step.to === "contact" ? "Contacto" : step.phone || "Otro número"} · ${step.text || "Sin mensaje"}`;
     case "wait":
       if (step.mode === "duration") return `Esperar ${unitText(step.amount, step.unit)}`;
       if (step.mode === "until_month_day") return `Esperar hasta las ${step.time}, ${monthDaysText(step.month_days)}`;

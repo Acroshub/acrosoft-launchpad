@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   renderTemplate, templateVariables, stepAt, nextPath, branchPath, flattenSteps, evaluateCondition,
-  wallClockToUtc, localDate, nextTimeOccurrence, waitUntil, nextMonthDayOccurrence, scheduleSlotDue, appointmentOffsetMinutes, noReplyMinutes, defaultTriggerConfig,
+  wallClockToUtc, localDate, nextTimeOccurrence, waitUntil, nextMonthDayOccurrence, scheduleSlotDue, appointmentOffsetMinutes, noReplyMinutes, defaultTriggerConfig, smsBody, usPhoneE164,
   validateAutomation, variablesFor, triggerMatchesEvent, agendaDetail, renderTemplate as render, type Step,
 } from "../../supabase/functions/_shared/automation-core";
 
@@ -221,5 +221,28 @@ describe("disparador «Sin respuesta»", () => {
       .toContain("Indica cuánto tiempo sin respuesta.");
     expect(validateAutomation({ triggers: [{ id: "t1", type: "wa_no_reply", config: { offset_amount: 6, offset_unit: "hours" } }], steps: [push] }))
       .toEqual([]);
+  });
+});
+
+describe("SMS", () => {
+  const sms: Step = { id: "s1", type: "sms", to: "contact", text: "Your consultation is tomorrow at 10 AM." };
+  it("solo con disparadores de citas", () => {
+    expect(validateAutomation({ triggers: [{ id: "t1", type: "appointment_before", config: { offset_amount: 24, offset_unit: "hours" } }], steps: [sms] })).toEqual([]);
+    expect(validateAutomation({ triggers: [{ id: "t1", type: "contact_created", config: {} }], steps: [sms] }))
+      .toContain("Los SMS solo se pueden usar con disparadores de citas.");
+  });
+  it("exige mensaje y número si es otro", () => {
+    const p = validateAutomation({ triggers: [{ id: "t1", type: "appointment_booked", config: {} }], steps: [{ ...sms, to: "custom", text: " " } as Step] });
+    expect(p).toContain("Un SMS no tiene mensaje.");
+    expect(p).toContain("Un SMS no tiene número de destino.");
+  });
+  it("identifica al remitente y añade la baja una sola vez", () => {
+    expect(smsBody("Your call is tomorrow.")).toBe("Acros Software: Your call is tomorrow. Reply STOP to opt out.");
+    expect(smsBody("Acros Software: Hi. Reply STOP to opt out, HELP for help.")).toBe("Acros Software: Hi. Reply STOP to opt out, HELP for help.");
+  });
+  it("solo números +1", () => {
+    expect(usPhoneE164("(305) 555-1234")).toBe("+13055551234");
+    expect(usPhoneE164("+1 305 555 1234")).toBe("+13055551234");
+    expect(usPhoneE164("+591 68484191")).toBeNull();
   });
 });

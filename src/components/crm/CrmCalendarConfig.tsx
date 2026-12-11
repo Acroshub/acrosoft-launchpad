@@ -1,8 +1,9 @@
 import { useState, useEffect, useRef } from "react";
-import { useStaffPermissions } from "@/hooks/useAuth";
+import { useStaffPermissions, useIsMainAdmin } from "@/hooks/useAuth";
+import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Copy, Globe, Clock, Calendar, ArrowLeft, Link2, Loader2, Trash2, CheckCircle2, Unlink, ShieldAlert, ChevronRight, ChevronLeft } from "lucide-react";
+import { Copy, Globe, Clock, Calendar, ArrowLeft, Link2, MessageSquare, Loader2, Trash2, CheckCircle2, Unlink, ShieldAlert, ChevronRight, ChevronLeft } from "lucide-react";
 import { useCreateCalendarConfig, useUpdateCalendarConfig, useDeleteCalendarConfig, useForms, useCreateForm, useBusinessProfile } from "@/hooks/useCrmData";
 import type { CrmCalendarConfig as CalendarData } from "@/lib/supabase";
 import { americaTimezones, browserAmericaTimezone, timezoneLabel } from "@/lib/timezones";
@@ -75,7 +76,9 @@ interface Props {
 }
 
 const CrmCalendarConfig = ({ onBack, existingCalendar, onCreated, onGoogleConnected, initialSection }: Props) => {
-  const { canItem } = useStaffPermissions();
+  const { canItem, isStaff } = useStaffPermissions();
+  // SMS por el número toll-free de Acros Software: solo el superadmin en su cuenta principal.
+  const canSms = useIsMainAdmin() && !isStaff;
   const { data: forms = [] } = useForms();
   const { data: businessProfile } = useBusinessProfile();
   const createConfig = useCreateCalendarConfig();
@@ -102,6 +105,8 @@ const CrmCalendarConfig = ({ onBack, existingCalendar, onCreated, onGoogleConnec
   const [minAdvanceHours, setMinAdvanceHours] = useState(1);
   const [maxFutureDays, setMaxFutureDays]     = useState(60);
   const [saving, setSaving]               = useState(false);
+  const [smsEnabled, setSmsEnabled]       = useState(false);
+  const [smsSaving, setSmsSaving]         = useState(false);
   const [mobileShowContent, setMobileShowContent] = useState(!!initialSection && !!existingCalendar);
   const [autoSaveStatus, setAutoSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
 
@@ -124,8 +129,24 @@ const CrmCalendarConfig = ({ onBack, existingCalendar, onCreated, onGoogleConnec
       setTimezone(existingCalendar.timezone ?? browserAmericaTimezone());
       setMinAdvanceHours(existingCalendar.min_advance_hours ?? 1);
       setMaxFutureDays(existingCalendar.max_future_days ?? 60);
+      setSmsEnabled(existingCalendar.sms_reminders_enabled === true);
     }
   }, [existingCalendar]);
+
+  const toggleSms = async (on: boolean) => {
+    if (!existingCalendar) return;
+    setSmsEnabled(on);
+    setSmsSaving(true);
+    try {
+      await updateConfig.mutateAsync({ id: existingCalendar.id, sms_reminders_enabled: on });
+      toast.success(on ? "SMS activados en este calendario" : "SMS desactivados");
+    } catch {
+      setSmsEnabled(!on);
+      toast.error("No se pudo guardar");
+    } finally {
+      setSmsSaving(false);
+    }
+  };
 
   // Auto-save for existing calendars (debounce 800ms)
   useEffect(() => {
@@ -565,6 +586,21 @@ const CrmCalendarConfig = ({ onBack, existingCalendar, onCreated, onGoogleConnec
                   </div>
                 </div>
               </div>
+            </div>
+          )}
+
+          {activeSection === "integraciones" && !isNew && canSms && (
+            <div className="bg-card border rounded-2xl p-6 mt-4 flex items-start gap-4">
+              <div className="w-10 h-10 rounded-xl bg-secondary flex items-center justify-center shrink-0">
+                <MessageSquare size={16} className="text-muted-foreground" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-semibold">SMS de citas</p>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Añade al formulario la casilla para aceptar SMS. Quien la marque puede recibir los SMS de Automatizaciones.
+                </p>
+              </div>
+              <Switch checked={smsEnabled} disabled={smsSaving} onCheckedChange={toggleSms} aria-label="SMS de citas" />
             </div>
           )}
 

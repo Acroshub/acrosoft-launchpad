@@ -17,7 +17,7 @@ import { isBsuid, normalizeWaIdentifier, recipientField } from "../_shared/wa-re
 import { appointmentAnswers } from "../_shared/appointment-answers.ts";
 import { formatWhen } from "../_shared/booking-meta.ts";
 import {
-  DEFAULT_TZ, answerVarKey, appointmentOffsetMinutes, noReplyMinutes, branchPath, evaluateCondition, nextPath,
+  DEFAULT_TZ, answerVarKey, smsBody, usPhoneE164, appointmentOffsetMinutes, noReplyMinutes, branchPath, evaluateCondition, nextPath,
   agendaDetail, clock12, localDate, renderTemplate, scheduleSlotDue, stepAt, triggerMatchesEvent, waitUntil, wallClockToUtc,
   type Step, type StepPath, type Trigger, type TriggerType, type Vars,
 } from "../_shared/automation-core.ts";
@@ -26,6 +26,10 @@ const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPAB
 const GRAPH = "https://graph.facebook.com/v21.0";
 const SITE_URL = (Deno.env.get("SITE_URL") ?? "").replace(/\/$/, "");
 const TIME_BUDGET_MS = 40_000;
+// Twilio: el SID y el token son secretos de la función; el número toll-free de Acros Software va por defecto.
+const TWILIO_SID = Deno.env.get("TWILIO_ACCOUNT_SID") ?? "";
+const TWILIO_TOKEN = Deno.env.get("TWILIO_AUTH_TOKEN") ?? "";
+const TWILIO_FROM = Deno.env.get("TWILIO_FROM_NUMBER") ?? "+18334826013";
 
 const SCHEDULED: TriggerType[] = ["appointment_before", "appointment_after", "schedule", "wa_no_reply"];
 
@@ -336,11 +340,45 @@ async function doWhatsApp(step: Extract<Step, { type: "whatsapp" }>, vars: Vars)
   }
 }
 
-async function runAction(step: Step, run: RunRow, vars: Vars): Promise<void> {
+// Solo la cuenta principal, solo a números +1 y, al contacto, solo si aceptó los SMS al agendar (ver
+// SMS_TRIGGERS en automation-core: Twilio aprobó el número únicamente para citas con Acros Software).
+async function doSms(step: Extract<Step, { type: "sms" }>, run: RunRow, vars: Vars, contact: Record<string, unknown> | null): Promise<void> {
+  if (!TWILIO_SID || !TWILIO_TOKEN) throw new Error("SMS: Twilio no está configurado (faltan TWILIO_ACCOUNT_SID / TWILIO_AUTH_TOKEN)");
+  if (run.user_id !== await getAdminId()) throw new Error("SMS: solo la cuenta principal puede enviar SMS");
+
+  const raw = step.to === "contact" ? (vars["contacto.telefono"] ?? "") : renderTemplate(step.phone ?? "", vars);
+  const to = usPhoneE164(raw);
+  if (!to) throw new Error("SMS: el número no es de EE. UU. o Canadá (+1); el número toll-free solo entrega ahí");
+
+  if (step.to === "contact") {
+    const fields = (contact?.custom_fields ?? {}) as Record<string, unknown>;
+    const consent = fields._sms_consent as { phone?: string } | undefined;
+    if (!consent) throw new Error("SMS: el contacto no aceptó recibir SMS al agendar");
+    if (consent.phone && usPhoneE164(consent.phone) !== to) throw new Error("SMS: el teléfono del contacto no es el que aceptó los SMS");
+  }
+
+  const body = smsBody(renderTemplate(step.text ?? "", vars));
+  const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${TWILIO_SID}/Messages.json`, {
+    method: "POST",
+    headers: {
+      Authorization: `Basic ${btoa(`${TWILIO_SID}:${TWILIO_TOKEN}`)}`,
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: new URLSearchParams({ To: to, From: TWILIO_FROM, Body: body }),
+  });
+  if (!res.ok) {
+    const out = await res.json().catch(() => ({}));
+    // 21610 = la persona respondió STOP: Twilio ya no le entrega nada.
+    if (out?.code === 21610) throw new Error("SMS: el contacto se dio de baja (respondió STOP)");
+    throw new Error(`SMS: Twilio ${res.status}${out?.code ? ` (${out.code})` : ""}: ${String(out?.message ?? "").slice(0, 160)}`);
+  }
+}
+
+async function runAction(step: Step, run: RunRow, vars: Vars, contact: Record<string, unknown> | null): Promise<void> {
   if (step.type === "push") return doPush(step, run, vars);
   if (step.type === "email") return doEmail(step, run, vars);
   if (step.type === "whatsapp") return doWhatsApp(step, vars);
-  if (step.type === "sms") throw new Error("El envío de SMS todavía no está disponible");
+  if (step.type === "sms") return doSms(step, run, vars, contact);
 }
 
 // ─── Ejecuciones ─────────────────────────────────────────────────────────────────────────────────
@@ -373,7 +411,7 @@ async function advanceRun(run: RunRow): Promise<void> {
     path = nextPath(steps, path);
   }
 
-  const { vars } = await buildVars(run);
+  const { vars, contact } = await buildVars(run);
   const tz = await accountTz(run.user_id);
 
   for (let guard = 0; path && guard < 200; guard++) {
@@ -391,7 +429,7 @@ async function advanceRun(run: RunRow): Promise<void> {
       continue;
     }
     try {
-      await runAction(step, run, vars);
+      await runAction(step, run, vars, contact);
     } catch (e) {
       await recordError(run.automation_id, e);
     }
