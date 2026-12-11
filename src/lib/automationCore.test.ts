@@ -3,6 +3,7 @@ import {
   renderTemplate, templateVariables, stepAt, nextPath, branchPath, flattenSteps, evaluateCondition,
   wallClockToUtc, localDate, nextTimeOccurrence, waitUntil, nextMonthDayOccurrence, scheduleSlotDue, appointmentOffsetMinutes, noReplyMinutes, defaultTriggerConfig, smsBody, usPhoneE164,
   validateAutomation, variablesFor, triggerMatchesEvent, agendaDetail, renderTemplate as render, type Step,
+  appointmentAddress, waTemplateParam, fitWaTemplateParams, splitPhones,
 } from "../../supabase/functions/_shared/automation-core";
 
 describe("renderTemplate", () => {
@@ -248,5 +249,37 @@ describe("SMS", () => {
     expect(usPhoneE164("(305) 555-1234")).toBe("+13055551234");
     expect(usPhoneE164("+1 305 555 1234")).toBe("+13055551234");
     expect(usPhoneE164("+591 68484191")).toBeNull();
+  });
+});
+
+describe("plantillas de WhatsApp", () => {
+  it("aplana varias líneas: « · » entre líneas y « | » entre bloques", () => {
+    const detail = agendaDetail([
+      { hour: 9, minute: 30, contactPhone: "+1 555", answers: [{ label: "Name", value: "Ana" }, { label: "Street Address", value: "1 Main St" }] },
+      { hour: 14, minute: 0, contactPhone: "+1 777", answers: [{ label: "Name", value: "Luis" }] },
+    ]);
+    expect(waTemplateParam(detail)).toBe("9:30 AM: Ana · +1 555 · 1 Main St | 2:00 PM: Luis · +1 777");
+  });
+  it("sin saltos, tabulaciones ni espacios de más; vacío = «-»", () => {
+    expect(waTemplateParam("a\tb     c")).toBe("a b c");
+    expect(waTemplateParam("   ")).toBe("-");
+  });
+  it("recorta el valor más largo para no pasar de 1024", () => {
+    const body = "Hoy {{1}}:\n\n{{2}}\n\nBuen día.";
+    const out = fitWaTemplateParams(body, ["lunes", "x".repeat(2000)]);
+    const total = body.replace(/\{\{\d+\}\}/g, "").length + out.join("").length;
+    expect(total).toBeLessThanOrEqual(1024);
+    expect(out[0]).toBe("lunes");
+    expect(out[1].endsWith("…")).toBe(true);
+  });
+  it("varios números en un campo", () => {
+    expect(splitPhones("+1 555, +1 777; +1 555\n+591 7")).toEqual(["+1 555", "+1 777", "+591 7"]);
+  });
+  it("dirección y código postal de la cita", () => {
+    expect(appointmentAddress([
+      { label: "Name", value: "Ana" }, { label: "Phone Number", value: "+1 555" },
+      { label: "Street Address", value: "1 Main St" }, { label: "City", value: "Austin" },
+      { label: "State", value: "TX" }, { label: "ZIP Code", value: "78701" },
+    ])).toEqual({ address: "1 Main St, Austin, TX", zip: "78701" });
   });
 });

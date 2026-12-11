@@ -321,7 +321,7 @@ export const StepEditor = ({
           </select>
         </Field>
         {step.to === "custom" && (
-          <VarField label="Número (con código de país)" value={step.phone ?? ""} onChange={(phone) => onChange({ ...step, phone })} vars={vars} placeholder="+1 555 123 4567" />
+          <VarField label="Número(s) con código de país" value={step.phone ?? ""} onChange={(phone) => onChange({ ...step, phone })} vars={vars} placeholder="+1 555 123 4567, +1 555 987 6543" />
         )}
         <Segmented
           value={step.mode}
@@ -352,7 +352,7 @@ export const StepEditor = ({
             {tplVars.map((v, i) => (
               <VarField
                 key={i}
-                label={`Valor de {{${i + 1}}}${tpl?.variable_labels?.[String(i + 1)] ? ` · ${tpl.variable_labels[String(i + 1)]}` : ""}`}
+                label={`Valor de {{${i + 1}}}${tpl?.variable_labels?.[i] ? ` · ${tpl.variable_labels[i]}` : ""}`}
                 value={v}
                 onChange={(val) => { const next = [...tplVars]; next[i] = val; onChange({ ...step, template_vars: next }); }}
                 vars={vars}

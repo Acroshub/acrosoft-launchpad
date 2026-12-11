@@ -18,7 +18,7 @@ import { appointmentAnswers } from "../_shared/appointment-answers.ts";
 import { formatWhen } from "../_shared/booking-meta.ts";
 import {
   DEFAULT_TZ, answerVarKey, smsBody, usPhoneE164, appointmentOffsetMinutes, noReplyMinutes, branchPath, evaluateCondition, nextPath,
-  agendaDetail, clock12, localDate, renderTemplate, scheduleSlotDue, stepAt, triggerMatchesEvent, waitUntil, wallClockToUtc,
+  agendaDetail, appointmentAddress, clock12, fitWaTemplateParams, localDate, renderTemplate, splitPhones, waTemplateParam, scheduleSlotDue, stepAt, triggerMatchesEvent, waitUntil, wallClockToUtc,
   type Step, type StepPath, type Trigger, type TriggerType, type Vars,
 } from "../_shared/automation-core.ts";
 
@@ -156,6 +156,10 @@ async function buildVars(run: RunRow): Promise<{ vars: Vars; contact: Record<str
       vars["cita.calendario"] = str(cal?.name);
       vars["cita.estado"] = appt.status === "cancelled" ? "Cancelada" : "Confirmada";
       vars["cita.respuestas"] = answers.map((a) => `• ${a.label}: ${a.value}`).join("\n");
+      const { address, zip } = appointmentAddress(answers);
+      vars["cita.direccion"] = address;
+      vars["cita.codigo_postal"] = zip;
+      for (const a of answers) vars[answerVarKey(a.label)] ??= str(a.value);
       if (cal?.public_view_token) {
         const path = `/calendario/${cal.public_view_token}?cita=${appt.id}&fecha=${appt.date}`;
         vars["cita.enlace"] = SITE_URL ? `${SITE_URL}${path}` : path;
@@ -297,9 +301,10 @@ async function doWhatsApp(step: Extract<Step, { type: "whatsapp" }>, vars: Vars)
   const { data: cfg } = await supabase.from("crm_ai_agent_config").select("phone_number_id, access_token").eq("user_id", adminId).maybeSingle();
   if (!cfg?.phone_number_id || !cfg?.access_token) throw new Error("El WhatsApp del superadmin no está conectado");
 
-  const raw = step.to === "contact" ? (vars["contacto.telefono"] ?? "") : renderTemplate(step.phone ?? "", vars);
-  const phone = normalizeWaIdentifier(raw.trim());
-  if (!isBsuid(phone) && phone.length < 7) throw new Error(step.to === "contact" ? "El contacto no tiene un teléfono válido" : "Número de WhatsApp inválido");
+  // «Otro número» admite varios, separados por coma: el mismo aviso sale a cada uno.
+  const raws = step.to === "contact" ? [vars["contacto.telefono"] ?? ""] : splitPhones(renderTemplate(step.phone ?? "", vars));
+  const phones = Array.from(new Set(raws.map((r) => normalizeWaIdentifier(r.trim())).filter((p) => isBsuid(p) || p.length >= 7)));
+  if (!phones.length) throw new Error(step.to === "contact" ? "El contacto no tiene un teléfono válido" : "Número de WhatsApp inválido");
 
   // deno-lint-ignore no-explicit-any
   let message: any;
@@ -308,7 +313,7 @@ async function doWhatsApp(step: Extract<Step, { type: "whatsapp" }>, vars: Vars)
     const { data: tpl } = await supabase.from("crm_wa_templates").select("name, language, body_text, user_id, meta_status")
       .eq("id", step.template_id ?? "").maybeSingle();
     if (!tpl || tpl.user_id !== adminId || tpl.meta_status !== "APPROVED") throw new Error("La plantilla de WhatsApp no existe o no está aprobada");
-    const params = (step.template_vars ?? []).map((t) => renderTemplate(t, vars) || " ");
+    const params = fitWaTemplateParams(str(tpl.body_text), (step.template_vars ?? []).map((t) => waTemplateParam(renderTemplate(t, vars))));
     message = { type: "template", template: { name: tpl.name, language: { code: tpl.language } } };
     if (params.length) message.template.components = [{ type: "body", parameters: params.map((text) => ({ type: "text", text })) }];
     content = str(tpl.body_text).replace(/\{\{(\d+)\}\}/g, (_, n) => params[Number(n) - 1] ?? "") || `Plantilla ${tpl.name}`;
@@ -318,25 +323,33 @@ async function doWhatsApp(step: Extract<Step, { type: "whatsapp" }>, vars: Vars)
     message = { type: "text", text: { body: content, preview_url: true } };
   }
 
-  const res = await fetch(`${GRAPH}/${cfg.phone_number_id}/messages`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${cfg.access_token}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ messaging_product: "whatsapp", ...recipientField(phone), ...message }),
-  });
-  const out = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const msg = out?.error?.message ?? `Meta ${res.status}`;
-    throw new Error(step.mode === "text" ? `WhatsApp: ${msg} (un texto libre solo llega si el contacto escribió en las últimas 24 h)` : `WhatsApp: ${msg}`);
-  }
-
-  // Queda en la bandeja de WhatsApp IA si ya hay conversación con ese número.
-  const { data: conv } = await supabase.from("crm_wa_conversations").select("id").eq("user_id", adminId).eq("phone", phone).maybeSingle();
-  if (conv?.id) {
-    await supabase.from("crm_wa_messages").insert({
-      conversation_id: conv.id, role: "assistant", content, origin: "automation",
-      wa_message_id: out?.messages?.[0]?.id ?? null, delivery_status: "sent",
+  const failures: string[] = [];
+  for (const phone of phones) {
+    const res = await fetch(`${GRAPH}/${cfg.phone_number_id}/messages`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${cfg.access_token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ messaging_product: "whatsapp", ...recipientField(phone), ...message }),
     });
-    await supabase.from("crm_wa_conversations").update({ last_message_at: new Date().toISOString() }).eq("id", conv.id);
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const msg = out?.error?.error_data?.details ?? out?.error?.message ?? `Meta ${res.status}`;
+      failures.push(phones.length > 1 ? `${phone}: ${msg}` : msg);
+      continue;
+    }
+
+    // Queda en la bandeja de WhatsApp IA si ya hay conversación con ese número.
+    const { data: conv } = await supabase.from("crm_wa_conversations").select("id").eq("user_id", adminId).eq("phone", phone).maybeSingle();
+    if (conv?.id) {
+      await supabase.from("crm_wa_messages").insert({
+        conversation_id: conv.id, role: "assistant", content, origin: "automation",
+        wa_message_id: out?.messages?.[0]?.id ?? null, delivery_status: "sent",
+      });
+      await supabase.from("crm_wa_conversations").update({ last_message_at: new Date().toISOString() }).eq("id", conv.id);
+    }
+  }
+  if (failures.length) {
+    const hint = step.mode === "text" ? " (un texto libre solo llega si la persona escribió en las últimas 24 h)" : "";
+    throw new Error(`WhatsApp: ${failures.join(" · ")}${hint}`.slice(0, 500));
   }
 }
 

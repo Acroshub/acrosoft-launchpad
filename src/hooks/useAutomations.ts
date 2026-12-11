@@ -51,7 +51,7 @@ export interface AdminWaTemplate {
   name: string;
   language: string;
   body_text: string | null;
-  variable_labels: Record<string, string> | null;
+  variable_labels: string[] | null;
 }
 
 const LIST_COLUMNS = "id, user_id, name, status, triggers, draft, runs_count, last_run_at, errors_count, last_error, last_error_at, updated_at";

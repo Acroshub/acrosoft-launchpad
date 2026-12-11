@@ -139,6 +139,8 @@ export const VARIABLES: VarDef[] = [
   { key: "cita.fecha_hora", label: "Fecha y hora", group: "cita" },
   { key: "cita.fecha", label: "Fecha", group: "cita" },
   { key: "cita.hora", label: "Hora", group: "cita" },
+  { key: "cita.direccion", label: "Dirección (calle, ciudad, estado)", group: "cita" },
+  { key: "cita.codigo_postal", label: "Código postal", group: "cita" },
   { key: "cita.calendario", label: "Calendario", group: "cita" },
   { key: "cita.estado", label: "Estado (confirmada / cancelada)", group: "cita" },
   { key: "cita.respuestas", label: "Respuestas del formulario de la cita", group: "cita" },
@@ -216,6 +218,23 @@ export function agendaDetailBlock(e: AgendaEntry): string {
   return [`${clock12(e.hour, e.minute)}: ${name}`, phone, address].filter(Boolean).join("\n");
 }
 
+/**
+ * Dirección de una cita a partir de las respuestas del formulario: calle, ciudad y estado juntos, y el código postal
+ * aparte (como {{contact.full_address}} y {{contact.postal_code}} en GoHighLevel).
+ */
+export function appointmentAddress(answers: { label: string; value: string }[]): { address: string; zip: string } {
+  const list = answers.filter((a) => a.value?.trim() && !EMAIL_RE_LABEL.test(a.label) && !PHONE_RE.test(a.label));
+  const used = new Set<number>();
+  const take = (re: RegExp) => {
+    const i = list.findIndex((a, idx) => !used.has(idx) && re.test(a.label));
+    if (i < 0) return "";
+    used.add(i);
+    return list[i].value.trim();
+  };
+  const [street, city, state, zip] = ADDRESS_PARTS.map(take);
+  return { address: [street, city, state].filter(Boolean).join(", "), zip };
+}
+
 /** Todas las citas del día, una por bloque y separadas por una línea en blanco. */
 export const agendaDetail = (entries: AgendaEntry[]) =>
   entries.length ? entries.map(agendaDetailBlock).join("\n\n") : "No hay citas para hoy.";
@@ -247,6 +266,53 @@ export function renderTemplate(text: string, vars: Vars): string {
 export function templateVariables(text: string): string[] {
   return Array.from(new Set(Array.from(text.matchAll(/\{\{\s*([^}]+?)\s*\}\}/g), (m) => m[1])));
 }
+
+// ─── Plantillas de WhatsApp ──────────────────────────────────────────────────────────────────────
+
+/** Meta limita el cuerpo de una plantilla, con las variables ya puestas, a 1024 caracteres. */
+export const WA_TEMPLATE_BODY_MAX = 1024;
+
+/**
+ * Valor de una variable de plantilla de WhatsApp. Meta rechaza (error 132018) los parámetros con saltos de línea,
+ * tabulaciones o más de 4 espacios seguidos, así que un texto de varias líneas se aplana: cada línea queda separada
+ * por « · » y cada bloque (línea en blanco de por medio) por « | ». Vacío = «-» (Meta tampoco acepta parámetros vacíos).
+ */
+export function waTemplateParam(text: string): string {
+  const flat = String(text ?? "")
+    .replace(/\r/g, "")
+    .split(/\n\s*\n/)
+    .map((block) => block.split("\n").map((l) => l.trim()).filter(Boolean).join(" · "))
+    .filter(Boolean)
+    .join(" | ")
+    .replace(/\t/g, " ")
+    .replace(/ {2,}/g, " ")
+    .trim();
+  return flat || "-";
+}
+
+/**
+ * Valores de las variables recortados para que el cuerpo completo no pase de `max` caracteres: se acorta el valor más
+ * largo (con «…») hasta que entre.
+ */
+export function fitWaTemplateParams(bodyText: string, params: string[], max = WA_TEMPLATE_BODY_MAX): string[] {
+  const out = [...params];
+  const fixed = String(bodyText ?? "").replace(/\{\{\d+\}\}/g, "").length;
+  let over = fixed + out.reduce((n, p) => n + p.length, 0) - max;
+  while (over > 0) {
+    let longest = 0;
+    out.forEach((p, i) => { if (p.length > out[longest].length) longest = i; });
+    const p = out[longest];
+    if (p.length <= 2) break;
+    const keep = Math.max(1, p.length - over - 1);
+    out[longest] = `${p.slice(0, keep).trimEnd()}…`;
+    over = fixed + out.reduce((n, x) => n + x.length, 0) - max;
+  }
+  return out;
+}
+
+/** Varios números de WhatsApp en un mismo campo, separados por coma, punto y coma o salto de línea. */
+export const splitPhones = (raw: string): string[] =>
+  Array.from(new Set(String(raw ?? "").split(/[,;\n]+/).map((p) => p.trim()).filter(Boolean)));
 
 // ─── Pasos ───────────────────────────────────────────────────────────────────────────────────────
 
