@@ -1075,25 +1075,27 @@ export const useDeleteStaff = () => {
   });
 };
 
-export const useInviteStaff = () => {
+/**
+ * Da acceso al CRM a un staff con una contraseña que pone quien lo agrega (Edge Function staff-access):
+ * sin correo de invitación. Sin contraseña solo vincula a alguien que ya tiene usuario.
+ */
+export const useStaffAccess = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ staffId, resend }: { staffId: string; resend?: boolean }) => {
+    mutationFn: async ({ staffId, password }: { staffId: string; password?: string }) => {
       const { data: { session } } = await supabase.auth.getSession();
-      const token = session?.access_token;
-      const dbUrl = import.meta.env.VITE_SUPABASE_URL;
-      const res = await fetch(`${dbUrl}/functions/v1/invite-staff-user`, {
+      const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/staff-access`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Authorization": `Bearer ${token}`,
+          "Authorization": `Bearer ${session?.access_token}`,
           "apikey": import.meta.env.VITE_SUPABASE_ANON_KEY,
         },
-        body: JSON.stringify({ staff_id: staffId, resend }),
+        body: JSON.stringify({ staff_id: staffId, ...(password ? { password } : {}) }),
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error ?? "Error al enviar invitación");
-      return json as { success?: boolean; linked?: boolean };
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error ?? "No se pudo dar acceso");
+      return json as { staff_user_id: string; created?: boolean; password_changed?: boolean; kept_password?: boolean };
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["crm_staff"] });

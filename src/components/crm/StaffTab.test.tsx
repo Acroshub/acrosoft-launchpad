@@ -10,16 +10,17 @@ let rows: any[] = [];
 const create = vi.fn(async (r: any) => ({ id: `new-${r.owner_user_id}`, ...r }));
 const update = vi.fn(async () => ({}));
 const remove = vi.fn(async () => ({}));
-const invite = vi.fn(async () => ({}));
+const access = vi.fn(async () => ({ staff_user_id: "u1" }));
+let contacts: any[] = [];
 
 vi.mock("@/hooks/useCrmData", () => ({
   useStaff: () => ({ data: rows, isLoading: false }),
   useCreateStaff: () => ({ mutateAsync: create }),
   useUpdateStaff: () => ({ mutateAsync: update }),
   useDeleteStaff: () => ({ mutateAsync: remove }),
-  useInviteStaff: () => ({ mutateAsync: invite }),
+  useStaffAccess: () => ({ mutateAsync: access }),
   useStaffItemOptions: () => ({ data: [] }),
-  useContacts: () => ({ data: [] }),
+  useContacts: () => ({ data: contacts }),
 }));
 vi.mock("@/hooks/useAuth", () => ({
   useAccountId: () => accountId,
@@ -44,7 +45,7 @@ const ana = (owner: string, extra = {}) => ({
 describe("StaffTab", () => {
   beforeEach(() => {
     email = "e.daniel.acero.r@gmail.com"; isMainAdmin = true; accountId = MAIN; rows = [];
-    create.mockClear(); update.mockClear(); remove.mockClear(); invite.mockClear();
+    create.mockClear(); update.mockClear(); remove.mockClear(); access.mockClear(); contacts = [];
   });
 
   it("agrupa las fichas de una persona y dice a qué accede y quién la agregó", () => {
@@ -63,7 +64,7 @@ describe("StaffTab", () => {
     fireEvent.click(gh);
     fireEvent.click(main);
     fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
-    await waitFor(() => expect(invite).toHaveBeenCalledWith({ staffId: "new-gh" }));
+    await waitFor(() => expect(access).toHaveBeenCalledWith({ staffId: "new-gh", password: undefined }));
     expect(create.mock.calls[0][0]).toMatchObject({ owner_user_id: GH, email: "ana@x.com" });
     expect(remove).toHaveBeenCalledWith({ id: "ana-main", name: "Ana" });
     expect(update).not.toHaveBeenCalled();
@@ -85,5 +86,24 @@ describe("StaffTab", () => {
     expect(screen.queryByTitle("Editar")).not.toBeInTheDocument();
     expect(screen.queryByTitle("Eliminar")).not.toBeInTheDocument();
     expect(screen.queryByText(/Accede a:/)).not.toBeInTheDocument();
+  });
+
+  it("al editar, una contraseña nueva se aplica a su ficha", async () => {
+    rows = [ana(MAIN, { staff_user_id: "u1" })];
+    render(<StaffTab />);
+    fireEvent.click(screen.getByTitle("Editar"));
+    expect(screen.getByText("Usuario para entrar")).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText("Sin cambios"), { target: { value: "corta" } });
+    expect(screen.getByRole("button", { name: "Guardar cambios" })).toBeDisabled();
+    fireEvent.change(screen.getByPlaceholderText("Sin cambios"), { target: { value: "nueva-clave-1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
+    await waitFor(() => expect(access).toHaveBeenCalledWith({ staffId: "ana-main", password: "nueva-clave-1" }));
+  });
+
+  it("muestra el teléfono como usuario del staff sin correo", () => {
+    rows = [ana(MAIN, { name: "Natalia", email: "34653056234@staff.acrosoftlabs.com", phone: "+34 653056234" })];
+    render(<StaffTab />);
+    expect(screen.getByText("+34 653056234")).toBeInTheDocument();
+    expect(screen.queryByText(/staff\.acrosoftlabs\.com/)).not.toBeInTheDocument();
   });
 });

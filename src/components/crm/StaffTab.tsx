@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { Loader2, Users, Plus, Trash2, Mail, Pencil, ToggleLeft, ToggleRight, Send } from "lucide-react";
+import { Loader2, Users, Plus, Trash2, Mail, Phone, Pencil, ToggleLeft, ToggleRight, Eye, EyeOff } from "lucide-react";
 import {
-  useStaff, useCreateStaff, useUpdateStaff, useDeleteStaff, useInviteStaff, useStaffItemOptions, useContacts,
+  useStaff, useCreateStaff, useUpdateStaff, useDeleteStaff, useStaffAccess, useStaffItemOptions, useContacts,
 } from "@/hooks/useCrmData";
 import { useAccountId, useCurrentUser, useIsMainAdmin } from "@/hooks/useAuth";
 import { useAccount } from "@/hooks/accountContext";
@@ -15,6 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import DeleteConfirmDialog from "@/components/shared/DeleteConfirmDialog";
+import { MIN_STAFF_PASSWORD, staffLoginId, staffPhoneEmail } from "@/lib/staffLogin";
 
 const SUPER_ADMIN_EMAIL = "e.daniel.acero.r@gmail.com";
 
@@ -352,7 +353,7 @@ const StaffDialog = ({
   /** Fichas de la persona que se edita (una por cuenta); vacío al agregar */
   rows: CrmStaff[];
   accounts: AssignableAccount[];
-  onSave: (basics: StaffBasics, access: Record<string, AccountPerms | null>) => void;
+  onSave: (basics: StaffBasics, access: Record<string, AccountPerms | null>, password: string) => void;
   isSaving: boolean;
 }) => {
   const initial = rows[0];
@@ -371,18 +372,35 @@ const StaffDialog = ({
       return [a.id, row ? permsFrom(row) : !multi ? permsFrom() : null];
     })));
 
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+
+  // Con qué entra: el correo del contacto o, si no tiene, su teléfono (con un correo interno detrás).
+  const newLoginEmail = selectedContact ? (selectedContact.email?.trim() || staffPhoneEmail(selectedContact.phone)) : null;
+  const loginId = initial
+    ? staffLoginId({ email: initial.email, phone })
+    : selectedContact
+      ? (selectedContact.email?.trim()
+          ? { kind: "email" as const, value: selectedContact.email.trim() }
+          : { kind: "phone" as const, value: selectedContact.phone?.trim() ?? "" })
+      : null;
+  const hasLogin = rows.some((r) => r.staff_user_id);
+  const passwordOk = password.length >= MIN_STAFF_PASSWORD;
+
   const hasAccess = Object.values(access).some(Boolean);
-  const canSubmit = hasAccess && (initial ? !!name.trim() : !!selectedContact?.email);
+  const canSubmit = hasAccess && (initial
+    ? !!name.trim() && (!password || passwordOk)
+    : !!newLoginEmail && passwordOk);
 
   const handleSubmit = () => {
     if (!canSubmit) return;
     onSave({
       contact_id:  initial ? (initial.contact_id ?? null) : selectedContact!.id,
       name:        initial ? name.trim() : selectedContact!.name,
-      email:       initial ? initial.email : selectedContact!.email!,
+      email:       initial ? initial.email : newLoginEmail!,
       description: description.trim() || null,
       phone:       initial ? (phone.trim() || null) : selectedContact!.phone,
-    }, access);
+    }, access, password);
   };
 
   return (
@@ -403,15 +421,13 @@ const StaffDialog = ({
                   contacts={contacts}
                   value={selectedContactId}
                   onChange={setSelectedContactId}
-                  requireEmail
                   placeholder="Buscar contacto por nombre, correo o teléfono..."
                 />
-                {selectedContact && !selectedContact.email && (
+                {selectedContact && !newLoginEmail && (
                   <p className="text-[10px] text-destructive mt-1">
-                    Este contacto no tiene correo — agrégale uno desde Contactos antes de invitarlo como staff.
+                    Este contacto no tiene correo ni teléfono: agrégale uno desde Contactos.
                   </p>
                 )}
-                <p className="text-[10px] text-muted-foreground/60 mt-1">Se enviará un email de invitación para establecer contraseña.</p>
               </div>
             ) : (
               <>
@@ -419,12 +435,43 @@ const StaffDialog = ({
                   <label className="text-xs font-medium text-muted-foreground mb-1 block">Nombre *</label>
                   <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nombre completo" className="h-9" />
                 </div>
-                <div>
-                  <label className="text-xs font-medium text-muted-foreground mb-1 block">Email</label>
-                  <Input value={initial.email} type="email" className="h-9" disabled />
-                </div>
               </>
             )}
+            {loginId && (initial || newLoginEmail) && (
+              <div>
+                <label className="text-xs font-medium text-muted-foreground mb-1 block">Usuario para entrar</label>
+                <div className="flex items-center gap-2 h-9 px-3 rounded-md border bg-secondary/40 text-sm text-muted-foreground">
+                  {loginId.kind === "email" ? <Mail size={13} className="shrink-0" /> : <Phone size={13} className="shrink-0" />}
+                  <span className="truncate">{loginId.value || "—"}</span>
+                </div>
+              </div>
+            )}
+            <div>
+              <label className="text-xs font-medium text-muted-foreground mb-1 block">
+                {initial && hasLogin ? "Nueva contraseña" : "Contraseña *"}
+              </label>
+              <div className="relative">
+                <Input
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="new-password"
+                  placeholder={initial && hasLogin ? "Sin cambios" : `Mínimo ${MIN_STAFF_PASSWORD} caracteres`}
+                  className="h-9 pr-9"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground"
+                  title={showPassword ? "Ocultar" : "Mostrar"}
+                >
+                  {showPassword ? <EyeOff size={14} /> : <Eye size={14} />}
+                </button>
+              </div>
+              {password && !passwordOk && (
+                <p className="text-[10px] text-amber-600 mt-1">Mínimo {MIN_STAFF_PASSWORD} caracteres.</p>
+              )}
+            </div>
             <div>
               <label className="text-xs font-medium text-muted-foreground mb-1 block">Rol / Cargo</label>
               <Input value={description} onChange={(e) => setDesc(e.target.value)} placeholder="Ej: Asistente, Coordinador..." className="h-9" />
@@ -486,7 +533,7 @@ const STATUS_STYLE: Record<CrmStaff["status"], string> = {
   inactive: "bg-secondary text-muted-foreground border-border",
 };
 const STATUS_LABEL: Record<CrmStaff["status"], string> = {
-  invited:  "Invitado",
+  invited:  "Sin acceso",
   active:   "Activo",
   inactive: "Inactivo",
 };
@@ -526,16 +573,15 @@ const StaffTab = () => {
   const createStaff = useCreateStaff();
   const updateStaff = useUpdateStaff();
   const deleteStaff = useDeleteStaff();
-  const inviteStaff = useInviteStaff();
+  const staffAccess = useStaffAccess();
 
   const [showCreate, setShowCreate] = useState(false);
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [deleteKey, setDeleteKey]   = useState<string | null>(null);
-  const [invitingKey, setInvitingKey] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const editing = people.find((p) => p.key === editingKey);
 
-  const handleSave = async (current: CrmStaff[], basics: StaffBasics, access: Record<string, AccountPerms | null>) => {
+  const handleSave = async (current: CrmStaff[], basics: StaffBasics, access: Record<string, AccountPerms | null>, password: string) => {
     setSaving(true);
     try {
       // Si el correo ya tenía fichas (en otras cuentas), se completan en vez de duplicarse.
@@ -556,28 +602,25 @@ const StaffTab = () => {
       setShowCreate(false);
       setEditingKey(null);
 
-      let failed = false;
-      for (const row of created) {
-        try { await inviteStaff.mutateAsync({ staffId: row.id }); } catch { failed = true; }
+      // Acceso: la ficha nueva (o la existente si cambió la contraseña) queda con usuario y contraseña.
+      const target = created[0] ?? (password ? current.find((r) => access[r.owner_user_id]) ?? current[0] : undefined);
+      if (!target) {
+        toast.success("Staff actualizado");
+        return;
       }
-      if (failed) toast.error("Se guardó, pero no se pudo enviar la invitación. Usa 'Re-enviar'.");
-      else toast.success(current.length ? "Staff actualizado" : "Staff agregado. Si es nuevo, le llegará un correo de invitación.");
+      const login = staffLoginId({ email: basics.email, phone: basics.phone }).value;
+      try {
+        const result = await staffAccess.mutateAsync({ staffId: target.id, password: password || undefined });
+        if (result.kept_password) toast.success(`Listo. ${basics.name} ya tenía cuenta propia: entra con su contraseña de siempre.`);
+        else if (!current.length) toast.success(`Staff agregado. Entra con ${login} y la contraseña que pusiste.`);
+        else toast.success(password ? "Staff actualizado y contraseña cambiada" : "Staff actualizado");
+      } catch (e) {
+        toast.error(`Se guardó, pero no se pudo dar acceso: ${(e as Error).message}. Vuelve a poner la contraseña en Editar.`);
+      }
     } catch {
       toast.error("Error al guardar el staff");
     } finally {
       setSaving(false);
-    }
-  };
-
-  const handleResendInvite = async (key: string, row: CrmStaff) => {
-    setInvitingKey(key);
-    try {
-      const result = await inviteStaff.mutateAsync({ staffId: row.id, resend: true });
-      toast.success(result.linked ? "Cuenta existente vinculada correctamente." : "Invitación re-enviada.");
-    } catch (e) {
-      toast.error((e as Error).message ?? "Error al re-enviar invitación");
-    } finally {
-      setInvitingKey(null);
     }
   };
 
@@ -621,7 +664,7 @@ const StaffTab = () => {
         <StaffDialog
           open rows={[]} accounts={accounts} isSaving={saving}
           onOpenChange={setShowCreate}
-          onSave={(basics, access) => handleSave([], basics, access)}
+          onSave={(basics, access, password) => handleSave([], basics, access, password)}
         />
       )}
 
@@ -629,7 +672,7 @@ const StaffTab = () => {
         <StaffDialog
           open rows={editing.rows} accounts={accounts} isSaving={saving}
           onOpenChange={(v) => { if (!v) setEditingKey(null); }}
-          onSave={(basics, access) => handleSave(editing.rows, basics, access)}
+          onSave={(basics, access, password) => handleSave(editing.rows, basics, access, password)}
         />
       )}
 
@@ -656,7 +699,7 @@ const StaffTab = () => {
             {people.map(({ key, rows: list, first, status }) => {
               // El dueño de una subcuenta ve el staff de la agencia, pero no lo toca.
               const readOnly = !isSuperAdminUser && list.some((r) => r.added_by_agency);
-              const invited = list.find((r) => r.status === "invited");
+              const login = staffLoginId(first);
               return (
                 <div key={key} className="px-5 py-4 flex items-center gap-3">
                   <div className="w-9 h-9 rounded-xl bg-secondary flex items-center justify-center text-xs font-semibold shrink-0">
@@ -671,8 +714,10 @@ const StaffTab = () => {
                       </Badge>
                     </div>
                     <div className="flex items-center gap-2 mt-0.5">
-                      <Mail size={11} className="text-muted-foreground/50 shrink-0" />
-                      <p className="text-xs text-muted-foreground truncate">{first.email}</p>
+                      {login.kind === "email"
+                        ? <Mail size={11} className="text-muted-foreground/50 shrink-0" />
+                        : <Phone size={11} className="text-muted-foreground/50 shrink-0" />}
+                      <p className="text-xs text-muted-foreground truncate">{login.value}</p>
                       {first.description && (
                         <span className="text-[10px] text-muted-foreground/50 truncate">· {first.description}</span>
                       )}
@@ -689,16 +734,6 @@ const StaffTab = () => {
 
                   {!readOnly && (
                     <div className="flex items-center gap-1 shrink-0">
-                      {invited && (
-                        <button
-                          onClick={() => handleResendInvite(key, invited)}
-                          disabled={invitingKey === key}
-                          className="p-1.5 rounded-lg hover:bg-secondary transition-colors text-muted-foreground"
-                          title="Re-enviar invitación"
-                        >
-                          {invitingKey === key ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
-                        </button>
-                      )}
                       {status !== "invited" && (
                         <button
                           onClick={() => toggleActive(list, status === "inactive" ? "active" : "inactive")}
