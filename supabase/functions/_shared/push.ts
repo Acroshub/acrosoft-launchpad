@@ -49,6 +49,9 @@ export async function sendPushToUsers(
       await webpush.sendNotification(
         { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth_key } },
         json,
+        // Sin Urgency, Apple lo trata como «normal» y el iPhone puede retrasarlo o no mostrarlo
+        // (bajo consumo, Enfoque). Todos estos avisos son alertas: prioridad alta y válidos 24 h.
+        { urgency: "high", TTL: 86_400 },
       );
       successCount++;
     } catch (err) {
