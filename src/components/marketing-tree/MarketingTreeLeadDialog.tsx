@@ -14,6 +14,7 @@ import {
 import type { MarketingTreeForm, MarketingTreeVariant } from "@/lib/marketingTreeConfig";
 import { isEstimadosPreview } from "@/lib/estimadosPreview";
 import { trackMetaEvent } from "@/lib/metaPixel";
+import { getMetaBrowserIds, setMetaAdvancedMatching } from "@/lib/metaMatching";
 import { uuid } from "@/lib/uuid";
 
 // Popup de /marketing-tree, el MISMO en las dos versiones del split test: formulario de 1 paso y, al guardar, la ventana para confirmar por WhatsApp.
@@ -51,11 +52,17 @@ const MarketingTreeLeadDialog = ({ open, onOpenChange, variant }: Props) => {
   /** Lead una sola vez, y solo si el pedido es nuevo (un WhatsApp repetido no cuenta como lead nuevo). */
   const leadSent = useRef(false);
   const newLead = useRef(false);
+  /** Mismo id para el Lead del pixel y el de la Conversions API (el servidor lo recibe en `tracking`): así Meta cuenta uno solo. */
+  const leadEventId = useRef(uuid());
 
   useEffect(() => {
     if (!done || IS_DEMO || !MARKETING_TREE_PIXEL_ID || leadSent.current || !newLead.current) return;
     leadSent.current = true;
-    try { trackMetaEvent("Lead", marketingTreeEventParams(variant), uuid(), MARKETING_TREE_PIXEL_ID); } catch { /* no crítico */ }
+    try {
+      // Coincidencia avanzada: los datos del formulario viajan (hasheados por el pixel) con el Lead.
+      setMetaAdvancedMatching(MARKETING_TREE_PIXEL_ID, form);
+      trackMetaEvent("Lead", marketingTreeEventParams(variant), leadEventId.current, MARKETING_TREE_PIXEL_ID);
+    } catch { /* no crítico */ }
   }, [done]);
 
   const set = (k: keyof MarketingTreeForm, v: string) => { setForm((f) => ({ ...f, [k]: v })); setError(""); };
@@ -70,7 +77,8 @@ const MarketingTreeLeadDialog = ({ open, onOpenChange, variant }: Props) => {
     try {
       if (IS_DEMO) { await new Promise((r) => setTimeout(r, 700)); }
       else {
-        const r = await callFn({ ...buildMarketingTreeBody(form), ...(variant ? { variant } : {}) });
+        const tracking = { event_id: leadEventId.current, ...getMetaBrowserIds(), url: window.location.href };
+        const r = await callFn({ ...buildMarketingTreeBody(form), ...(variant ? { variant } : {}), tracking });
         if (r.status === 429) throw new Error("Demasiados intentos. Prueba de nuevo en un rato.");
         if (r.status !== 200 || !r.json?.ok) throw new Error(r.json?.error ?? SEND_ERROR);
         newLead.current = !r.json.already;

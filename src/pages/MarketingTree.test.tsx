@@ -74,7 +74,12 @@ describe("/marketing-tree", () => {
 
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toContain("/functions/v1/marketing-tree-request");
-    expect(JSON.parse(init.body)).toEqual({ name: "Carlos Ramírez", business: "Ramírez Tree Service", location: "Houston, TX 77002", whatsapp: "+1 713 555 0101" });
+    const sent = JSON.parse(init.body);
+    const { tracking, ...datos } = sent;
+    expect(datos).toEqual({ name: "Carlos Ramírez", business: "Ramírez Tree Service", location: "Houston, TX 77002", whatsapp: "+1 713 555 0101" });
+    // Conversions API: el servidor recibe el MISMO event_id con el que sale el Lead del pixel (así Meta deduplica).
+    expect(tracking.event_id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(tracking.url).toContain("/marketing-tree");
 
     const wa = new URL((screen.getByTestId("confirmar-whatsapp") as HTMLAnchorElement).href);
     expect(wa.host + wa.pathname).toBe("wa.me/59157697071");
@@ -82,6 +87,33 @@ describe("/marketing-tree", () => {
     for (const dato of ["Carlos Ramírez", "Ramírez Tree Service", "Houston, TX 77002", "+1 713 555 0101"]) expect(msg).toContain(dato);
 
     await waitFor(() => expect(px.track.mock.calls.filter((c) => c[0] === "Lead")).toHaveLength(1));
+    expect(px.track.mock.calls.find((c) => c[0] === "Lead")?.[2]).toBe(tracking.event_id);
+  });
+
+  it("coincidencia avanzada: antes del Lead vuelve a iniciar el pixel con los datos de la persona", async () => {
+    const fbq = vi.fn();
+    (window as unknown as { fbq: unknown }).fbq = fbq;
+    try {
+      render(<MarketingTree />);
+      abrir();
+      llenar();
+      fireEvent.click(enviar());
+      await screen.findByTestId("marketing-pedido-recibido");
+      await waitFor(() => expect(px.track.mock.calls.filter((c) => c[0] === "Lead")).toHaveLength(1));
+      expect(fbq).toHaveBeenCalledWith("init", "1013028214851437", {
+        fn: "carlos", ln: "ramírez", ph: "17135550101", country: "us", ct: "houston", st: "tx", zp: "77002",
+      });
+    } finally { delete (window as unknown as { fbq?: unknown }).fbq; }
+  });
+
+  it("un WhatsApp repetido (already) no manda Lead", async () => {
+    fetchMock.mockResolvedValue({ status: 200, json: async () => ({ ok: true, already: true }) });
+    render(<MarketingTree />);
+    abrir();
+    llenar();
+    fireEvent.click(enviar());
+    await screen.findByTestId("marketing-pedido-recibido");
+    expect(px.track.mock.calls.filter((c) => c[0] === "Lead")).toHaveLength(0);
   });
 
   it("si falla el guardado muestra el error y no pasa a confirmar", async () => {

@@ -79,3 +79,16 @@ export function buildSubmissionData(v: MarketingTreeRequest): Record<string, str
     ...(v.email ? { [MT_FIELD.email]: v.email } : {}),
   };
 }
+
+/** Pixel de Meta de la landing (el mismo de las demás landings tree; un test verifica que coincida con el del front). */
+export const MARKETING_TREE_PIXEL_ID = "1013028214851437";
+
+/** `custom_data` del Lead: igual a `marketingTreeEventParams` del front (un test lo verifica) para que navegador y servidor cuenten lo mismo. */
+export function marketingTreeLeadCustomData(variant: MarketingTreeVariant | null): Record<string, unknown> {
+  return {
+    content_name: "Marketing para negocios de tree service · 1 mes gratis",
+    content_ids: [MARKETING_TREE_SLUG],
+    content_category: "marketing",
+    ...(variant ? { ab_variant: variant } : {}),
+  };
+}

@@ -8,9 +8,10 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { PUBLIC_CORS_HEADERS } from "../_shared/cors.ts";
 import { emitFormSubmitted } from "../_shared/automation-events.ts";
 import {
-  MARKETING_TREE_DEDUPE_DAYS, MARKETING_TREE_SLUG, MARKETING_TREE_TAG, MT_FIELD, buildSubmissionData, parseMarketingTreeRequest,
-  parseVariant, parseVisitorId, withVariantTag,
+  MARKETING_TREE_DEDUPE_DAYS, MARKETING_TREE_PIXEL_ID, MARKETING_TREE_SLUG, MARKETING_TREE_TAG, MT_FIELD, buildSubmissionData,
+  marketingTreeLeadCustomData, parseMarketingTreeRequest, parseVariant, parseVisitorId, withVariantTag,
 } from "../_shared/marketing-tree.ts";
+import { buildUserData, parseTracking, sendCapiEvent } from "../_shared/meta-capi.ts";
 
 const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
@@ -110,6 +111,24 @@ Deno.serve(async (req) => {
 
     // Avisos (push al superadmin, etc.): los maneja la automatización de este formulario en Comunicaciones.
     await emitFormSubmitted(supabase, { form, data, email: v.email || null, phone: v.whatsapp || null });
+
+    // Lead por Conversions API: solo para pedidos nuevos (el WhatsApp repetido ya salió arriba) y con el event_id del navegador, para que Meta deduplique
+    // con el Lead del pixel. El token es el del pixel del kit de estimados (el mismo pixel que usa esta landing). Sin token configurado o sin event_id (página vieja) no se manda nada. Un fallo de Meta nunca afecta al pedido.
+    const tracking = parseTracking(body);
+    const capiToken = Deno.env.get("META_CAPI_ACCESS_TOKEN_ESTIMADOS");
+    if (tracking && capiToken) {
+      const userData = await buildUserData({
+        name: v.name, whatsapp: v.whatsapp, location: v.location, email: v.email,
+        ip, userAgent: req.headers.get("user-agent") ?? "", fbp: tracking.fbp, fbc: tracking.fbc,
+      });
+      const ok = await sendCapiEvent({
+        pixelId: MARKETING_TREE_PIXEL_ID, accessToken: capiToken, eventName: "Lead", eventId: tracking.eventId, sourceUrl: tracking.sourceUrl,
+        userData, customData: marketingTreeLeadCustomData(variant),
+      });
+      console.log(`CAPI Lead ${ok ? "enviado" : "falló"}; user_data: ${Object.keys(userData).join(",")}; fbp/fbc: ${tracking.fbp ? "sí" : "no"}/${tracking.fbc ? "sí" : "no"}`);
+    } else {
+      console.log(`CAPI Lead omitido: ${capiToken ? "sin event_id del navegador" : "sin token META_CAPI_ACCESS_TOKEN_ESTIMADOS"}`);
+    }
 
     return respond({ ok: true });
   } catch (e) {
