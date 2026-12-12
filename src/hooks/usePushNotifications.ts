@@ -39,6 +39,10 @@ const STATUS_QUERY_KEY = ["push_subscription_status"];
 // RPC (SECURITY DEFINER) en vez de upsert directo: si el mismo endpoint de navegador
 // ya estaba asociado a otro usuario (dispositivo compartido), reasigna la fila al
 // usuario actual en vez de chocar contra la RLS policy "owner" con un unique-violation.
+// Última suscripción que este dispositivo guardó en la base. Si el navegador la cambia por su cuenta (iOS lo
+// hace), la vieja se borra: Apple puede seguir aceptándola y el mismo teléfono recibiría cada aviso dos veces.
+const SAVED_ENDPOINT_KEY = "crm_push_endpoint";
+
 async function saveSubscription(subscription: PushSubscription) {
   const json = subscription.toJSON();
   const { error } = await supabase.rpc("upsert_push_subscription", {
@@ -49,6 +53,14 @@ async function saveSubscription(subscription: PushSubscription) {
     p_user_agent: navigator.userAgent,
   });
   if (error) throw error;
+
+  const previous = localStorage.getItem(SAVED_ENDPOINT_KEY);
+  if (previous && previous !== json.endpoint) {
+    // RLS ("owner") limita el borrado a las filas propias.
+    const { error: delError } = await supabase.from("crm_push_subscriptions").delete().eq("endpoint", previous);
+    if (delError) console.warn("No se pudo borrar la suscripción push anterior:", delError.message);
+  }
+  localStorage.setItem(SAVED_ENDPOINT_KEY, json.endpoint!);
 }
 
 /**
@@ -141,6 +153,7 @@ export const useUnsubscribeFromPush = () => {
       // aunque el endpoint coincida con el de otro dispositivo/usuario no afecta nada ajeno.
       const { error } = await supabase.from("crm_push_subscriptions").delete().eq("endpoint", endpoint);
       if (error) throw error;
+      localStorage.removeItem(SAVED_ENDPOINT_KEY);
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["crm_push_subscriptions"] });
