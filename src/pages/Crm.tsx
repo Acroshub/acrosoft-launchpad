@@ -9,6 +9,7 @@ import {
 import AcrosoftLogo from "@/components/shared/AcrosoftLogo";
 import { useCurrentUser, signOut, useStaffPermissions, useIsMainAdmin, useIsAgencyAdmin } from "@/hooks/useAuth";
 import { useAccount } from "@/hooks/accountContext";
+import { usePushSubscriptionSync } from "@/hooks/usePushNotifications";
 import { AccountProvider } from "@/hooks/AccountProvider";
 import AccountSwitcher from "@/components/crm/AccountSwitcher";
 import CrmOverview from "@/components/crm/CrmOverview";
@@ -59,6 +60,7 @@ const navItems: NavItem[] = [
 const CrmApp = () => {
   const navigate = useNavigate();
   const { user } = useCurrentUser();
+  usePushSubscriptionSync();
   const { isStaff, navItems: allowedNavItems, can } = useStaffPermissions();
   const { data: businessProfile } = useBusinessProfile();
   const { data: myClientAccount, isLoading: accountLoading } = useMyClientAccount();

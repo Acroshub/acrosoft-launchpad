@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import { useCurrentUser } from "@/hooks/useAuth";
@@ -34,6 +35,41 @@ export function isPushSupported() {
 }
 
 const STATUS_QUERY_KEY = ["push_subscription_status"];
+
+// RPC (SECURITY DEFINER) en vez de upsert directo: si el mismo endpoint de navegador
+// ya estaba asociado a otro usuario (dispositivo compartido), reasigna la fila al
+// usuario actual en vez de chocar contra la RLS policy "owner" con un unique-violation.
+async function saveSubscription(subscription: PushSubscription) {
+  const json = subscription.toJSON();
+  const { error } = await supabase.rpc("upsert_push_subscription", {
+    p_endpoint: json.endpoint!,
+    p_p256dh: json.keys!.p256dh,
+    p_auth: json.keys!.auth,
+    p_device_type: detectDeviceType(),
+    p_user_agent: navigator.userAgent,
+  });
+  if (error) throw error;
+}
+
+/**
+ * Al abrir el CRM, vuelve a guardar la suscripción push de este dispositivo.
+ *
+ * El navegador (sobre todo iOS) puede cambiar la suscripción por su cuenta, y el estado de arriba solo mira el
+ * dispositivo: la pantalla decía «activadas» mientras la base seguía con la suscripción vieja, y los push iban
+ * a un destino que Apple acepta pero que el teléfono ya no muestra. Guardar es idempotente (mismo endpoint = misma fila).
+ */
+export const usePushSubscriptionSync = () => {
+  const { user } = useCurrentUser();
+  useEffect(() => {
+    if (!user || !isPushSupported() || Notification.permission !== "granted") return;
+    let cancelled = false;
+    navigator.serviceWorker.ready
+      .then((registration) => registration.pushManager.getSubscription())
+      .then((sub) => { if (sub && !cancelled) return saveSubscription(sub); })
+      .catch((err) => console.warn("No se pudo sincronizar la suscripción push:", err));
+    return () => { cancelled = true; };
+  }, [user]);
+};
 
 /** Estado de la suscripción push del dispositivo actual (solo lado cliente, no consulta la DB). */
 export const usePushSubscriptionStatus = () => {
@@ -77,19 +113,7 @@ export const useSubscribeToPush = () => {
         });
       }
 
-      const json = subscription.toJSON();
-      // RPC (SECURITY DEFINER) en vez de upsert directo: si el mismo endpoint de navegador
-      // ya estaba asociado a otro usuario (dispositivo compartido), reasigna la fila al
-      // usuario actual en vez de chocar contra la RLS policy "owner" con un unique-violation.
-      const { error } = await supabase.rpc("upsert_push_subscription", {
-        p_endpoint: json.endpoint!,
-        p_p256dh: json.keys!.p256dh,
-        p_auth: json.keys!.auth,
-        p_device_type: detectDeviceType(),
-        p_user_agent: navigator.userAgent,
-      });
-      if (error) throw error;
-
+      await saveSubscription(subscription);
       return subscription;
     },
     onSuccess: () => {
