@@ -147,6 +147,36 @@ const IdentifierField = ({
   );
 };
 
+// ─── Consentimiento de SMS ────────────────────────────────────────────────────
+// El calendario guarda la prueba completa en custom_fields._sms_consent (texto legal, teléfono, fecha, calendario).
+// En la ficha solo importa si marcó el check o no; la fecha queda en el tooltip.
+const SmsConsentRow = ({ customFields }: { customFields: unknown }) => {
+  const consent = ((customFields ?? {}) as Record<string, unknown>)._sms_consent as { granted_at?: string } | undefined;
+  const accepted = !!consent;
+  const when = consent?.granted_at
+    ? new Date(consent.granted_at).toLocaleDateString("es-ES", { day: "numeric", month: "short", year: "numeric" })
+    : null;
+  return (
+    <div
+      className="rounded-xl border border-border/60 bg-secondary/40 px-3 py-2 flex items-center gap-2"
+      title={accepted ? `Aceptó recibir SMS${when ? ` el ${when}` : ""}` : "No marcó el check de SMS"}
+    >
+      <MessageSquare size={13} className="shrink-0 text-muted-foreground" />
+      <span className="text-xs text-muted-foreground flex-1">SMS</span>
+      {accepted ? (
+        <span className="flex items-center gap-1 text-xs font-semibold text-emerald-600">
+          <Check size={12} /> Aceptó
+        </span>
+      ) : (
+        <span className="text-xs text-muted-foreground/60">No aceptó</span>
+      )}
+    </div>
+  );
+};
+
+/** Claves internas de custom_fields (empiezan con «_», p. ej. _sms_consent): no son respuestas, no se listan como campos. */
+const isInternalField = (key: string) => key.startsWith("_");
+
 // ─── Contact Notes Thread ─────────────────────────────────────────────────────
 const ContactNotesThread = ({ contactId, canEdit }: { contactId: string; canEdit: boolean }) => {
   const { data: notes = [], isLoading } = useContactNotes(contactId);
@@ -1484,6 +1514,7 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
                     canEdit={canEdit}
                     onSave={(v) => updateContact.mutateAsync({ id: detail.id, phone: v || null }).then(() => {})}
                   />
+                  {detail.phone && <SmsConsentRow customFields={detail.custom_fields} />}
                 </div>
                 <SaasAccessPanel
                   key={detail.id}
@@ -1540,7 +1571,7 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
                   );
                 })()}
                 {(() => {
-                  const flatFields = Object.entries((detail.custom_fields as Record<string, unknown>) ?? {}).filter(([k, v]) => !UUID_RE.test(k) && v !== null && v !== undefined && v !== "");
+                  const flatFields = Object.entries((detail.custom_fields as Record<string, unknown>) ?? {}).filter(([k, v]) => !UUID_RE.test(k) && !isInternalField(k) && v !== null && v !== undefined && v !== "");
                   if (flatFields.length === 0) return null;
                   return (
                     <div>
@@ -1781,6 +1812,7 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
                         canEdit={canEdit}
                         onSave={(v) => updateContact.mutateAsync({ id: detail.id, phone: v || null }).then(() => {})}
                       />
+                      {detail.phone && <SmsConsentRow customFields={detail.custom_fields} />}
                     </div>
 
                     <SaasAccessPanel
@@ -1858,7 +1890,7 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
                   {(() => {
                     const flatFields = Object.entries(
                       (detail.custom_fields as Record<string, unknown>) ?? {}
-                    ).filter(([k, v]) => !UUID_RE.test(k) && v !== null && v !== undefined && v !== "");
+                    ).filter(([k, v]) => !UUID_RE.test(k) && !isInternalField(k) && v !== null && v !== undefined && v !== "");
                     if (flatFields.length === 0) return null;
                     return (
                       <div>
