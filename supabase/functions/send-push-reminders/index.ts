@@ -55,7 +55,7 @@ Deno.serve(async (req) => {
         failed++;
         await markFailed(r.id, res.recipients === 0
           ? "No hay ningún dispositivo con las notificaciones activadas"
-          : "Ningún dispositivo recibió la notificación");
+          : `Ningún dispositivo recibió la notificación (${res.errors.join(" · ")})`.slice(0, 500));
       }
     } catch (e) {
       failed++;

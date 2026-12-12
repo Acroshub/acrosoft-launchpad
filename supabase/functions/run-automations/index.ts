@@ -250,11 +250,15 @@ async function doPush(step: Extract<Step, { type: "push" }>, run: RunRow, vars: 
     for (const s of data ?? []) if (s.staff_user_id) ids.add(s.staff_user_id as string);
   }
   if (!ids.size) throw new Error("La notificación push no tiene a quién enviarse");
-  await sendPushToUsers(supabase, [...ids], {
+  const res = await sendPushToUsers(supabase, [...ids], {
     title: (renderTemplate(step.title, vars) || "Aviso").slice(0, 100),
     body: renderTemplate(step.body, vars).slice(0, 180),
     url: renderTemplate(step.url ?? "", vars).trim() || "/crm",
   });
+  // Antes el resultado se ignoraba: si ningún dispositivo la recibía, no quedaba rastro.
+  console.log(`[run-automations] ${run.automation_id}: push ${res.successCount}/${res.recipients}${res.errors.length ? ` · ${res.errors.join(" · ")}` : ""}`);
+  if (res.recipients === 0) throw new Error("Push: no hay ningún dispositivo con las notificaciones activadas (Inicio › activar notificaciones)");
+  if (res.successCount === 0) throw new Error(`Push: ningún dispositivo la recibió (${res.errors.join(" · ")})`.slice(0, 500));
 }
 
 const EMAIL_RE = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;

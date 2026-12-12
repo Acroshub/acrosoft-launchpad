@@ -27,8 +27,8 @@ export async function sendPushToUsers(
   supabase: SupabaseClient,
   userIds: string[] | null,
   payload: { title: string; body: string; url?: string },
-): Promise<{ recipients: number; successCount: number; failureCount: number }> {
-  if (userIds && userIds.length === 0) return { recipients: 0, successCount: 0, failureCount: 0 };
+): Promise<{ recipients: number; successCount: number; failureCount: number; errors: string[] }> {
+  if (userIds && userIds.length === 0) return { recipients: 0, successCount: 0, failureCount: 0, errors: [] };
   ensureVapid();
 
   let query = supabase.from("crm_push_subscriptions").select("id, endpoint, p256dh, auth_key");
@@ -41,6 +41,8 @@ export async function sendPushToUsers(
   let successCount = 0;
   let failureCount = 0;
   const expiredIds: string[] = [];
+  // Respuesta del servicio de push (Apple, Google, Mozilla) cuando rechaza el envío: «403 BadJwtToken», etc.
+  const errors: string[] = [];
 
   const sendOne = async (sub: PushSubscriptionRow) => {
     try {
@@ -51,8 +53,10 @@ export async function sendPushToUsers(
       successCount++;
     } catch (err) {
       failureCount++;
-      const statusCode = (err as { statusCode?: number })?.statusCode;
+      const { statusCode, body, message } = err as { statusCode?: number; body?: string; message?: string };
       if (statusCode === 404 || statusCode === 410) expiredIds.push(sub.id);
+      const host = (() => { try { return new URL(sub.endpoint).host; } catch { return "push"; } })();
+      errors.push(`${host} ${statusCode ?? ""} ${String(body || message || "").slice(0, 120)}`.replace(/\s+/g, " ").trim());
     }
   };
 
@@ -64,5 +68,5 @@ export async function sendPushToUsers(
     await supabase.from("crm_push_subscriptions").delete().in("id", expiredIds);
   }
 
-  return { recipients: all.length, successCount, failureCount };
+  return { recipients: all.length, successCount, failureCount, errors };
 }
