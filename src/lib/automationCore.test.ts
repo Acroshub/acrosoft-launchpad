@@ -4,7 +4,7 @@ import {
   renderTemplate, templateVariables, stepAt, nextPath, branchPath, flattenSteps, evaluateCondition,
   wallClockToUtc, localDate, nextTimeOccurrence, waitUntil, nextMonthDayOccurrence, scheduleSlotDue, appointmentOffsetMinutes, noReplyMinutes, defaultTriggerConfig, smsBody, usPhoneE164,
   validateAutomation, variablesFor, triggerMatchesEvent, agendaDetail, renderTemplate as render, type Step,
-  appointmentAddress, waTemplateParam, fitWaTemplateParams, splitPhones, displayPhone, exampleVars, appointmentWhenVars, VARIABLES,
+  appointmentAddress, agendaWhatsApp, waTemplateParam, fitWaTemplateParams, splitPhones, displayPhone, exampleVars, appointmentWhenVars, VARIABLES,
 } from "../../supabase/functions/_shared/automation-core";
 
 describe("renderTemplate", () => {
@@ -261,8 +261,17 @@ describe("plantillas de WhatsApp", () => {
     ]);
     expect(waTemplateParam(detail)).toBe("9:30 AM: Ana · +1 555 · 1 Main St | 2:00 PM: Luis · +1 777");
   });
-  it("sin saltos, tabulaciones ni espacios de más; vacío = «-»", () => {
-    expect(waTemplateParam("a\tb     c")).toBe("a b c");
+  it("citas del día en una línea: 📌 ESTIMADO n en negrita y 4 espacios entre citas", () => {
+    const line = agendaWhatsApp([
+      { hour: 8, minute: 0, contactPhone: "+1 650 555 0187", answers: [{ label: "Name", value: "Maria" }, { label: "Street Address", value: "120 Oak St" }, { label: "ZIP Code", value: "94061" }] },
+      { hour: 15, minute: 0, answers: [{ label: "Name", value: "Emily" }] },
+    ]);
+    expect(line).toBe("📌 *ESTIMADO 1* 🕐 8:00 AM 👤 Maria 📞 +1 650 555 0187 📍 120 Oak St, 94061    📌 *ESTIMADO 2* 🕐 3:00 PM 👤 Emily");
+    expect(waTemplateParam(line)).toBe(line);
+    expect(agendaWhatsApp([])).toBe("No hay citas para hoy.");
+  });
+  it("sin saltos, tabulaciones ni más de 4 espacios seguidos; vacío = «-»", () => {
+    expect(waTemplateParam("a\tb      c")).toBe("a b    c");
     expect(waTemplateParam("   ")).toBe("-");
   });
   it("recorta el valor más largo para no pasar de 1024", () => {

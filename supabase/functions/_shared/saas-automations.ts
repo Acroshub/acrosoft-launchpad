@@ -57,7 +57,7 @@ export function saasDefaultAutomations(
   if (templates.dailyAgenda) {
     daily.push({
       id: "s2", type: "whatsapp", to: "owner", mode: "template", template_id: templates.dailyAgenda,
-      template_vars: ["{{agenda.fecha}}", "{{agenda.citas_hoy_detalle}}"],
+      template_vars: ["{{agenda.fecha}}", "{{agenda.citas_hoy_whatsapp}}"],
     });
   }
 

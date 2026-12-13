@@ -19,7 +19,7 @@ import { appointmentAnswers } from "../_shared/appointment-answers.ts";
 import { formatWhen } from "../_shared/booking-meta.ts";
 import {
   DEFAULT_TZ, answerVarKey, smsBody, usPhoneE164, appointmentOffsetMinutes, noReplyMinutes, branchPath, evaluateCondition, nextPath,
-  agendaDetail, appointmentAddress, displayPhone, clock12, fitWaTemplateParams, localDate, renderTemplate, splitPhones, waTemplateParam, scheduleSlotDue, stepAt, triggerMatchesEvent, waitUntil, wallClockToUtc,
+  agendaDetail, agendaWhatsApp, appointmentAddress, displayPhone, clock12, fitWaTemplateParams, localDate, renderTemplate, splitPhones, waTemplateParam, scheduleSlotDue, stepAt, triggerMatchesEvent, waitUntil, wallClockToUtc,
   type Step, type StepPath, type Trigger, type TriggerType, type Vars,
 } from "../_shared/automation-core.ts";
 
@@ -217,14 +217,14 @@ async function agendaVars(userId: string): Promise<Vars> {
     const { data: forms } = await supabase.from("crm_forms").select("id, fields").in("id", formIds);
     for (const f of forms ?? []) fieldsByForm.set(f.id as string, f.fields);
   }
-  const detail = agendaDetail(rows.map((r) => {
+  const entries = rows.map((r) => {
     const c = one<{ name: string | null; phone: string | null }>(r.crm_contacts);
     const formId = one<{ linked_form_id: string | null }>(r.crm_calendar_config)?.linked_form_id ?? null;
     return {
       hour: r.hour, minute: r.minute ?? 0, contactName: c?.name, contactPhone: c?.phone,
       answers: appointmentAnswers({ stored: r.form_answers, contact: c as never, formId, fields: formId ? fieldsByForm.get(formId) : null }),
     };
-  }));
+  });
   const lines = rows.map((r) => {
     const c = one<{ name: string | null; phone: string | null }>(r.crm_contacts);
     const cal = one<{ name: string | null }>(r.crm_calendar_config);
@@ -235,7 +235,8 @@ async function agendaVars(userId: string): Promise<Vars> {
     "agenda.fecha": new Intl.DateTimeFormat("es", { timeZone: tz, weekday: "long", day: "numeric", month: "long" }).format(new Date(now)),
     "agenda.total": String(rows.length),
     "agenda.citas_hoy": lines.length ? lines.join("\n") : "No hay citas para hoy.",
-    "agenda.citas_hoy_detalle": detail,
+    "agenda.citas_hoy_detalle": agendaDetail(entries),
+    "agenda.citas_hoy_whatsapp": agendaWhatsApp(entries),
   };
 }
 

@@ -159,6 +159,7 @@ export const VARIABLES: VarDef[] = [
   { key: "agenda.total", label: "Cantidad de citas de hoy", group: "agenda" },
   { key: "agenda.citas_hoy", label: "Lista de citas de hoy (hora · contacto · calendario)", group: "agenda" },
   { key: "agenda.citas_hoy_detalle", label: "Citas de hoy con teléfono y dirección (un bloque por cita)", group: "agenda" },
+  { key: "agenda.citas_hoy_whatsapp", label: "Citas de hoy en una línea para plantillas de WhatsApp (📌 ESTIMADO 1 …)", group: "agenda" },
   { key: "cuenta.nombre", label: "Nombre de la cuenta", group: "cuenta" },
   { key: "cuenta.telefono", label: "Teléfono de la cuenta (Ajustes › Mi Cuenta)", group: "cuenta" },
 ];
@@ -204,7 +205,7 @@ const EMAIL_RE_LABEL = /e-?mail|correo/i;
  *   123 Main St, Austin, TX, 78701
  * La dirección sale de las respuestas del formulario (calle, ciudad, estado y zip, en ese orden). Las líneas sin dato no salen.
  */
-export function agendaDetailBlock(e: AgendaEntry): string {
+function agendaParts(e: AgendaEntry): { time: string; name: string; phone: string; address: string } {
   const answers = e.answers.filter((a) => a.value?.trim() && !EMAIL_RE_LABEL.test(a.label));
   const used = new Set<number>();
   const take = (re: RegExp) => {
@@ -217,7 +218,28 @@ export function agendaDetailBlock(e: AgendaEntry): string {
   const phone = (e.contactPhone ?? "").trim() || take(PHONE_RE);
   if (e.contactPhone?.trim()) take(PHONE_RE); // que el teléfono del formulario no se confunda con la dirección
   const address = ADDRESS_PARTS.map(take).filter(Boolean).join(", ");
-  return [`${clock12(e.hour, e.minute)}: ${name}`, phone, address].filter(Boolean).join("\n");
+  return { time: clock12(e.hour, e.minute), name, phone, address };
+}
+
+export function agendaDetailBlock(e: AgendaEntry): string {
+  const { time, name, phone, address } = agendaParts(e);
+  return [`${time}: ${name}`, phone, address].filter(Boolean).join("\n");
+}
+
+/** Separación entre citas en WhatsApp: 4 espacios, lo máximo que Meta acepta seguido en una variable. */
+export const WA_AGENDA_GAP = "    ";
+
+/**
+ * Citas del día en UNA línea para una variable de plantilla de WhatsApp (Meta no admite saltos de línea ahí):
+ *   📌 *ESTIMADO 1* 🕐 9:30 AM 👤 Juan Pérez 📞 +1 555 123 4567 📍 123 Main St, Austin, TX, 78701    📌 *ESTIMADO 2* …
+ * Los datos que falten no salen.
+ */
+export function agendaWhatsApp(entries: AgendaEntry[]): string {
+  if (!entries.length) return "No hay citas para hoy.";
+  return entries.map((e, i) => {
+    const { time, name, phone, address } = agendaParts(e);
+    return [`📌 *ESTIMADO ${i + 1}*`, `🕐 ${time}`, `👤 ${name}`, phone && `📞 ${phone}`, address && `📍 ${address}`].filter(Boolean).join(" ");
+  }).join(WA_AGENDA_GAP);
 }
 
 /**
@@ -301,6 +323,7 @@ export function exampleVars(o: { accountName?: string | null; accountPhone?: str
     "agenda.total": String(agenda.length),
     "agenda.citas_hoy": agenda.map((e) => `• ${clock12(e.hour, e.minute)} · ${e.contactName} (${e.contactPhone}) · Book your appointment`).join("\n"),
     "agenda.citas_hoy_detalle": agendaDetail(agenda),
+    "agenda.citas_hoy_whatsapp": agendaWhatsApp(agenda),
     "cuenta.nombre": o.accountName?.trim() || "Mi negocio",
     "cuenta.telefono": displayPhone(o.accountPhone ?? "") || "(305) 555-0100",
   };
@@ -342,7 +365,8 @@ export const WA_TEMPLATE_BODY_MAX = 1024;
 /**
  * Valor de una variable de plantilla de WhatsApp. Meta rechaza (error 132018) los parámetros con saltos de línea,
  * tabulaciones o más de 4 espacios seguidos, así que un texto de varias líneas se aplana: cada línea queda separada
- * por « · » y cada bloque (línea en blanco de por medio) por « | ». Vacío = «-» (Meta tampoco acepta parámetros vacíos).
+ * por « · » y cada bloque (línea en blanco de por medio) por « | »; los espacios seguidos se dejan en 4 como máximo.
+ * Vacío = «-» (Meta tampoco acepta parámetros vacíos).
  */
 export function waTemplateParam(text: string): string {
   const flat = String(text ?? "")
@@ -352,7 +376,7 @@ export function waTemplateParam(text: string): string {
     .filter(Boolean)
     .join(" | ")
     .replace(/\t/g, " ")
-    .replace(/ {2,}/g, " ")
+    .replace(/ {5,}/g, WA_AGENDA_GAP)
     .trim();
   return flat || "-";
 }
