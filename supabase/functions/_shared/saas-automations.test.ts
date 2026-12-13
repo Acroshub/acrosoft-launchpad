@@ -9,7 +9,7 @@ const smsTexts = (list: ReturnType<typeof saasDefaultAutomations>) =>
 Deno.test("las 3 automatizaciones quedan completas y listas para activarse", () => {
   const list = saasDefaultAutomations({ businessName: "Geo tree service", templates });
   assertEquals(list.map((a) => a.name), [
-    "Aviso de nueva cita al superadmin", "Recordatorio SMS 1 día antes del estimado", "Recordatorio diario de citas (6 am)",
+    "Aviso de nueva cita al superadmin", "Recordatorio SMS 4 horas antes del estimado", "Recordatorio diario de citas (6 am)",
   ]);
   for (const a of list) assertEquals(validateAutomation(a), [], a.name);
 });
@@ -29,6 +29,13 @@ Deno.test("WhatsApp al dueño con las plantillas; sin plantilla aprobada ese pas
   assertEquals(wa.map((s) => s.type === "whatsapp" && [s.to, s.template_id]), [["owner", "tpl-new"], ["owner", "tpl-daily"]]);
   const without = saasDefaultAutomations({ businessName: "X Trees" }).flatMap((a) => flattenSteps(a.steps));
   assertEquals(without.filter((s) => s.type === "whatsapp").length, 0);
+});
+
+Deno.test("el recordatorio SMS sale 4 horas antes y dice Today", () => {
+  const reminder = saasDefaultAutomations({ businessName: "Geo tree service" })[1];
+  assertEquals(reminder.triggers[0].config, { offset_amount: 4, offset_unit: "hours" });
+  const sms = reminder.steps[0];
+  assert(sms.type === "sms" && sms.text.includes("is scheduled for Today, {{cita.fecha_hora_en}}."));
 });
 
 Deno.test("el resumen de las 6 am no manda nada si no hay citas", () => {
@@ -60,12 +67,12 @@ function fakeDb(existing: string[]) {
 }
 
 Deno.test("crea las que faltan, activas, sin duplicar", async () => {
-  const { client, inserted } = fakeDb(["Recordatorio SMS 1 día antes del estimado"]);
+  const { client, inserted } = fakeDb(["Recordatorio SMS 4 horas antes del estimado"]);
   const n = await createSaasAutomations(client, { userId: "u1", adminUserId: "admin", businessName: "Geo tree service" });
   assertEquals(n, 2);
   assertEquals(inserted.map((r) => [r.user_id, r.status]), [["u1", "active"], ["u1", "active"]]);
   assert(inserted.every((r) => typeof r.activated_at === "string"));
   assertEquals((await createSaasAutomations(fakeDb([
-    "Aviso de nueva cita al superadmin", "Recordatorio SMS 1 día antes del estimado", "Recordatorio diario de citas (6 am)",
+    "Aviso de nueva cita al superadmin", "Recordatorio SMS 4 horas antes del estimado", "Recordatorio diario de citas (6 am)",
   ]).client, { userId: "u1", adminUserId: "admin", businessName: "X" })), 0);
 });

@@ -3974,8 +3974,8 @@ const ChatPanel = ({
               {conv.mode === "AI" ? "Responde la IA" : "Respondes tú"}
             </span>
             {comms?.optedOutAt && <SmsStopBadge since={comms.optedOutAt} />}
-            {comms && <AccountBadges people={comms.people} max={2} />}
           </div>
+          {comms && comms.people.length > 0 && <div className="mt-0.5"><AccountBadges people={comms.people} titled /></div>}
         </div>
 
         {/* Action icons — 44px touch targets */}

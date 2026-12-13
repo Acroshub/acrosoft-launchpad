@@ -46,8 +46,8 @@ export default function CommThreadPanel({ threadKey, people, optedOutAt, onBack 
           <div className="flex items-center gap-1.5 min-w-0">
             {subtitle && <p className="text-[11px] text-muted-foreground truncate shrink-0">{subtitle}</p>}
             {optedOutAt && <SmsStopBadge since={optedOutAt} />}
-            <AccountBadges people={people} />
           </div>
+          <div className="mt-0.5"><AccountBadges people={people} titled /></div>
         </div>
       </div>
 

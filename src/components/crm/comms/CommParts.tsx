@@ -44,29 +44,57 @@ export function CommBubble({ msg }: { msg: CommMessage }) {
   );
 }
 
-/** De qué cuenta es la persona: una insignia por cuenta («Dueño · …» si es dueño de esa subcuenta). */
-export function AccountBadges({ people, max = 3 }: { people: CommPerson[]; max?: number }) {
+/**
+ * De qué cuentas es la persona: una insignia por cuenta («Dueño · …» si es dueño de esa subcuenta).
+ * Con `titled`, en dos grupos con título: «Dueño de» (cuentas suyas) y «Contacto en» (cuentas donde es un contacto).
+ */
+export function AccountBadges({ people, max = 3, titled = false }: { people: CommPerson[]; max?: number; titled?: boolean }) {
   const badges = useMemo(() => accountBadges(people), [people]);
   if (!badges.length) return null;
+  if (titled) {
+    const owner = badges.filter((b) => b.owner);
+    const contact = badges.filter((b) => !b.owner);
+    return (
+      <span className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
+        {owner.length > 0 && <BadgeGroup title="Dueño de" badges={owner} />}
+        {contact.length > 0 && <BadgeGroup title="Contacto en" badges={contact} />}
+      </span>
+    );
+  }
   return (
     <span className="flex items-center gap-1 min-w-0 overflow-hidden">
-      {badges.slice(0, max).map((b) => (
-        <span
-          key={b.account_id}
-          title={b.label}
-          className={`inline-flex items-center px-1.5 py-px rounded-md text-[10px] font-medium leading-[15px] truncate max-w-[150px] ${
-            b.owner ? "bg-violet-500/12 text-violet-700 dark:text-violet-300"
-              : b.is_main ? "bg-secondary text-muted-foreground" : "bg-[#1877F2]/10 text-[#1877F2]"
-          }`}
-        >
-          {b.label}
-        </span>
-      ))}
+      {badges.slice(0, max).map((b) => <AccountBadge key={b.account_id} badge={b} />)}
       {badges.length > max && (
         <span className="text-[10px] text-muted-foreground shrink-0" title={badges.slice(max).map((b) => b.label).join(", ")}>
           +{badges.length - max}
         </span>
       )}
+    </span>
+  );
+}
+
+type Badge = ReturnType<typeof accountBadges>[number];
+
+function BadgeGroup({ title, badges }: { title: string; badges: Badge[] }) {
+  return (
+    <span className="flex items-center gap-1 min-w-0">
+      <span className="text-[10px] text-muted-foreground shrink-0">{title}</span>
+      {badges.map((b) => <AccountBadge key={b.account_id} badge={b} plain />)}
+    </span>
+  );
+}
+
+function AccountBadge({ badge: b, plain = false }: { badge: Badge; plain?: boolean }) {
+  const name = b.label.replace(/^Dueño · /, "");
+  return (
+    <span
+      title={b.owner ? `Dueño de ${name}` : `Contacto en ${name}`}
+      className={`inline-flex items-center px-1.5 py-px rounded-md text-[10px] font-medium leading-[15px] truncate max-w-[150px] ${
+        b.owner ? "bg-violet-500/12 text-violet-700 dark:text-violet-300"
+          : b.is_main ? "bg-secondary text-muted-foreground" : "bg-[#1877F2]/10 text-[#1877F2]"
+      }`}
+    >
+      {plain ? name : b.label}
     </span>
   );
 }
