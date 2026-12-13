@@ -400,9 +400,9 @@ export interface ConditionRule { field: string; op: ConditionOp; value?: string 
 
 export type PushRecipient = "superadmin" | "owner" | "staff";
 export type EmailRecipient = "contact" | "superadmin" | "owner" | "custom";
-export type PhoneRecipient = "contact" | "custom";
-/** SMS: además del contacto o un número fijo, el dueño de la cuenta (su teléfono de Mi Cuenta) o el superadmin. */
-export type SmsRecipient = "contact" | "owner" | "superadmin" | "custom";
+/** WhatsApp y SMS: el contacto, el dueño de la cuenta (su teléfono de Mi Cuenta), el superadmin o un número fijo. */
+export type PhoneRecipient = "contact" | "owner" | "superadmin" | "custom";
+export type SmsRecipient = PhoneRecipient;
 
 export type Step =
   | { id: string; type: "wait"; mode: "duration"; amount: number; unit: "minutes" | "hours" | "days" }

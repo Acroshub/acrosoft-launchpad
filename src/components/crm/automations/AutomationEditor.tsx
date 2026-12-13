@@ -343,7 +343,9 @@ const AutomationEditor = ({ id, onBack }: { id: string; onBack: () => void }) =>
 
   const selectedStep = selection?.kind === "step" ? stepAt(draft.steps, selection.path) : undefined;
   const selectedTrigger = selection?.kind === "trigger" ? draft.triggers.find((t) => t.id === selection.id) : undefined;
-  const stepInvalid = (s: Step) => validateAutomation({ triggers: [{ id: "x", type: "contact_created", config: {} }], steps: [s] })
+  // Cada paso se valida solo, con un disparador de cita de relleno: así un SMS no sale como incompleto por la regla
+  // «SMS solo con disparadores de citas», que es de la automatización entera (se revisa al publicar).
+  const stepInvalid = (s: Step) => validateAutomation({ triggers: [{ id: "x", type: "appointment_booked", config: {} }], steps: [s] })
     .some((p) => !p.includes("al menos una acción") && !(s.type === "condition" && p !== "Una condición no tiene reglas."));
   const triggerInvalid = (t: Trigger) =>
     (t.type === "appointment_before" || t.type === "appointment_after" || t.type === "wa_no_reply") && !(Number(t.config?.offset_amount) > 0);

@@ -317,11 +317,17 @@ export const StepEditor = ({
       <div className="space-y-4">
         <Note>Se envía desde el WhatsApp del superadmin (las subcuentas no tienen número propio).</Note>
         <Field label="Enviar a">
-          <select className={selectCls} value={step.to} onChange={(e) => onChange({ ...step, to: e.target.value as "contact" | "custom" })}>
+          <select className={selectCls} value={step.to} onChange={(e) => onChange({ ...step, to: e.target.value as SmsRecipient })}>
             {hasContact && <option value="contact">El contacto</option>}
+            {isMain
+              ? <option value="owner">Superadmin (tú)</option>
+              : <><option value="owner">Dueño de la subcuenta</option><option value="superadmin">Superadmin (tú)</option></>}
             <option value="custom">Otro número</option>
           </select>
         </Field>
+        {(step.to === "owner" || step.to === "superadmin") && (
+          <Note>Se usa el teléfono de Ajustes › Mi Cuenta de {step.to === "owner" && !isMain ? "esa cuenta" : "tu cuenta"}.</Note>
+        )}
         {step.to === "custom" && (
           <VarField label="Número(s) con código de país" value={step.phone ?? ""} onChange={(phone) => onChange({ ...step, phone })} vars={vars} placeholder="+1 555 123 4567, +1 555 987 6543" />
         )}

@@ -359,10 +359,18 @@ async function doWhatsApp(step: Extract<Step, { type: "whatsapp" }>, run: RunRow
   const { data: cfg } = await supabase.from("crm_ai_agent_config").select("phone_number_id, access_token").eq("user_id", adminId).maybeSingle();
   if (!cfg?.phone_number_id || !cfg?.access_token) throw new Error("El WhatsApp del superadmin no está conectado");
 
-  // «Otro número» admite varios, separados por coma: el mismo aviso sale a cada uno.
-  const raws = step.to === "contact" ? [vars["contacto.telefono"] ?? ""] : splitPhones(renderTemplate(step.phone ?? "", vars));
+  // «Otro número» admite varios, separados por coma: el mismo aviso sale a cada uno. Dueño y superadmin usan el
+  // teléfono de su Ajustes › Mi Cuenta (en la cuenta principal, «Dueño» es el superadmin).
+  let raws: string[];
+  if (step.to === "contact") raws = [vars["contacto.telefono"] ?? ""];
+  else if (step.to === "owner") raws = [await getAccountPhone(run.user_id)];
+  else if (step.to === "superadmin") raws = [await getAccountPhone(adminId)];
+  else raws = splitPhones(renderTemplate(step.phone ?? "", vars));
+  if (!raws.some((r) => r.trim()) && (step.to === "owner" || step.to === "superadmin")) throw new Error("WhatsApp: falta el teléfono en Ajustes › Mi Cuenta");
   const phones = Array.from(new Set(raws.map((r) => normalizeWaIdentifier(r.trim())).filter((p) => isBsuid(p) || p.length >= 7)));
   if (!phones.length) throw new Error(step.to === "contact" ? "El contacto no tiene un teléfono válido" : "Número de WhatsApp inválido");
+  // Lo que se manda al propio superadmin no se guarda en los hilos de Comunicaciones (igual que SMS y email).
+  const keep = !(await goesToAdmin(step.to, run));
 
   // deno-lint-ignore no-explicit-any
   let message: any;
@@ -393,7 +401,7 @@ async function doWhatsApp(step: Extract<Step, { type: "whatsapp" }>, run: RunRow
       const msg = out?.error?.error_data?.details ?? out?.error?.message ?? `Meta ${res.status}`;
       failures.push(phones.length > 1 ? `${phone}: ${msg}` : msg);
       // El intento fallido queda en el hilo de Comunicaciones de esa persona.
-      if (!isBsuid(phone)) await logComm(run, { channel: "whatsapp", phone: commPhoneKey(phone), body: content, status: "failed", error: String(msg).slice(0, 300) });
+      if (keep && !isBsuid(phone)) await logComm(run, { channel: "whatsapp", phone: commPhoneKey(phone), body: content, status: "failed", error: String(msg).slice(0, 300) });
       continue;
     }
 
@@ -405,7 +413,7 @@ async function doWhatsApp(step: Extract<Step, { type: "whatsapp" }>, run: RunRow
         wa_message_id: out?.messages?.[0]?.id ?? null, delivery_status: "sent",
       });
       await supabase.from("crm_wa_conversations").update({ last_message_at: new Date().toISOString() }).eq("id", conv.id);
-    } else if (!isBsuid(phone)) {
+    } else if (keep && !isBsuid(phone)) {
       await logComm(run, { channel: "whatsapp", phone: commPhoneKey(phone), body: content, status: "sent", provider_id: out?.messages?.[0]?.id ?? null });
     }
   }

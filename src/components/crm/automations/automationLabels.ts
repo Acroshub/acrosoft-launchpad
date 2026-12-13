@@ -102,7 +102,7 @@ export function stepSummary(step: Step, ctx: LabelCtx): string {
       return `${who} · ${step.subject || "Sin asunto"}`;
     }
     case "whatsapp": {
-      const who = step.to === "contact" ? "Contacto" : step.phone || "Otro número";
+      const who = step.to === "contact" ? "Contacto" : step.to === "owner" ? "Dueño" : step.to === "superadmin" ? "Superadmin" : step.phone || "Otro número";
       if (step.mode === "template") return `${who} · Plantilla ${ctx.templates.find((t) => t.id === step.template_id)?.name ?? "sin elegir"}`;
       return `${who} · ${step.text || "Sin mensaje"}`;
     }
