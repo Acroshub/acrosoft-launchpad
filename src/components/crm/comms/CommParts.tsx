@@ -82,18 +82,16 @@ export function SmsStopBadge({ since }: { since: string }) {
   );
 }
 
-export type ComposerChannel = "whatsapp" | "email" | "sms";
+// Sin SMS: el número toll-free solo está aprobado para avisos de citas, que salen desde Automatizaciones.
+export type ComposerChannel = "whatsapp" | "email";
 
-const SMS_LOCKED = "El número de SMS solo está aprobado para confirmaciones y recordatorios de citas: los SMS salen desde Automatizaciones.";
-
-/** WhatsApp | Correo | SMS encima del cuadro de texto. */
+/** WhatsApp | Correo encima del cuadro de texto. */
 export function ChannelTabs({ value, onChange, whatsappDisabled }: {
   value: ComposerChannel; onChange: (c: ComposerChannel) => void; whatsappDisabled?: string;
 }) {
   const tabs: { id: ComposerChannel; label: string; disabled?: string }[] = [
     { id: "whatsapp", label: "WhatsApp", disabled: whatsappDisabled },
     { id: "email", label: "Correo" },
-    { id: "sms", label: "SMS", disabled: SMS_LOCKED },
   ];
   return (
     <div className="flex items-center gap-1 mb-2">
@@ -146,22 +144,32 @@ export function EmailComposer({ people, phoneKey, fallbackEmail }: {
     }
   };
 
+  const fromName = badges.find((b) => b.account_id === accountId)?.label.replace(/^Dueño · /, "") ?? "Acros Software";
+  const field = "h-9 flex-1 min-w-0 border-0 bg-transparent px-0 shadow-none focus-visible:ring-0 focus-visible:ring-offset-0";
+
   return (
     <div className="space-y-2">
-      <div className="flex gap-2">
-        <Input value={to} onChange={(e) => setTo(e.target.value)} placeholder="Para" type="email" className="h-9 flex-1 min-w-0" />
-        {badges.length > 1 && (
-          <select
-            value={accountId}
-            onChange={(e) => setAccountId(e.target.value)}
-            title="Sale a nombre de esta cuenta"
-            className="h-9 max-w-[45%] rounded-md border border-input bg-background px-2 text-base md:text-sm truncate"
-          >
-            {badges.map((b) => <option key={b.account_id} value={b.account_id}>{b.label.replace(/^Dueño · /, "")}</option>)}
-          </select>
-        )}
+      <div className="rounded-lg border border-input divide-y divide-border">
+        <ComposerRow label="De">
+          {badges.length > 1 ? (
+            <select
+              value={accountId}
+              onChange={(e) => setAccountId(e.target.value)}
+              className="h-9 flex-1 min-w-0 bg-transparent text-base md:text-sm font-medium outline-none truncate"
+            >
+              {badges.map((b) => <option key={b.account_id} value={b.account_id}>{b.label.replace(/^Dueño · /, "")}</option>)}
+            </select>
+          ) : (
+            <span className="h-9 flex items-center text-sm font-medium truncate">{fromName}</span>
+          )}
+        </ComposerRow>
+        <ComposerRow label="Para">
+          <Input value={to} onChange={(e) => setTo(e.target.value)} placeholder="correo@ejemplo.com" type="email" className={field} />
+        </ComposerRow>
+        <ComposerRow label="Asunto">
+          <Input value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={200} className={field} />
+        </ComposerRow>
       </div>
-      <Input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Asunto" maxLength={200} className="h-9" />
       <div className="flex items-end gap-2">
         <Textarea
           value={body}
@@ -182,5 +190,14 @@ export function EmailComposer({ people, phoneKey, fallbackEmail }: {
         </button>
       </div>
     </div>
+  );
+}
+
+function ComposerRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <label className="flex items-center gap-3 px-3">
+      <span className="w-12 shrink-0 text-xs text-muted-foreground">{label}</span>
+      {children}
+    </label>
   );
 }
