@@ -18,12 +18,43 @@ const SEND_BATCH_SIZE = 25;
 
 type PushSubscriptionRow = { id: string; endpoint: string; p256dh: string; auth_key: string };
 
+/** De dónde sale el push, para el historial de Comunicaciones. */
+export type PushLog = { source: "automation" | "system"; automationId?: string | null; accountId?: string | null };
+
 /**
  * Envía una notificación push a las suscripciones activas de la lista de user_ids dada.
  * `userIds: null` = sin filtro, le pega a TODAS las suscripciones existentes.
  * Limpia automáticamente las suscripciones vencidas (404/410) que encuentre.
+ * Si va al superadmin, queda en su hilo de Comunicaciones (RPC comm_log_push; un fallo ahí no corta el envío).
  */
 export async function sendPushToUsers(
+  supabase: SupabaseClient,
+  userIds: string[] | null,
+  payload: { title: string; body: string; url?: string },
+  log: PushLog = { source: "system" },
+): Promise<{ recipients: number; successCount: number; failureCount: number; errors: string[] }> {
+  const result = await sendPush(supabase, userIds, payload);
+  try {
+    const { error } = await supabase.rpc("comm_log_push", {
+      p_user_ids: userIds,
+      p_title: payload.title,
+      p_body: payload.body,
+      p_ok: result.successCount > 0,
+      p_error: result.successCount > 0 ? null
+        : result.recipients === 0 ? "Ningún dispositivo con las notificaciones activadas"
+        : result.errors.join(" · ").slice(0, 300) || "Ningún dispositivo la recibió",
+      p_source: log.source,
+      p_automation_id: log.automationId ?? null,
+      p_account_id: log.accountId ?? null,
+    });
+    if (error) console.error("[push] historial:", error.message);
+  } catch (e) {
+    console.error("[push] historial:", e instanceof Error ? e.message : e);
+  }
+  return result;
+}
+
+async function sendPush(
   supabase: SupabaseClient,
   userIds: string[] | null,
   payload: { title: string; body: string; url?: string },

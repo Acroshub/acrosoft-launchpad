@@ -255,7 +255,7 @@ async function doPush(step: Extract<Step, { type: "push" }>, run: RunRow, vars: 
     title: (renderTemplate(step.title, vars) || "Aviso").slice(0, 100),
     body: renderTemplate(step.body, vars).slice(0, 180),
     url: renderTemplate(step.url ?? "", vars).trim() || "/crm",
-  });
+  }, { source: "automation", automationId: run.automation_id, accountId: run.user_id });
   // Antes el resultado se ignoraba: si ningún dispositivo la recibía, no quedaba rastro.
   console.log(`[run-automations] ${run.automation_id}: push ${res.successCount}/${res.recipients}${res.errors.length ? ` · ${res.errors.join(" · ")}` : ""}`);
   if (res.recipients === 0) throw new Error("Push: no hay ningún dispositivo con las notificaciones activadas (Inicio › activar notificaciones)");
@@ -266,7 +266,8 @@ const EMAIL_RE = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
 
 // ─── Historial de Comunicaciones ─────────────────────────────────────────────────────────────────
 // Cada SMS, correo y WhatsApp sin chat queda en crm_comm_messages y se ve en el hilo de la persona (sección
-// Comunicaciones del superadmin). Lo que va al propio superadmin no se guarda. Si guardar falla, el envío sigue.
+// Comunicaciones del superadmin), también lo que va al propio superadmin. Los push al superadmin los guarda push.ts.
+// Si guardar falla, el envío sigue.
 
 /** Solo dígitos con código de país; 10 dígitos = EE. UU./Canadá sin el 1 (igual que comm_phone_key en SQL). */
 function commPhoneKey(raw: string): string | null {
@@ -339,16 +340,17 @@ async function doEmail(step: Extract<Step, { type: "email" }>, run: RunRow, vars
   const error = res.ok ? null : `Email ${res.status}: ${(await res.text()).slice(0, 200)}`;
   const out = res.ok ? await res.json().catch(() => ({})) : {};
 
-  if (!(await goesToAdmin(step.to, run))) {
-    // El hilo es por teléfono: el correo al contacto (o al dueño) se junta con sus SMS y WhatsApp.
-    const phone = step.to === "contact" ? commPhoneKey(vars["contacto.telefono"] ?? "")
-      : step.to === "owner" ? commPhoneKey(await getAccountPhone(run.user_id)) : null;
-    for (const email of to) {
-      await logComm(run, {
-        channel: "email", phone, email: email.toLowerCase(), subject, body: message,
-        status: error ? "failed" : "sent", error, provider_id: out?.id ?? null,
-      });
-    }
+  // El hilo es por teléfono: el correo se junta con los SMS, WhatsApp y push de esa persona (el del superadmin,
+  // con el teléfono de su Mi Cuenta).
+  const adminId = await getAdminId();
+  const phone = step.to === "contact" ? commPhoneKey(vars["contacto.telefono"] ?? "")
+    : (await goesToAdmin(step.to, run)) ? (adminId ? commPhoneKey(await getAccountPhone(adminId)) : null)
+    : step.to === "owner" ? commPhoneKey(await getAccountPhone(run.user_id)) : null;
+  for (const email of to) {
+    await logComm(run, {
+      channel: "email", phone, email: email.toLowerCase(), subject, body: message,
+      status: error ? "failed" : "sent", error, provider_id: out?.id ?? null,
+    });
   }
   if (error) throw new Error(error);
 }
@@ -370,8 +372,6 @@ async function doWhatsApp(step: Extract<Step, { type: "whatsapp" }>, run: RunRow
   if (!raws.some((r) => r.trim()) && (step.to === "owner" || step.to === "superadmin")) throw new Error("WhatsApp: falta el teléfono en Ajustes › Mi Cuenta");
   const phones = Array.from(new Set(raws.map((r) => normalizeWaIdentifier(r.trim())).filter((p) => isBsuid(p) || p.length >= 7)));
   if (!phones.length) throw new Error(step.to === "contact" ? "El contacto no tiene un teléfono válido" : "Número de WhatsApp inválido");
-  // Lo que se manda al propio superadmin no se guarda en los hilos de Comunicaciones (igual que SMS y email).
-  const keep = !(await goesToAdmin(step.to, run));
 
   // deno-lint-ignore no-explicit-any
   let message: any;
@@ -402,7 +402,7 @@ async function doWhatsApp(step: Extract<Step, { type: "whatsapp" }>, run: RunRow
       const msg = out?.error?.error_data?.details ?? out?.error?.message ?? `Meta ${res.status}`;
       failures.push(phones.length > 1 ? `${phone}: ${msg}` : msg);
       // El intento fallido queda en el hilo de Comunicaciones de esa persona.
-      if (keep && !isBsuid(phone)) await logComm(run, { channel: "whatsapp", phone: commPhoneKey(phone), body: content, status: "failed", error: String(msg).slice(0, 300) });
+      if (!isBsuid(phone)) await logComm(run, { channel: "whatsapp", phone: commPhoneKey(phone), body: content, status: "failed", error: String(msg).slice(0, 300) });
       continue;
     }
 
@@ -414,7 +414,7 @@ async function doWhatsApp(step: Extract<Step, { type: "whatsapp" }>, run: RunRow
         wa_message_id: out?.messages?.[0]?.id ?? null, delivery_status: "sent",
       });
       await supabase.from("crm_wa_conversations").update({ last_message_at: new Date().toISOString() }).eq("id", conv.id);
-    } else if (keep && !isBsuid(phone)) {
+    } else if (!isBsuid(phone)) {
       await logComm(run, { channel: "whatsapp", phone: commPhoneKey(phone), body: content, status: "sent", provider_id: out?.messages?.[0]?.id ?? null });
     }
   }
@@ -456,8 +456,7 @@ async function doSms(step: Extract<Step, { type: "sms" }>, run: RunRow, vars: Va
   }
   if (!to) throw new Error("SMS: el número no es de EE. UU. o Canadá (+1); el número toll-free solo entrega ahí");
 
-  const keep = !(await goesToAdmin(step.to, run));
-  const log = (row: Omit<CommRow, "channel" | "phone">) => keep ? logComm(run, { channel: "sms", phone: commPhoneKey(to), ...row }) : Promise.resolve();
+  const log = (row: Omit<CommRow, "channel" | "phone">) => logComm(run, { channel: "sms", phone: commPhoneKey(to), ...row });
 
   const { data: rec } = await supabase.from("crm_sms_recipients").select("first_sent_at, opted_out_at").eq("phone", to).maybeSingle();
   if (rec?.opted_out_at) {

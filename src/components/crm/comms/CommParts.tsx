@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Ban, Loader2, Mail, MessageSquareText, Send, Workflow } from "lucide-react";
+import { AlertTriangle, Ban, Bell, Loader2, Mail, MessageSquareText, Send, Workflow } from "lucide-react";
 import { toast } from "sonner";
 import WhatsAppIcon from "@/components/shared/WhatsAppIcon";
 import { Input } from "@/components/ui/input";
@@ -12,10 +12,11 @@ const EMAIL_RE = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
 export function ChannelIcon({ channel, size = 11 }: { channel: CommChannel; size?: number }) {
   if (channel === "email") return <Mail size={size} />;
   if (channel === "sms") return <MessageSquareText size={size} />;
+  if (channel === "push") return <Bell size={size} />;
   return <WhatsAppIcon size={size} className="shrink-0" />;
 }
 
-/** SMS, correo o WhatsApp sin chat dentro del hilo. Se distingue de los WhatsApp del chat por el color y el canal. */
+/** SMS, correo, push o WhatsApp sin chat dentro del hilo. Se distingue de los WhatsApp del chat por el color y el canal. */
 export function CommBubble({ msg }: { msg: CommMessage }) {
   const incoming = msg.direction === "in";
   const failed = msg.status === "failed";

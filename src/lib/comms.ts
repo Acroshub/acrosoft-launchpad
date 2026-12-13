@@ -7,7 +7,7 @@
 import type { CrmWaMessage } from "@/lib/supabase";
 import { formatWaIdentifier } from "@/lib/wa-recipient";
 
-export type CommChannel = "sms" | "email" | "whatsapp";
+export type CommChannel = "sms" | "email" | "whatsapp" | "push";
 
 export interface CommMessage {
   id: string;
@@ -22,7 +22,7 @@ export interface CommMessage {
   body: string;
   status: "sent" | "failed" | "received";
   error: string | null;
-  source: "automation" | "manual" | "inbound";
+  source: "automation" | "manual" | "inbound" | "system";
   automation_id: string | null;
 }
 
@@ -126,10 +126,10 @@ export function mergeTimeline(wa: CrmWaMessage[], comm: CommMessage[]): Timeline
     .map((x) => x.it);
 }
 
-export const CHANNEL_LABEL: Record<CommChannel, string> = { sms: "SMS", email: "Correo", whatsapp: "WhatsApp" };
+export const CHANNEL_LABEL: Record<CommChannel, string> = { sms: "SMS", email: "Correo", whatsapp: "WhatsApp", push: "Push" };
 
 /** Texto corto para la lista de conversaciones. */
 export function commPreview(t: Pick<CommThreadExtra, "last_channel" | "last_direction" | "last_subject" | "last_body">): string {
-  const text = t.last_channel === "email" && t.last_subject ? t.last_subject : t.last_body.replace(/\s+/g, " ").trim();
+  const text = (t.last_channel === "email" || t.last_channel === "push") && t.last_subject ? t.last_subject : t.last_body.replace(/\s+/g, " ").trim();
   return `${CHANNEL_LABEL[t.last_channel]}${t.last_direction === "in" ? " recibido" : ""}: ${text}`;
 }

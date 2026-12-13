@@ -159,7 +159,7 @@ export const VARIABLES: VarDef[] = [
   { key: "agenda.total", label: "Cantidad de citas de hoy", group: "agenda" },
   { key: "agenda.citas_hoy", label: "Lista de citas de hoy (hora · contacto · calendario)", group: "agenda" },
   { key: "agenda.citas_hoy_detalle", label: "Citas de hoy con teléfono y dirección (un bloque por cita)", group: "agenda" },
-  { key: "agenda.citas_hoy_whatsapp", label: "Citas de hoy en una línea para plantillas de WhatsApp (📌 ESTIMADO 1 …)", group: "agenda" },
+  { key: "agenda.citas_hoy_whatsapp", label: "Citas de hoy en una línea para plantillas de WhatsApp (1️⃣ ESTIMADO 1 || …)", group: "agenda" },
   { key: "cuenta.nombre", label: "Nombre de la cuenta", group: "cuenta" },
   { key: "cuenta.telefono", label: "Teléfono de la cuenta (Ajustes › Mi Cuenta)", group: "cuenta" },
 ];
@@ -226,19 +226,27 @@ export function agendaDetailBlock(e: AgendaEntry): string {
   return [`${time}: ${name}`, phone, address].filter(Boolean).join("\n");
 }
 
-/** Separación entre citas en WhatsApp: 4 espacios, lo máximo que Meta acepta seguido en una variable. */
-export const WA_AGENDA_GAP = "    ";
+/** Meta acepta como máximo 4 espacios seguidos en una variable de plantilla. */
+export const WA_MAX_SPACES = "    ";
+/** Separador entre citas en la lista de WhatsApp. */
+export const WA_AGENDA_GAP = " ——— ";
+
+const KEYCAPS = ["0️⃣", "1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣"];
+/** Número con emojis: 1️⃣ … 9️⃣, 🔟 y desde el 11 un emoji por cifra (1️⃣1️⃣). */
+export const keycapNumber = (n: number): string =>
+  n === 10 ? "🔟" : String(n).split("").map((d) => KEYCAPS[Number(d)]).join("");
 
 /**
  * Citas del día en UNA línea para una variable de plantilla de WhatsApp (Meta no admite saltos de línea ahí):
- *   📌 *ESTIMADO 1* 🕐 9:30 AM 👤 Juan Pérez 📞 +1 555 123 4567 📍 123 Main St, Austin, TX, 78701    📌 *ESTIMADO 2* …
+ *   1️⃣ *ESTIMADO 1* || 9:30 AM - Juan Pérez 📞 +1 555 123 4567 📍 123 Main St, Austin, TX, 78701 ——— 2️⃣ *ESTIMADO 2* || …
  * Los datos que falten no salen.
  */
 export function agendaWhatsApp(entries: AgendaEntry[]): string {
   if (!entries.length) return "No hay citas para hoy.";
   return entries.map((e, i) => {
     const { time, name, phone, address } = agendaParts(e);
-    return [`📌 *ESTIMADO ${i + 1}*`, `🕐 ${time}`, `👤 ${name}`, phone && `📞 ${phone}`, address && `📍 ${address}`].filter(Boolean).join(" ");
+    return [`${keycapNumber(i + 1)} *ESTIMADO ${i + 1}* || ${time} - ${name}`, phone && `📞 ${phone}`, address && `📍 ${address}`]
+      .filter(Boolean).join(" ");
   }).join(WA_AGENDA_GAP);
 }
 
@@ -376,7 +384,7 @@ export function waTemplateParam(text: string): string {
     .filter(Boolean)
     .join(" | ")
     .replace(/\t/g, " ")
-    .replace(/ {5,}/g, WA_AGENDA_GAP)
+    .replace(/ {5,}/g, WA_MAX_SPACES)
     .trim();
   return flat || "-";
 }

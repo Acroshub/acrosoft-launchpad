@@ -4,7 +4,7 @@ import {
   renderTemplate, templateVariables, stepAt, nextPath, branchPath, flattenSteps, evaluateCondition,
   wallClockToUtc, localDate, nextTimeOccurrence, waitUntil, nextMonthDayOccurrence, scheduleSlotDue, appointmentOffsetMinutes, noReplyMinutes, defaultTriggerConfig, smsBody, usPhoneE164,
   validateAutomation, variablesFor, triggerMatchesEvent, agendaDetail, renderTemplate as render, type Step,
-  appointmentAddress, agendaWhatsApp, waTemplateParam, fitWaTemplateParams, splitPhones, displayPhone, exampleVars, appointmentWhenVars, VARIABLES,
+  appointmentAddress, agendaWhatsApp, keycapNumber, waTemplateParam, fitWaTemplateParams, splitPhones, displayPhone, exampleVars, appointmentWhenVars, VARIABLES,
 } from "../../supabase/functions/_shared/automation-core";
 
 describe("renderTemplate", () => {
@@ -261,12 +261,13 @@ describe("plantillas de WhatsApp", () => {
     ]);
     expect(waTemplateParam(detail)).toBe("9:30 AM: Ana · +1 555 · 1 Main St | 2:00 PM: Luis · +1 777");
   });
-  it("citas del día en una línea: 📌 ESTIMADO n en negrita y 4 espacios entre citas", () => {
+  it("citas del día en una línea: número en emoji, ESTIMADO n en negrita, «||» antes de la hora y «———» entre citas", () => {
     const line = agendaWhatsApp([
       { hour: 8, minute: 0, contactPhone: "+1 650 555 0187", answers: [{ label: "Name", value: "Maria" }, { label: "Street Address", value: "120 Oak St" }, { label: "ZIP Code", value: "94061" }] },
       { hour: 15, minute: 0, answers: [{ label: "Name", value: "Emily" }] },
     ]);
-    expect(line).toBe("📌 *ESTIMADO 1* 🕐 8:00 AM 👤 Maria 📞 +1 650 555 0187 📍 120 Oak St, 94061    📌 *ESTIMADO 2* 🕐 3:00 PM 👤 Emily");
+    expect(line).toBe("1️⃣ *ESTIMADO 1* || 8:00 AM - Maria 📞 +1 650 555 0187 📍 120 Oak St, 94061 ——— 2️⃣ *ESTIMADO 2* || 3:00 PM - Emily");
+    expect([keycapNumber(9), keycapNumber(10), keycapNumber(12)]).toEqual(["9️⃣", "🔟", "1️⃣2️⃣"]);
     expect(waTemplateParam(line)).toBe(line);
     expect(agendaWhatsApp([])).toBe("No hay citas para hoy.");
   });
