@@ -1,6 +1,6 @@
 import { assert, assertEquals, assertRejects } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import {
-  createBookingCalendar, createPhoneAccount, findOnboardingFields, onboardingSeed, phoneAccountEmail, phoneDigits, SaasAccountError, safeTimezone,
+  calendarViewPassword, createBookingCalendar, enableCalendarPublicView, createPhoneAccount, findOnboardingFields, onboardingSeed, phoneAccountEmail, phoneDigits, SaasAccountError, safeTimezone,
   seedBusiness,
 } from "./saas-account.ts";
 
@@ -67,7 +67,7 @@ Deno.test("el email interno sale del nombre y el número", () => {
 });
 
 Deno.test("onboardingSeed tolera contactos sin formulario", () => {
-  assertEquals(onboardingSeed(null), { businessName: null, schedule: null, profile: {} });
+  assertEquals(onboardingSeed(null), { businessName: null, schedule: null, services: [], profile: {} });
 });
 
 Deno.test("crea la cuenta sin invitación, con el número en el perfil y sin crear servicios", async () => {
@@ -76,6 +76,7 @@ Deno.test("crea la cuenta sin invitación, con el número en el perfil y sin cre
 
   assertEquals(result, {
     userId: "new-user", email: EMAIL, phoneLoginReady: true, businessName: "Ramírez Trees LLC", schedule: null,
+    services: ["Poda", "Remoción"],
   });
   assertEquals(users[0].email_confirm, true);
   assert(String(users[0].password).length >= 32);
@@ -172,10 +173,10 @@ Deno.test("crea el formulario en inglés y el calendario vinculado con SMS", asy
   assertEquals([form.table, form.value.language, form.value.is_basic_form], ["crm_forms", "en", true]);
   assertEquals((form.value.fields as Row[]).length, 6);
   assertEquals(calendar.value.linked_form_id, "crm_forms-id");
-  assertEquals(calendar.value.sms_reminders_enabled, false);
+  assertEquals(calendar.value.sms_reminders_enabled, true);
   assertEquals(calendar.value.timezone, "America/Chicago");
   assertEquals(calendar.value.availability, SCHEDULE);
-  assertEquals([calendar.value.min_advance_hours, calendar.value.max_future_days], [12, 4]);
+  assertEquals([calendar.value.min_advance_hours, calendar.value.max_future_days], [12, 7]);
 });
 
 Deno.test("sin horario no manda disponibilidad (queda la de la base) y esquiva un slug ocupado", async () => {
@@ -222,4 +223,26 @@ Deno.test("no pisa un perfil que ya existe", async () => {
   const { client, writes } = fakeSupabase({ profile: { id: "p1", contact_phone: "+1 999" } });
   await seedBusiness(client, { userId: "u1", contact, fields: { contact_phone: "+1 713 555 0101" } });
   assertEquals(writes.filter((w) => w.table === "crm_business_profile").length, 0);
+});
+
+Deno.test("los servicios del onboarding llegan limpios", () => {
+  assertEquals(onboardingSeed(contact.custom_fields).services, ["Poda", "Remoción"]);
+  assertEquals(onboardingSeed({}).services, []);
+});
+
+Deno.test("la contraseña del link público es el nombre del negocio todo junto", () => {
+  assertEquals(calendarViewPassword("Geo tree service"), "Geotreeservice");
+  assertEquals(calendarViewPassword("GH tree services and landscaping"), "Ghtreeservicesandlandscaping");
+  assertEquals(calendarViewPassword("Elyer Home Services LLC"), "Elyerhomeservices");
+  assertEquals(calendarViewPassword("Ramírez Trees, L.L.C."), "Ramireztrees");
+  assertEquals(calendarViewPassword("Acme Co."), "Acmecalendar");
+  assertEquals(calendarViewPassword("LLC"), "Llccalendar");
+  assert(calendarViewPassword("x".repeat(100)).length <= 40);
+});
+
+Deno.test("enciende el link público con la RPC interna", async () => {
+  const calls: unknown[] = [];
+  const client = { rpc: (fn: string, args: unknown) => { calls.push([fn, args]); return Promise.resolve({ data: "tok", error: null }); } };
+  assertEquals(await enableCalendarPublicView(client, { calendarId: "cal-1", businessName: "Geo tree service" }), "Geotreeservice");
+  assertEquals(calls, [["admin_set_calendar_view_password", { p_calendar_id: "cal-1", p_password: "Geotreeservice" }]]);
 });

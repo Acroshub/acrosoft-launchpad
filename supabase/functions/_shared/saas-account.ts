@@ -71,9 +71,15 @@ export function onboardingSeed(customFields: unknown) {
     }).filter(([, value]) => !!value),
   ) as Record<string, string>;
 
+  const rawServices = form?.["ob-services"];
+  const services = Array.isArray(rawServices)
+    ? rawServices.map((s) => text((s as { name?: unknown } | null)?.name)).filter(Boolean)
+    : [];
+
   return {
     businessName: text(form?.["ob-name"]) || null,
     schedule: isSchedule ? (raw as Record<string, unknown>) : null,
+    services,
     profile,
   };
 }
@@ -106,7 +112,7 @@ export async function findOnboardingFields(supabase: Supabase, contact: SaasCont
   return rows.find((row) => key(row.phone) === key(contact.phone))?.custom_fields ?? own ?? null;
 }
 
-export type SeededBusiness = { businessName: string; schedule: Record<string, unknown> | null };
+export type SeededBusiness = { businessName: string; schedule: Record<string, unknown> | null; services: string[] };
 
 /**
  * Perfil del negocio de una cuenta nueva. No pisa un perfil que ya exista (solo completa el número de acceso
@@ -146,7 +152,7 @@ export async function seedBusiness(
     if (error) throw error;
   }
 
-  return { businessName, schedule: seed.schedule };
+  return { businessName, schedule: seed.schedule, services: seed.services };
 }
 
 /**
@@ -232,8 +238,8 @@ const BOOKING_FORM_FIELDS = [
 ];
 
 /**
- * Calendario público de reservas en inglés, con su formulario y el consentimiento de SMS.
- * Se reserva con 12 horas de anticipación y hasta 4 días a futuro.
+ * Calendario público de reservas en inglés, con su formulario y los SMS de citas encendidos (casilla de consentimiento en
+ * la reserva). Se reserva con 12 horas de anticipación y hasta 7 días a futuro.
  * Sin horario del onboarding queda el de la base (lunes a viernes, 9 a 6). Si la cuenta ya tiene calendario, no crea otro.
  */
 export async function createBookingCalendar(
@@ -283,9 +289,10 @@ export async function createBookingCalendar(
       buffer_min: 0,
       schedule_interval: 60,
       min_advance_hours: 12,
-      max_future_days: 4,
-      // SMS apagados de inicio: se activan en Calendario › Integraciones (casilla de consentimiento en la reserva).
-      sms_reminders_enabled: false,
+      max_future_days: 7,
+      // Las automatizaciones de la cuenta (ver saas-automations.ts) mandan la confirmación y el recordatorio por SMS
+      // a quien marque la casilla al reservar.
+      sms_reminders_enabled: true,
       ...(schedule ? { availability: schedule } : {}),
     }).select("id, slug").single();
     if (!error) return data;
@@ -293,4 +300,30 @@ export async function createBookingCalendar(
     lastError = error;
   }
   throw lastError;
+}
+
+const LEGAL_SUFFIX = /^(llc|l\.l\.c|inc|corp|corporation|co|company|ltd|pllc|lp)\.?$/i;
+
+/**
+ * Contraseña del link público del calendario: el nombre del negocio todo junto, con la primera letra en mayúscula y el
+ * resto en minúscula, sin acentos ni la forma legal («Geo tree service» → «Geotreeservice», «Elyer Home Services LLC» →
+ * «Elyerhomeservices»). Si queda más corta que el mínimo de 6, se completa con «calendar».
+ */
+export function calendarViewPassword(businessName: string): string {
+  const words = businessName.normalize("NFD").replace(/[̀-ͯ]/g, "").split(/[^A-Za-z0-9.]+/).filter(Boolean);
+  while (words.length > 1 && LEGAL_SUFFIX.test(words[words.length - 1])) words.pop();
+  let alias = words.join("").replace(/[^A-Za-z0-9]/g, "").toLowerCase().slice(0, 40);
+  if (alias.length < 6) alias = `${alias}calendar`;
+  return alias.charAt(0).toUpperCase() + alias.slice(1);
+}
+
+/** Enciende el link público de solo lectura del calendario con su contraseña. Devuelve la contraseña. */
+export async function enableCalendarPublicView(
+  supabase: Supabase,
+  { calendarId, businessName }: { calendarId: string; businessName: string },
+): Promise<string> {
+  const password = calendarViewPassword(businessName);
+  const { error } = await supabase.rpc("admin_set_calendar_view_password", { p_calendar_id: calendarId, p_password: password });
+  if (error) throw error;
+  return password;
 }

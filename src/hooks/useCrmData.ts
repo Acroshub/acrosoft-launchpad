@@ -1755,6 +1755,7 @@ export const useActivateSaasClient = () => {
       return data as {
         success: boolean; client_user_id: string; is_new_user: boolean;
         phone_login_ready?: boolean; calendar_ready?: boolean; calendar_slug?: string | null;
+        calendar_password?: string; automations_created?: number;
       };
     },
     onSuccess: (_data, variables) => {

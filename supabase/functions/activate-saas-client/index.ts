@@ -1,8 +1,10 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders } from "../_shared/cors.ts";
 import {
-  createBookingCalendar, createPhoneAccount, SaasAccountError, safeTimezone, seedBusiness, type SeededBusiness,
+  createBookingCalendar, createPhoneAccount, enableCalendarPublicView, SaasAccountError, safeTimezone, seedBusiness,
+  type SeededBusiness,
 } from "../_shared/saas-account.ts";
+import { createSaasAutomations } from "../_shared/saas-automations.ts";
 
 const SUPER_ADMIN_EMAIL = "e.daniel.acero.r@gmail.com";
 
@@ -37,7 +39,8 @@ const supabase = createClient(
  *   4. Upsert crm_saas_access con plan, fechas y notas
  *   5. Crear o reactivar crm_client_accounts
  *   6. Perfil y servicios desde «Onboarding Acros» si es usuario completamente nuevo (con "phone" ya se hizo en 3b)
- *   7. Calendario de reservas con ese horario, si se pidió (un fallo aquí no deshace la cuenta)
+ *   7. Calendario de reservas con ese horario, si se pidió (un fallo aquí no deshace la cuenta): 7 días a futuro, SMS
+ *      encendidos, link público de solo lectura con contraseña y las 3 automatizaciones de citas (saas-automations.ts)
  */
 Deno.serve(async (req) => {
   const corsHeaders = getCorsHeaders(req);
@@ -193,6 +196,8 @@ Deno.serve(async (req) => {
     // Solo en cuentas recién creadas: a un usuario que ya existía no se le agrega nada.
     let calendarReady: boolean | undefined;
     let calendarSlug: string | null | undefined;
+    let calendarPassword: string | undefined;
+    let automationsCreated: number | undefined;
     if (calendarTimezone && !existingAccount) {
       calendarReady = false;
       if (seeded) {
@@ -205,8 +210,22 @@ Deno.serve(async (req) => {
           });
           calendarReady = true;
           calendarSlug = created.slug ?? created.id;
+          try {
+            calendarPassword = await enableCalendarPublicView(supabase, { calendarId: created.id, businessName: seeded.businessName });
+          } catch (e) {
+            console.error("Calendar public view (non-fatal):", e);
+          }
         } catch (e) {
           console.error("Booking calendar (non-fatal):", e);
+        }
+        // Las automatizaciones son de citas: van con el calendario.
+        try {
+          automationsCreated = await createSaasAutomations(supabase, {
+            userId: clientUserId, adminUserId: caller.id, businessName: seeded.businessName, services: seeded.services,
+          });
+        } catch (e) {
+          automationsCreated = 0;
+          console.error("SaaS automations (non-fatal):", e);
         }
       }
     }
@@ -218,6 +237,8 @@ Deno.serve(async (req) => {
       phone_login_ready: phoneAccount?.phoneLoginReady,
       calendar_ready: calendarReady,
       calendar_slug: calendarSlug,
+      calendar_password: calendarPassword,
+      automations_created: automationsCreated,
     });
   } catch (err) {
     if (err instanceof SaasAccountError) return respond({ error: err.message }, err.status);

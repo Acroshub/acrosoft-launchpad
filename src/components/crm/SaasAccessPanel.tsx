@@ -121,7 +121,14 @@ const SaasAccessPanel = ({
         ...(needsMethod && withCalendar ? { calendar: { timezone } } : {}),
       });
       const calendarNote = result.calendar_slug
-        ? { description: `Calendario: ${window.location.origin}/book/${result.calendar_slug}`, duration: 15000 }
+        ? {
+            description: [
+              `Calendario: ${window.location.origin}/book/${result.calendar_slug}`,
+              result.calendar_password ? `Contraseña del link público: ${result.calendar_password}` : null,
+              result.automations_created ? `${result.automations_created} automatizaciones creadas` : null,
+            ].filter(Boolean).join(" · "),
+            duration: 20000,
+          }
         : undefined;
       if (result.phone_login_ready === false) {
         toast.warning("SaaS habilitado, pero ese número está repetido en otras cuentas: no sirve para iniciar sesión.", calendarNote);
@@ -137,6 +144,11 @@ const SaasAccessPanel = ({
       }
       if (result.calendar_ready === false) {
         toast.warning("No se creó el calendario. Créalo desde su CRM con «Acceder al CRM».");
+      } else if (result.calendar_ready && !result.calendar_password) {
+        toast.warning("No se activó el link público del calendario. Actívalo en su Calendario › Enlace.");
+      }
+      if (result.calendar_ready !== undefined && result.automations_created === 0) {
+        toast.warning("No se crearon las automatizaciones de citas. Revisa Comunicaciones en su cuenta.");
       }
       setModalOpen(false);
     } catch (err) {
