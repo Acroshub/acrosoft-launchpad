@@ -1,7 +1,7 @@
 /**
  * Automatizaciones con las que nace una cuenta SaaS (las mismas que se armaron a mano en Geo tree service):
  *   1. Aviso de nueva cita: push al superadmin, SMS de confirmación al contacto y WhatsApp al dueño de la cuenta.
- *   2. Recordatorio SMS al contacto 4 h antes de la cita.
+ *   2. Recordatorio SMS al contacto 4 h antes de la cita; si eso cae antes de las 8:00, a las 20:00 del día anterior.
  *   3. Resumen de las citas del día a las 6 am (zona de Mi Negocio): email al superadmin y WhatsApp al dueño, solo si
  *      ese día hay citas.
  * Los WhatsApp usan las plantillas aprobadas del superadmin; si una no existe o no está aprobada, ese paso no se crea.
@@ -71,10 +71,13 @@ export function saasDefaultAutomations(
     },
     {
       name: SMS_REMINDER_NAME,
-      triggers: [{ id: "t1", type: "appointment_before", config: { offset_amount: 4, offset_unit: "hours" } }],
+      triggers: [{
+        id: "t1", type: "appointment_before",
+        config: { offset_amount: 4, offset_unit: "hours", quiet_before: "08:00", quiet_send_at: "20:00" },
+      }],
       steps: [{
         id: "s1", type: "sms", to: "contact",
-        text: `Hi {{contacto.nombre}}, we want to remind you that your ${estimate} with {{cuenta.nombre}} is scheduled for Today, {{cita.fecha_hora_en}}.\n\n${contactLine}`,
+        text: `Hi {{contacto.nombre}}, we want to remind you that your ${estimate} with {{cuenta.nombre}} is scheduled for {{cita.dia_en}}, {{cita.fecha_hora_en}}.\n\n${contactLine}`,
       }],
     },
     {

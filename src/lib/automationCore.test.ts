@@ -4,7 +4,7 @@ import {
   renderTemplate, templateVariables, stepAt, nextPath, branchPath, flattenSteps, evaluateCondition,
   wallClockToUtc, localDate, nextTimeOccurrence, waitUntil, nextMonthDayOccurrence, scheduleSlotDue, appointmentOffsetMinutes, noReplyMinutes, defaultTriggerConfig, smsBody, usPhoneE164,
   validateAutomation, variablesFor, triggerMatchesEvent, agendaDetail, renderTemplate as render, type Step,
-  appointmentAddress, agendaWhatsApp, keycapNumber, waTemplateParam, fitWaTemplateParams, splitPhones, displayPhone, exampleVars, appointmentWhenVars, VARIABLES,
+  appointmentAddress, agendaWhatsApp, keycapNumber, appointmentSendAt, relativeDayVars, wallClockToUtc, waTemplateParam, fitWaTemplateParams, splitPhones, displayPhone, exampleVars, appointmentWhenVars, VARIABLES,
 } from "../../supabase/functions/_shared/automation-core";
 
 describe("renderTemplate", () => {
@@ -326,3 +326,36 @@ describe("datos de ejemplo para las vistas previas", () => {
     expect(appointmentWhenVars(ms, "America/New_York")["cita.fecha_hora"]).toBe(formatWhen(ms, "America/New_York"));
   });
 });
+
+describe("recordatorio antes de la cita sin madrugada", () => {
+  const tz = "America/Los_Angeles";
+  const at = (y: number, m: number, d: number, h: number, min = 0) => wallClockToUtc(y, m, d, h, min, tz);
+  const cfg = { offset_amount: 4, offset_unit: "hours" as const, quiet_before: "08:00", quiet_send_at: "20:00" };
+
+  it("a las 4 horas si no cae de madrugada", () => {
+    expect(appointmentSendAt(at(2026, 12, 15, 14), "appointment_before", cfg, tz)).toBe(at(2026, 12, 15, 10));
+  });
+  it("antes de las 8:00 se adelanta a las 20:00 del día anterior", () => {
+    expect(appointmentSendAt(at(2026, 12, 15, 7), "appointment_before", cfg, tz, at(2026, 12, 10, 9))).toBe(at(2026, 12, 14, 20));
+    // 1 de enero 9:00 → 5:00 → 31 de diciembre a las 20:00 (cambio de mes y año)
+    expect(appointmentSendAt(at(2027, 1, 1, 9), "appointment_before", cfg, tz)).toBe(at(2026, 12, 31, 20));
+  });
+  it("reservada después de las 20:00 del día anterior: a las 8:00 de esa mañana", () => {
+    expect(appointmentSendAt(at(2026, 12, 15, 9), "appointment_before", cfg, tz, at(2026, 12, 14, 21))).toBe(at(2026, 12, 15, 8));
+  });
+  it("sin la opción, o en otros disparadores, a su hora de siempre", () => {
+    const plain = { offset_amount: 4, offset_unit: "hours" as const };
+    expect(appointmentSendAt(at(2026, 12, 15, 7), "appointment_before", plain, tz)).toBe(at(2026, 12, 15, 3));
+    expect(appointmentSendAt(at(2026, 12, 15, 7), "appointment_after", { ...cfg }, tz)).toBe(at(2026, 12, 15, 11));
+  });
+  it("respeta el cambio de horario (8 de marzo de 2026 en Los Ángeles)", () => {
+    expect(appointmentSendAt(at(2026, 3, 9, 7), "appointment_before", cfg, tz)).toBe(at(2026, 3, 8, 20));
+  });
+  it("Today / Tomorrow según cuándo sale el mensaje", () => {
+    const start = at(2026, 12, 15, 7);
+    expect(relativeDayVars(start, at(2026, 12, 14, 20), tz)).toEqual({ "cita.dia_en": "Tomorrow", "cita.dia": "mañana" });
+    expect(relativeDayVars(start, at(2026, 12, 15, 3), tz)).toEqual({ "cita.dia_en": "Today", "cita.dia": "hoy" });
+    expect(relativeDayVars(start, at(2026, 12, 12, 9), tz)["cita.dia_en"]).toBe("Tuesday");
+  });
+});
+

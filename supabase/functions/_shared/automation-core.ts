@@ -39,6 +39,10 @@ export interface TriggerConfig {
    *  wa_no_reply: cuánto tiempo lleva el cliente sin escribir. */
   offset_amount?: number;
   offset_unit?: "minutes" | "hours" | "days";
+  /** appointment_before: evitar la madrugada. Si el envío cae antes de `quiet_before` («HH:MM», hora de la cuenta),
+   *  sale a las `quiet_send_at` del día anterior (ver appointmentSendAt). Sin `quiet_before`, sale a su hora. */
+  quiet_before?: string | null;
+  quiet_send_at?: string | null;
   /** contact_tag_added: una etiqueta concreta (vacío = cualquiera). */
   tag?: string | null;
   /** schedule: cada día, ciertos días de la semana (0 = domingo … 6 = sábado) o del mes (1-31), a una hora «HH:MM»
@@ -139,6 +143,8 @@ export const VARIABLES: VarDef[] = [
   { key: "cita.fecha_hora", label: "Fecha y hora", group: "cita" },
   { key: "cita.fecha_hora_en", label: "Fecha y hora en inglés (Thursday, December 11 at 9:00 AM PST)", group: "cita" },
   { key: "cita.fecha", label: "Fecha", group: "cita" },
+  { key: "cita.dia_en", label: "Today / Tomorrow (o el día) según cuándo sale el mensaje", group: "cita" },
+  { key: "cita.dia", label: "hoy / mañana (o el día) según cuándo sale el mensaje", group: "cita" },
   { key: "cita.hora", label: "Hora", group: "cita" },
   { key: "cita.direccion", label: "Dirección (calle, ciudad, estado)", group: "cita" },
   { key: "cita.codigo_postal", label: "Código postal", group: "cita" },
@@ -284,6 +290,22 @@ export function appointmentWhenVars(startMs: number, tz: string): Vars {
 }
 
 /**
+ * Cuándo es la cita respecto de cuándo sale el mensaje: «Today» / «Tomorrow» (cita.dia_en) y «hoy» / «mañana»
+ * (cita.dia); más lejos, el día de la semana.
+ */
+export function relativeDayVars(startMs: number, nowMs: number, tz: string): Vars {
+  const a = localDate(startMs, tz), n = localDate(nowMs, tz);
+  const days = Math.round((Date.UTC(a.y, a.m - 1, a.d) - Date.UTC(n.y, n.m - 1, n.d)) / 86_400_000);
+  const d = new Date(startMs);
+  if (days === 0) return { "cita.dia_en": "Today", "cita.dia": "hoy" };
+  if (days === 1) return { "cita.dia_en": "Tomorrow", "cita.dia": "mañana" };
+  return {
+    "cita.dia_en": new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "long" }).format(d),
+    "cita.dia": new Intl.DateTimeFormat("es", { timeZone: tz, weekday: "long" }).format(d),
+  };
+}
+
+/**
  * Valores de ejemplo para las vistas previas del editor: un contacto ficticio con una cita mañana a las 9:00 en la
  * zona de la cuenta, y el nombre y teléfono reales de la cuenta si se conocen.
  */
@@ -312,6 +334,7 @@ export function exampleVars(o: { accountName?: string | null; accountPhone?: str
     "formulario.respuestas": answers.map((a) => `• ${a.label}: ${a.value}`).join("\n"),
     ...Object.fromEntries(answers.map((a) => [answerVarKey(a.label), a.value])),
     ...appointmentWhenVars(startMs, o.tz),
+    ...relativeDayVars(startMs, now, o.tz),
     "cita.direccion": address,
     "cita.codigo_postal": zip,
     "cita.calendario": "Book your appointment",
@@ -617,6 +640,28 @@ export function appointmentOffsetMinutes(trigger: TriggerType, cfg: TriggerConfi
   return trigger === "appointment_before" ? -minutes : minutes;
 }
 
+/**
+ * Cuándo sale un disparador de cita para una cita que empieza en `startMs`. Con «evitar la madrugada»
+ * (appointment_before + quiet_before), si la hora normal cae antes de `quiet_before` se adelanta a `quiet_send_at`
+ * (20:00 por defecto) del día anterior. Si la cita se reservó después de esa hora de la noche anterior, sale a las
+ * `quiet_before` de esa mañana (si todavía es antes de la cita) o, si no, apenas se reserva.
+ */
+export function appointmentSendAt(
+  startMs: number, trigger: TriggerType, cfg: TriggerConfig, tz: string, createdMs?: number | null,
+): number {
+  const natural = startMs + appointmentOffsetMinutes(trigger, cfg) * 60_000;
+  if (trigger !== "appointment_before" || !cfg.quiet_before) return natural;
+  const day = localDate(natural, tz);
+  const q = parseTime(cfg.quiet_before);
+  const limit = wallClockToUtc(day.y, day.m, day.d, q.h, q.min, tz);
+  if (natural >= limit) return natural;
+  const prev = new Date(Date.UTC(day.y, day.m - 1, day.d - 1));
+  const at = parseTime(cfg.quiet_send_at || "20:00");
+  const evening = wallClockToUtc(prev.getUTCFullYear(), prev.getUTCMonth() + 1, prev.getUTCDate(), at.h, at.min, tz);
+  if (!createdMs || createdMs <= evening) return evening;
+  return limit < startMs ? Math.max(limit, createdMs) : Math.max(natural, createdMs);
+}
+
 /** ¿Ese día local toca según los días del mes elegidos? (un 31 cae en el último día de un mes más corto) */
 function monthDayHit(day: { y: number; m: number; d: number }, monthDays: number[]): boolean {
   const lastDay = new Date(Date.UTC(day.y, day.m, 0)).getUTCDate();
@@ -694,6 +739,10 @@ export function validateAutomation(a: AutomationShape): string[] {
   for (const t of triggers) {
     if ((t.type === "appointment_before" || t.type === "appointment_after") && !(Number(t.config?.offset_amount) > 0)) {
       problems.push("Indica cuánto tiempo antes o después de la cita.");
+    }
+    if (t.type === "appointment_before" && t.config?.quiet_before
+        && !(/^\d{1,2}:\d{2}$/.test(t.config.quiet_before) && /^\d{1,2}:\d{2}$/.test(t.config.quiet_send_at ?? "20:00"))) {
+      problems.push("Indica las horas de «Evitar la madrugada».");
     }
     if (t.type === "wa_no_reply" && !(Number(t.config?.offset_amount) > 0)) {
       problems.push("Indica cuánto tiempo sin respuesta.");

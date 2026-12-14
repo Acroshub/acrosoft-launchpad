@@ -31,11 +31,11 @@ Deno.test("WhatsApp al dueño con las plantillas; sin plantilla aprobada ese pas
   assertEquals(without.filter((s) => s.type === "whatsapp").length, 0);
 });
 
-Deno.test("el recordatorio SMS sale 4 horas antes y dice Today", () => {
+Deno.test("el recordatorio SMS sale 4 horas antes, nunca de madrugada, y dice Today o Tomorrow", () => {
   const reminder = saasDefaultAutomations({ businessName: "Geo tree service" })[1];
-  assertEquals(reminder.triggers[0].config, { offset_amount: 4, offset_unit: "hours" });
+  assertEquals(reminder.triggers[0].config, { offset_amount: 4, offset_unit: "hours", quiet_before: "08:00", quiet_send_at: "20:00" });
   const sms = reminder.steps[0];
-  assert(sms.type === "sms" && sms.text.includes("is scheduled for Today, {{cita.fecha_hora_en}}."));
+  assert(sms.type === "sms" && sms.text.includes("is scheduled for {{cita.dia_en}}, {{cita.fecha_hora_en}}."));
 });
 
 Deno.test("el resumen de las 6 am no manda nada si no hay citas", () => {

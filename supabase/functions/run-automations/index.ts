@@ -18,7 +18,7 @@ import { isBsuid, normalizeWaIdentifier, recipientField } from "../_shared/wa-re
 import { appointmentAnswers } from "../_shared/appointment-answers.ts";
 import { formatWhen } from "../_shared/booking-meta.ts";
 import {
-  DEFAULT_TZ, answerVarKey, smsBody, usPhoneE164, appointmentOffsetMinutes, noReplyMinutes, branchPath, evaluateCondition, nextPath,
+  DEFAULT_TZ, UNIT_MS, answerVarKey, appointmentSendAt, relativeDayVars, smsBody, usPhoneE164, appointmentOffsetMinutes, noReplyMinutes, branchPath, evaluateCondition, nextPath,
   agendaDetail, agendaWhatsApp, appointmentAddress, displayPhone, clock12, fitWaTemplateParams, localDate, renderTemplate, splitPhones, waTemplateParam, scheduleSlotDue, stepAt, triggerMatchesEvent, waitUntil, wallClockToUtc,
   type Step, type StepPath, type Trigger, type TriggerType, type Vars,
 } from "../_shared/automation-core.ts";
@@ -159,6 +159,7 @@ async function buildVars(run: RunRow): Promise<{ vars: Vars; contact: Record<str
         new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit", timeZoneName: "short" }).format(new Date(startMs))}`;
       vars["cita.fecha"] = new Intl.DateTimeFormat("es", { timeZone: tz, weekday: "long", day: "numeric", month: "long" }).format(new Date(startMs));
       vars["cita.hora"] = new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit", timeZoneName: "short" }).format(new Date(startMs));
+      Object.assign(vars, relativeDayVars(startMs, Date.now(), tz));
       vars["cita.calendario"] = str(cal?.name);
       vars["cita.estado"] = appt.status === "cancelled" ? "Cancelada" : "Confirmada";
       vars["cita.respuestas"] = answers.map((a) => `• ${a.label}: ${a.value}`).join("\n");
@@ -624,6 +625,10 @@ async function processScheduled(stats: Record<string, number>): Promise<void> {
           await fireNoReply(a, t, since, stats);
           continue;
         }
+        if (t.type === "appointment_before" && cfg.quiet_before) {
+          await fireBeforeAvoidingNight(a, t, since, now, stats);
+          continue;
+        }
         const { data: due, error } = await supabase.rpc("automation_due_appointments", {
           p_user: a.user_id, p_calendar: cfg.calendar_id || null,
           p_offset_minutes: appointmentOffsetMinutes(t.type, cfg), p_since: new Date(since).toISOString(),
@@ -641,6 +646,33 @@ async function processScheduled(stats: Record<string, number>): Promise<void> {
         await recordError(a.id, e);
       }
     }
+  }
+}
+
+/**
+ * «Antes de la cita» con «evitar la madrugada»: la hora de envío de cada cita la calcula appointmentSendAt (puede caer
+ * la noche anterior), así que se revisan las citas que empiezan desde ahora hasta el desfase más un día. Misma gracia de
+ * 30 minutos y misma clave que el disparo normal (una vez por cita y hora).
+ */
+async function fireBeforeAvoidingNight(a: Automation, t: Trigger, since: number, now: number, stats: Record<string, number>): Promise<void> {
+  const cfg = t.config ?? {};
+  const tz = await accountTz(a.user_id);
+  const offsetMs = -appointmentOffsetMinutes(t.type, cfg) * 60_000;
+  const { data: rows, error } = await supabase.rpc("automation_upcoming_appointments", {
+    p_user: a.user_id, p_calendar: cfg.calendar_id || null,
+    p_from: new Date(now - 30 * 60_000).toISOString(), p_to: new Date(now + offsetMs + UNIT_MS.days + 60 * 60_000).toISOString(),
+  });
+  if (error) throw error;
+  const floor = Math.max(since, now - 30 * 60_000);
+  for (const appt of (rows ?? []) as { appointment_id: string; contact_id: string | null; calendar_id: string | null; starts_at: string; created_at: string | null }[]) {
+    const startMs = Date.parse(appt.starts_at);
+    const sendAt = appointmentSendAt(startMs, t.type, cfg, tz, appt.created_at ? Date.parse(appt.created_at) : null);
+    if (sendAt > now || sendAt <= floor || sendAt > startMs) continue;
+    const { data: runId } = await supabase.rpc("automation_fire_once", {
+      p_automation: a.id, p_key: `${t.id}:${appt.appointment_id}@${startMs}`, p_contact: appt.contact_id,
+      p_payload: { event_type: t.type, appointment_id: appt.appointment_id, calendar_id: appt.calendar_id },
+    });
+    if (runId) stats.scheduled++;
   }
 }
 

@@ -1,5 +1,6 @@
 import { Plus, Trash2, X, Info } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
@@ -182,6 +183,26 @@ export const TriggerSettings = ({
               </select>
             </div>
           </Field>
+          {type === "appointment_before" && (
+            <div className="space-y-2">
+              <label className="flex items-center justify-between gap-3">
+                <span className="text-sm font-medium">Evitar la madrugada</span>
+                <Switch
+                  checked={!!config.quiet_before}
+                  onCheckedChange={(on) => set(on ? { quiet_before: "08:00", quiet_send_at: "20:00" } : { quiet_before: null, quiet_send_at: null })}
+                />
+              </label>
+              {config.quiet_before && (
+                <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                  <span>Antes de las</span>
+                  <Input type="time" value={config.quiet_before} onChange={(e) => set({ quiet_before: e.target.value })} className="h-9 w-32" />
+                  <span>→ a las</span>
+                  <Input type="time" value={config.quiet_send_at ?? "20:00"} onChange={(e) => set({ quiet_send_at: e.target.value })} className="h-9 w-32" />
+                  <span>del día anterior</span>
+                </div>
+              )}
+            </div>
+          )}
           {calendarSelect}
           <Note>Solo citas confirmadas. Si la cita se reprograma, se vuelve a disparar para la nueva hora.</Note>
         </>
