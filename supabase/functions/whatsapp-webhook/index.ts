@@ -689,30 +689,11 @@ async function upsertConversation(userId: string, phone: string, contactName: st
     throw new Error(`no se pudo crear la conversación: ${error.code ?? ""} ${error.message ?? ""}`);
   }
 
-  // Conversación sin contacto vinculado: enlazar uno existente por teléfono o, si el tenant
-  // tiene "crear contacto" activo, crear uno nuevo — así cada chat nuevo queda guardado en el
-  // CRM sin depender de que el agente IA extraiga datos de la conversación primero.
-  if (!data.contact_id) {
-    let contactId = contact?.id ?? null;
-    if (!contactId) {
-      const { data: cfg } = await supabase
-        .from("crm_ai_agent_config")
-        .select("can_create_contacts")
-        .eq("user_id", userId)
-        .maybeSingle();
-      if (cfg?.can_create_contacts) {
-        const { data: newContact } = await supabase
-          .from("crm_contacts")
-          .insert({ user_id: userId, name: contactName ?? phone, phone })
-          .select("id")
-          .single();
-        contactId = newContact?.id ?? null;
-      }
-    }
-    if (contactId) {
-      await supabase.from("crm_wa_conversations").update({ contact_id: contactId }).eq("id", data.id);
-      data.contact_id = contactId;
-    }
+  // Conversación sin contacto vinculado: solo se enlaza uno que ya exista por teléfono. Un chat nuevo
+  // NO crea contacto: desde el CRM se agrega a mano con «Agregar a Contactos» en la vista del chat.
+  if (!data.contact_id && contact?.id) {
+    await supabase.from("crm_wa_conversations").update({ contact_id: contact.id }).eq("id", data.id);
+    data.contact_id = contact.id;
   }
 
   // Anuncio Click-to-WhatsApp: Meta manda `referral` solo en el primer mensaje tras el clic.

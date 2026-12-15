@@ -3615,7 +3615,7 @@ function MessageContextMenu({
 type UpcomingAppt = { appt: CrmAppointment; contact: CrmContact; minutesAway: number };
 
 const ChatPanel = ({
-  conv, onBack, onDelete, onToggleFavorite, onArchive, staffList, staffMap, highlightMessageId, onHighlightClear, pendingSale, onSaleConfirmed, upcomingAppt, comms,
+  conv, onBack, onDelete, onToggleFavorite, onArchive, staffList, staffMap, highlightMessageId, onHighlightClear, pendingSale, onSaleConfirmed, upcomingAppt, comms, inContacts, onAddContact,
 }: {
   conv: CrmWaConversation;
   onBack?: () => void;
@@ -3631,7 +3631,11 @@ const ChatPanel = ({
   upcomingAppt?: UpcomingAppt | null;
   /** Solo el superadmin: SMS/correos de la persona en el mismo hilo, sus cuentas y si respondió STOP. */
   comms?: { key: string | null; people: CommPerson[]; optedOutAt: string | null };
+  /** El número del chat ya está en Contactos. Sin onAddContact no se ofrece el botón. */
+  inContacts?: boolean;
+  onAddContact?: () => Promise<void>;
 }) => {
+  const [addingContact, setAddingContact] = useState(false);
   const { data: messages = [], isLoading } = useWaMessages(conv.id);
   const { data: commMessages = [] }        = useCommMessages(comms?.key ?? null, !!comms);
   const timeline = useMemo(() => mergeTimeline(messages, comms ? commMessages : []), [messages, commMessages, comms]);
@@ -4107,6 +4111,26 @@ const ChatPanel = ({
           </div>
         </div>
       </div>
+
+      {/* Número que aún no está en Contactos */}
+      {onAddContact && !inContacts && (
+        <div className="px-3 sm:px-4 py-2 border-b bg-card shrink-0 flex items-center justify-between gap-3">
+          <p className="text-xs text-muted-foreground truncate">No está en Contactos</p>
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-8 shrink-0 gap-1.5"
+            disabled={addingContact}
+            onClick={async () => {
+              setAddingContact(true);
+              try { await onAddContact(); } finally { setAddingContact(false); }
+            }}
+          >
+            {addingContact ? <Loader2 size={13} className="animate-spin" /> : <UserPlus size={13} />}
+            Agregar a Contactos
+          </Button>
+        </div>
+      )}
 
       {/* Search bar (B19-11) */}
       {inChatSearchActive && !showMediaGallery && !showNotesLog && (
@@ -4727,6 +4751,7 @@ const CrmAgentIA = ({
   const { staffRecord, can }         = useStaffPermissions();
   const { data: appointments = [] }  = useAppointments();
   const { data: allContacts = [] }   = useContacts();
+  const qc                           = useQueryClient();
   const staffMap = useMemo(() => Object.fromEntries(staffList.map(s => [s.id, s])), [staffList]);
 
   // Comunicaciones: solo el superadmin en su cuenta ve SMS, correos y de qué cuenta es cada persona.
@@ -4740,6 +4765,31 @@ const CrmAgentIA = ({
 
   // Map convId → próxima cita (próximas 24h, solo cuando el teléfono del chat coincide con el contacto)
   const normalizePhone = normalizeWaIdentifier;
+
+  // Teléfonos que ya están en Contactos, por cuenta («cuenta|teléfono»): un chat de otra cuenta con el mismo número no cuenta.
+  const contactKeys = useMemo(() => {
+    const keys = new Set<string>();
+    for (const c of allContacts) if (c.phone) keys.add(`${c.user_id}|${normalizePhone(c.phone)}`);
+    return keys;
+  }, [allContacts]);
+
+  // «Agregar a Contactos»: crea la ficha con el nombre y el teléfono del chat y la enlaza a la conversación.
+  const addConvToContacts = async (conv: CrmWaConversation) => {
+    const digits = normalizePhone(conv.phone);
+    const { data: contact, error } = await supabase
+      .from("crm_contacts")
+      .insert({
+        user_id: conv.user_id,
+        name: conv.contact_name?.trim() || formatWaIdentifier(conv.phone),
+        phone: digits === conv.phone ? conv.phone : `+${digits}`,
+      })
+      .select("id")
+      .single();
+    if (error || !contact) { toast.error("No se pudo agregar a Contactos"); return; }
+    await supabase.from("crm_wa_conversations").update({ contact_id: contact.id }).eq("id", conv.id);
+    await qc.invalidateQueries({ queryKey: ["crm_contacts"] });
+    toast.success("Agregado a Contactos");
+  };
   const upcomingApptByConvId = useMemo<Map<string, UpcomingAppt>>(() => {
     const nowMs = Date.now();
     const in24h = nowMs + 24 * 60 * 60 * 1000;
@@ -5804,6 +5854,8 @@ const CrmAgentIA = ({
                 onSaleConfirmed={() => {/* react-query auto-refetches */}}
                 upcomingAppt={upcomingApptByConvId.get(selectedConv.id) ?? null}
                 comms={selectedComms}
+                inContacts={contactKeys.has(`${selectedConv.user_id}|${normalizePhone(selectedConv.phone)}`)}
+                onAddContact={() => addConvToContacts(selectedConv)}
               />
             ) : selectedThreadKey ? (
               <CommThreadPanel

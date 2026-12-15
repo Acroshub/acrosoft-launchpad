@@ -3893,35 +3893,8 @@ Deno.serve(async (req: Request) => {
         let contactId = convRow?.contact_id ?? null;
 
         if (!contactId) {
-          // Crear contacto nuevo
-          const contactName = contactData["nombre"] ?? contactData["name"] ?? convRow?.contact_name ?? phone;
-          const { data: newContact } = await supabase
-            .from("crm_contacts")
-            .insert({
-              user_id: tenant_user_id,
-              name: contactName,
-              phone,
-              email: contactData["email"] ?? null,
-              company: contactData["empresa"] ?? contactData["company"] ?? null,
-              ai_collected_data: contactData,
-            })
-            .select("id")
-            .single();
-
-          if (newContact) {
-            contactId = newContact.id;
-            await supabase
-              .from("crm_wa_conversations")
-              .update({ contact_id: newContact.id })
-              .eq("id", conversation_id);
-            const notesBody = contactData["notas_internas"] ?? contactData["notas"] ?? null;
-            if (notesBody) {
-              await supabase.from("crm_contact_notes").insert({
-                contact_id: newContact.id, user_id: tenant_user_id, body: notesBody,
-              });
-            }
-            console.log(`[ai-agent] contacto creado: ${newContact.id}`);
-          }
+          // Chat sin contacto en el CRM: no se crea uno solo (se agrega a mano con «Agregar a Contactos»).
+          console.log("[ai-agent] datos recopilados sin contacto vinculado: no se guardan");
         } else {
           // Fusionar nuevos datos con los existentes — el contacto puede ya existir sin datos
           // propios (ej. creado apenas empezó el chat, ver whatsapp-webhook/upsertConversation),
