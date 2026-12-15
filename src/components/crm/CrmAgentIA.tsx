@@ -3771,6 +3771,14 @@ const ChatPanel = ({
 
   // Detectar error de ventana 24h desde mensajes existentes
   const lastOutgoing = useMemo(() => [...messages].reverse().find(m => m.role === "human" && !m.is_internal), [messages]);
+  // Ventana de 24 h de WhatsApp: se escribe libremente solo hasta 24 h después del último mensaje del cliente.
+  const [nowTick, setNowTick] = useState(() => Date.now());
+  useEffect(() => { const t = setInterval(() => setNowTick(Date.now()), 60_000); return () => clearInterval(t); }, []);
+  const lastInboundAt = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i--) if (messages[i].role === "user") return new Date(messages[i].created_at).getTime();
+    return null;
+  }, [messages]);
+  const windowClosed = !isLoading && (lastInboundAt === null || nowTick - lastInboundAt >= 24 * 60 * 60 * 1000);
   const showWindowError = windowError || lastOutgoing?.send_error === "24h_window_expired" || lastOutgoing?.send_error === "whatsapp_window_expired" || lastOutgoing?.delivery_status === "failed";
 
   // ── In-chat search (B19-11) ────────────────────────────────────────────────
@@ -3825,6 +3833,10 @@ const ChatPanel = ({
 
   const handleSend = async () => {
     if ((!text.trim() && !pendingQrMedia && !pendingFile) || sending) return;
+    if (windowClosed && !isInternalMode) {
+      toast.warning("Ventana de 24 h cerrada — usa una plantilla para retomar", { duration: 6000 });
+      return;
+    }
     if (pendingFile) {
       await handleMediaUpload(pendingFile);
       setPendingFile(null);
@@ -3887,6 +3899,10 @@ const ChatPanel = ({
 
   const handleMediaUpload = async (file: File) => {
     if (uploadingMedia || sending) return;
+    if (windowClosed) {
+      toast.warning("Ventana de 24 h cerrada — usa una plantilla para retomar", { duration: 6000 });
+      return;
+    }
     setUploadingMedia(true);
     setWindowError(false);
     try {
@@ -3990,7 +4006,7 @@ const ChatPanel = ({
             <button
               onClick={onToggleFavorite}
               title={conv.is_favorite ? "Quitar de favoritos" : "Marcar como favorito"}
-              className={`min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl transition-colors ${
+              className={`hidden lg:flex min-w-[44px] min-h-[44px] items-center justify-center rounded-xl transition-colors ${
                 conv.is_favorite
                   ? "text-amber-400 hover:text-amber-500"
                   : "text-muted-foreground hover:bg-secondary hover:text-amber-400"
@@ -4004,7 +4020,7 @@ const ChatPanel = ({
           <button
             onClick={() => { setInChatSearchActive(v => !v); setInChatSearch(""); setDebouncedSearch(""); setShowNotesLog(false); setShowMediaGallery(false); }}
             title="Buscar en conversación"
-            className={`min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl transition-colors ${inChatSearchActive ? "bg-secondary text-foreground" : "text-muted-foreground hover:bg-secondary hover:text-foreground"}`}
+            className={`hidden lg:flex min-w-[44px] min-h-[44px] items-center justify-center rounded-xl transition-colors ${inChatSearchActive ? "bg-secondary text-foreground" : "text-muted-foreground hover:bg-secondary hover:text-foreground"}`}
           >
             <Search size={17} />
           </button>
@@ -4013,7 +4029,7 @@ const ChatPanel = ({
           <button
             onClick={() => { setShowNotesLog(v => !v); setShowMediaGallery(false); setInChatSearchActive(false); setInChatSearch(""); setDebouncedSearch(""); }}
             title="Notas internas"
-            className={`min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl transition-colors ${showNotesLog ? "bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400" : "text-muted-foreground hover:bg-secondary hover:text-foreground"}`}
+            className={`hidden lg:flex min-w-[44px] min-h-[44px] items-center justify-center rounded-xl transition-colors ${showNotesLog ? "bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400" : "text-muted-foreground hover:bg-secondary hover:text-foreground"}`}
           >
             <StickyNote size={17} />
           </button>
@@ -4079,12 +4095,37 @@ const ChatPanel = ({
               <>
                 <div className="fixed inset-0 z-10" onClick={() => setShowMenu(false)} />
                 <div className="absolute right-0 top-full mt-1.5 z-20 bg-card border rounded-2xl shadow-xl py-1 min-w-[180px] overflow-hidden">
+                  {/* Solo móvil: en escritorio estas tres acciones son iconos del encabezado */}
+                  {onToggleFavorite && (
+                    <button
+                      onClick={() => { setShowMenu(false); onToggleFavorite(); }}
+                      className="lg:hidden w-full flex items-center gap-3 px-4 py-3 text-sm text-foreground hover:bg-secondary/60 transition-colors"
+                    >
+                      <Star size={14} className={conv.is_favorite ? "text-amber-400" : "text-muted-foreground"} fill={conv.is_favorite ? "currentColor" : "none"} />
+                      {conv.is_favorite ? "Quitar de favoritos" : "Favorito"}
+                    </button>
+                  )}
+                  <button
+                    onClick={() => { setShowMenu(false); setInChatSearchActive(true); setInChatSearch(""); setDebouncedSearch(""); setShowNotesLog(false); setShowMediaGallery(false); }}
+                    className="lg:hidden w-full flex items-center gap-3 px-4 py-3 text-sm text-foreground hover:bg-secondary/60 transition-colors"
+                  >
+                    <Search size={14} className="text-muted-foreground" />
+                    Buscar
+                  </button>
+                  <button
+                    onClick={() => { setShowMenu(false); setShowNotesLog(true); setShowMediaGallery(false); setInChatSearchActive(false); setInChatSearch(""); setDebouncedSearch(""); }}
+                    className="lg:hidden w-full flex items-center gap-3 px-4 py-3 text-sm text-foreground hover:bg-secondary/60 transition-colors"
+                  >
+                    <StickyNote size={14} className="text-muted-foreground" />
+                    Notas
+                  </button>
+                  <div className="lg:hidden border-t mx-2" />
                   <button
                     onClick={() => { setShowMenu(false); setShowMediaGallery(true); setShowNotesLog(false); setInChatSearchActive(false); setInChatSearch(""); setDebouncedSearch(""); }}
                     className="w-full flex items-center gap-3 px-4 py-3 text-sm text-foreground hover:bg-secondary/60 transition-colors"
                   >
-                    <LayoutGrid size={14} className="text-muted-foreground" />
-                    Galería de medios
+                    <Paperclip size={14} className="text-muted-foreground" />
+                    Media
                   </button>
                   {(onArchive || onDelete) && <div className="border-t mx-2" />}
                   {onArchive && (
@@ -4388,6 +4429,15 @@ const ChatPanel = ({
             </button>
           </div>
         )}
+        {/* Ventana de 24 h cerrada: no se puede escribir libre, solo notas internas */}
+        {windowClosed && !isInternalMode && (
+          <div className="flex items-start gap-2 px-3 py-2 mb-2 rounded-xl bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/60">
+            <Clock size={14} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+            <p className="text-xs text-amber-800 dark:text-amber-300 leading-snug">
+              Pasaron más de 24 h desde su último mensaje. Para escribirle usa una plantilla aprobada (Automatizaciones); aquí solo puedes dejar notas internas.
+            </p>
+          </div>
+        )}
         {/* Pending QR media preview */}
         {pendingQrMedia && (
           <div className="flex items-center gap-2 px-2 py-2 mb-2 rounded-xl bg-secondary/50 border border-border">
@@ -4499,7 +4549,7 @@ const ChatPanel = ({
               rows={1}
               className="w-full bg-transparent px-4 pt-3 pb-1 text-sm resize-none outline-none leading-relaxed"
               style={{ maxHeight: 120, touchAction: "manipulation" }}
-              disabled={sending || uploadingMedia || (conv.mode === "AI" && !isInternalMode)}
+              disabled={sending || uploadingMedia || (conv.mode === "AI" && !isInternalMode) || (windowClosed && !isInternalMode)}
             />
             {!text && (
               <div className="absolute top-3 left-4 right-4 flex items-center gap-1.5 pointer-events-none select-none">
@@ -4510,7 +4560,7 @@ const ChatPanel = ({
                     : <Pencil size={13} className="text-blue-500/50 shrink-0" />
                 }
                 <span className="text-sm text-muted-foreground/55 truncate">
-                  {isInternalMode ? "Nota interna — solo visible para el equipo..." : conv.mode === "AI" ? "Activa nota interna o toma el control..." : (pendingQrMedia || pendingFile) ? "Caption (opcional)..." : "Escribe un mensaje..."}
+                  {isInternalMode ? "Nota interna — solo visible para el equipo..." : windowClosed ? "Ventana de 24 h cerrada" : conv.mode === "AI" ? "Activa nota interna o toma el control..." : (pendingQrMedia || pendingFile) ? "Caption (opcional)..." : "Escribe un mensaje..."}
                 </span>
               </div>
             )}
@@ -4548,7 +4598,7 @@ const ChatPanel = ({
               {conv.mode !== "AI" && (
                 <button
                   className="w-8 h-8 flex items-center justify-center rounded-lg transition-colors text-muted-foreground hover:text-foreground hover:bg-black/5 dark:hover:bg-white/8 cursor-pointer"
-                  disabled={sending || uploadingMedia}
+                  disabled={sending || uploadingMedia || (windowClosed && !isInternalMode)}
                   onClick={() => fileInputRef.current?.click()}
                   title="Adjuntar archivo"
                 >
@@ -4644,7 +4694,7 @@ const ChatPanel = ({
             {/* Send */}
             <button
               onClick={handleSend}
-              disabled={sending || uploadingMedia || (!text.trim() && !pendingQrMedia && !pendingFile) || (conv.mode === "AI" && !isInternalMode)}
+              disabled={sending || uploadingMedia || (!text.trim() && !pendingQrMedia && !pendingFile) || (conv.mode === "AI" && !isInternalMode) || (windowClosed && !isInternalMode)}
               className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-white transition-all shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
               style={{ backgroundColor: (text.trim() || pendingQrMedia || pendingFile) && !(conv.mode === "AI" && !isInternalMode) ? (isInternalMode ? "#d97706" : "#1877F2") : undefined }}
               title={isInternalMode ? "Guardar nota interna" : "Enviar"}
@@ -4840,7 +4890,7 @@ const CrmAgentIA = ({
   const [labelFilters, setLabelFilters]       = useState<string[]>([]);
   const [showLabelFilterMenu, setShowLabelFilterMenu] = useState(false);
   const [assignFilter, setAssignFilter]       = useState<"all" | "mine" | "unassigned">("all");
-  const [readFilter, setReadFilter]           = useState<"all" | "unread" | "favorites" | "pending_payment" | "human">("all");
+  const [readFilter, setReadFilter]           = useState<"all" | "unread" | "favorites" | "pending_payment">("all");
   const [wizardDone, setWizardDone]           = useState(false);
   const [forceWizard, setForceWizard]         = useState(false);
   const [deleteModalId, setDeleteModalId]     = useState<string | null>(null);
@@ -4934,9 +4984,6 @@ const CrmAgentIA = ({
       { id: "all" as const,       label: "Todos" },
       { id: "unread" as const,    label: "Sin leer", count: conversations.filter(c => (c.unread_count ?? 0) > 0).length },
       { id: "favorites" as const, label: "Favoritos", icon: "star" as const },
-      // Poder filtrar por "los que atiendo yo" es lo que convierte el modo IA/Humano en algo
-      // entendible: deja de ser un color en un punto y pasa a ser una pregunta que se responde.
-      { id: "human" as const, label: "Humano", icon: "human" as const, count: conversations.filter(c => c.mode === "HUMAN").length },
     ];
     if (pendingSaleConvIds.size === 0) return base;
     const paymentTab = { id: "pending_payment" as const, label: "Pagos", icon: "payment" as const, count: pendingSaleConvIds.size, amber: true };
@@ -4978,8 +5025,6 @@ const CrmAgentIA = ({
         result = result.filter(c => c.is_favorite);
       } else if (readFilter === "pending_payment") {
         result = result.filter(c => pendingSaleConvIds.has(c.id));
-      } else if (readFilter === "human") {
-        result = result.filter(c => c.mode === "HUMAN");
       }
       // Chats con pago pendiente al tope
       return [...result].sort((a, b) => {
@@ -5245,7 +5290,7 @@ const CrmAgentIA = ({
                         // Volver a tocar "Sin leer" estando en "Sin leer" limpia los ya revisados:
                         // es la forma de vaciar la tanda sin tener que ir y volver de otra pestaña.
                         if (tab.id === "unread" && readFilter === "unread") setStickyUnreadIds(new Set());
-                        setReadFilter(tab.id as "all" | "unread" | "favorites" | "pending_payment" | "human");
+                        setReadFilter(tab.id as "all" | "unread" | "favorites" | "pending_payment");
                       }}
                       className={`flex items-center gap-1.5 px-3 py-2.5 text-sm font-medium border-b-2 transition-colors shrink-0 ${
                         isActive
@@ -5259,7 +5304,6 @@ const CrmAgentIA = ({
                     >
                       {tab.icon === "star" && <Star size={12} fill={isActive ? "currentColor" : "none"} />}
                       {tab.icon === "payment" && <CreditCard size={12} />}
-                      {tab.icon === "human" && <User size={12} />}
                       {tab.label}
                       {tab.count !== undefined && tab.count > 0 && (
                         <span className={`min-w-[18px] h-[18px] px-1 flex items-center justify-center rounded-full text-[10px] font-bold text-white ${amber ? "bg-amber-500" : "bg-[#1877F2]"}`}>
@@ -5458,12 +5502,6 @@ const CrmAgentIA = ({
                         <Star size={24} className="opacity-30" />
                         <p className="text-xs font-medium">Sin favoritos</p>
                         <p className="text-xs opacity-70">Marca conversaciones con ⭐ para encontrarlas rápido.</p>
-                      </>
-                    ) : readFilter === "human" ? (
-                      <>
-                        <User size={24} className="opacity-30" />
-                        <p className="text-xs font-medium">Ningún chat en manos del equipo</p>
-                        <p className="text-xs opacity-70">La IA está respondiendo todas las conversaciones. Toma el control de una cuando quieras responder tú.</p>
                       </>
                     ) : readFilter === "pending_payment" ? (
                       <>

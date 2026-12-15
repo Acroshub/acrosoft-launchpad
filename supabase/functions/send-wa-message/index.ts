@@ -76,6 +76,23 @@ Deno.serve(async (req: Request) => {
     return new Response(JSON.stringify({ error: "tenant_suspended" }), { status: 403, headers: corsHeaders });
   }
 
+  // Ventana de 24 h: solo se puede escribir libremente dentro de las 24 h siguientes al último mensaje
+  // del cliente. Se valida aquí, antes de guardar nada, en vez de esperar a que Meta lo rechace (a veces
+  // lo acepta y lo falla después, y el mensaje quedaba como si se hubiera enviado). Se responde 200 para
+  // que el cliente lea el código y muestre el aviso correcto.
+  const { data: lastInbound } = await supabase
+    .from("crm_wa_messages")
+    .select("created_at")
+    .eq("conversation_id", conversation_id)
+    .eq("role", "user")
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const windowOpen = !!lastInbound && Date.now() - new Date(lastInbound.created_at).getTime() < 24 * 60 * 60 * 1000;
+  if (!windowOpen) {
+    return new Response(JSON.stringify({ ok: false, error: "24h_window_expired" }), { status: 200, headers: corsHeaders });
+  }
+
   // Cargar credenciales del agente
   const { data: config, error: configErr } = await supabase
     .from("crm_ai_agent_config")
