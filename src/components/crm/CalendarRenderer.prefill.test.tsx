@@ -58,6 +58,26 @@ async function goToForm() {
 
 const bookingBody = () => JSON.parse(fetchMock.mock.calls.find((c) => String(c[0]).includes("crm-calendar-book"))?.[1].body);
 
+describe("CalendarRenderer — resumen de la cita y zona horaria", () => {
+  it("el resumen del formulario muestra solo fecha y hora, sin la duración", async () => {
+    const { container } = render(<CalendarRenderer calendarId={CALENDAR_ID} lang="es" />);
+    await goToForm();
+    const summary = screen.getByText("Tu fecha y hora son:").parentElement as HTMLElement;
+    expect(summary.textContent).not.toMatch(/\bmin\b/);
+    expect(container.textContent).not.toMatch(/30 min/);
+    expect(summary.textContent).toMatch(/\d{1,2}:\d{2}/);
+  });
+
+  it("el selector de zona horaria no recorta la zona: sin tope de ancho ni truncado, y con ancho para su texto", () => {
+    const { container } = render(<CalendarRenderer calendarId={CALENDAR_ID} lang="es" />);
+    const tz = [...container.querySelectorAll("select")].find((el) => /^America\//.test(el.value)) as HTMLSelectElement;
+    expect(tz).toBeTruthy();
+    expect(tz.className).not.toMatch(/truncate|max-w-\[/);
+    const label = tz.value.replace(/_/g, " ");
+    expect(parseInt(tz.style.width, 10)).toBeGreaterThanOrEqual(label.length);
+  });
+});
+
 describe("CalendarRenderer — modo «solo WhatsApp» (prefill + requireWhatsapp)", () => {
   it("con nombre y correo precargados muestra ÚNICAMENTE el WhatsApp (ni Nombre, ni Correo, ni campos extra del formulario)", async () => {
     const { container } = render(

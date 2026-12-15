@@ -211,7 +211,6 @@ interface BookingFormProps {
   selectedDate: string;
   selectedHour: number;
   selectedMinute: number;
-  durationMin: number;
   primaryColor: string;
   calendarTz: string;
   visitorTz: string;
@@ -233,7 +232,6 @@ const BookingForm = ({
   selectedDate,
   selectedHour,
   selectedMinute,
-  durationMin,
   primaryColor,
   calendarTz,
   visitorTz,
@@ -416,8 +414,6 @@ const BookingForm = ({
           <span className="text-gray-300 text-xs">·</span>
           <Clock size={11} className="text-gray-400" />
           <p className="text-xs text-gray-500">{formatSlotInTz(selectedDate, selectedHour, selectedMinute, calendarTz, visitorTz)}</p>
-          <span className="text-gray-300 text-xs">·</span>
-          <p className="text-xs text-gray-500">{durationMin} min</p>
         </div>
       </div>
 
@@ -821,7 +817,6 @@ const CalendarRenderer = ({ calendarId, lang: langProp, hideTitle = false, hideS
         selectedHour={selectedSlot.hour}
         selectedMinute={selectedSlot.minute}
         lang={lang}
-        durationMin={calendar.duration_min ?? 30}
         primaryColor={primaryColor}
         calendarTz={calendarTz}
         visitorTz={visitorTz}
@@ -866,7 +861,10 @@ const CalendarRenderer = ({ calendarId, lang: langProp, hideTitle = false, hideS
             <select
               value={visitorTz}
               onChange={(e) => setVisitorTz(e.target.value)}
-              className="bg-transparent text-base md:text-xs text-gray-500 focus:outline-none cursor-pointer max-w-[110px] sm:max-w-[160px] truncate"
+              // Ancho según la zona elegida, sin recortarla: se lee completa de un vistazo («America/Los Angeles»).
+              // El «+3» deja sitio a la flecha del selector; en pantallas muy angostas no pasa del ancho disponible.
+              style={{ width: `${timezoneLabel(visitorTz).length + 3}ch` }}
+              className="bg-transparent text-base md:text-xs text-gray-500 focus:outline-none cursor-pointer max-w-full"
             >
               {americaTimezones(visitorTz).map((tz) => (
                 <option key={tz} value={tz}>{timezoneLabel(tz)}</option>
