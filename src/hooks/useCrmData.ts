@@ -15,6 +15,7 @@ import type {
   CrmCalendarConfig,
   CrmBusinessProfile,
   CrmContactNote,
+  CrmContactAdAccount,
   CrmClientAccount,
   CrmStaff,
   CrmReminderConfig,
@@ -762,6 +763,53 @@ export const useDeleteContactNote = () => {
     onSuccess: (data) => {
       qc.invalidateQueries({ queryKey: ["crm_contact_notes", data.contactId] });
     },
+  });
+};
+
+// ─── CUENTAS PUBLICITARIAS (cliente SaaS) ─────────────────────
+
+export const useContactAdAccounts = (contactId: string | null | undefined) => {
+  const { user } = useCurrentUser();
+  return useQuery({
+    queryKey: ["crm_contact_ad_accounts", contactId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("crm_contact_ad_accounts")
+        .select("*")
+        .eq("contact_id", contactId!)
+        .order("created_at", { ascending: true });
+      if (error) throw error;
+      return data as CrmContactAdAccount[];
+    },
+    enabled: !!user && !!contactId,
+  });
+};
+
+/** Agrega una cuenta publicitaria (sin id) o cambia plataforma y link de una existente (con id). */
+export const useSaveContactAdAccount = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { id?: string; contactId: string; userId: string; platform: "facebook" | "google"; url: string }) => {
+      const { data, error } = input.id
+        ? await supabase.from("crm_contact_ad_accounts").update({ platform: input.platform, url: input.url }).eq("id", input.id).select().single()
+        : await supabase.from("crm_contact_ad_accounts")
+            .insert({ contact_id: input.contactId, user_id: input.userId, platform: input.platform, url: input.url }).select().single();
+      if (error) throw error;
+      return data as CrmContactAdAccount;
+    },
+    onSuccess: (data) => qc.invalidateQueries({ queryKey: ["crm_contact_ad_accounts", data.contact_id] }),
+  });
+};
+
+export const useDeleteContactAdAccount = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, contactId }: { id: string; contactId: string }) => {
+      const { error } = await supabase.from("crm_contact_ad_accounts").delete().eq("id", id);
+      if (error) throw error;
+      return { contactId };
+    },
+    onSuccess: ({ contactId }) => qc.invalidateQueries({ queryKey: ["crm_contact_ad_accounts", contactId] }),
   });
 };
 

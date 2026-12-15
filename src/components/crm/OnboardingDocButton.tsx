@@ -84,7 +84,7 @@ const OnboardingDocButton = ({ contact, contacts }: { contact: CrmContact; conta
           className="flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-xl bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-60"
         >
           {busy === "open" ? <Loader2 size={13} className="shrink-0 animate-spin" /> : <FileText size={13} className="shrink-0" />}
-          Onboarding para Google Ads
+          Onboarding
         </button>
         <button
           onClick={copy}

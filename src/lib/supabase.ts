@@ -215,6 +215,15 @@ export type CrmContactNote = {
   body: string
 }
 
+export type CrmContactAdAccount = {
+  id: string
+  created_at: string
+  user_id: string
+  contact_id: string
+  platform: 'facebook' | 'google'
+  url: string
+}
+
 export type CrmEmailTemplate = {
   id: string
   created_at: string

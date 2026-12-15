@@ -14,7 +14,7 @@ const contact = (filled: boolean) => ({
 }) as unknown as CrmContact;
 
 const renderWith = (filled: boolean) => render(<OnboardingDocButton contact={contact(filled)} contacts={[contact(filled)]} />);
-const button = () => screen.queryByRole("button", { name: /Onboarding para Google Ads/ });
+const button = () => screen.queryByRole("button", { name: /^Onboarding$/ });
 
 afterEach(() => { cleanup(); access = null; });
 

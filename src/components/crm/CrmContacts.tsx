@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import Papa from "papaparse";
 import OnboardingDocButton from "./OnboardingDocButton";
+import ContactAdAccounts from "./ContactAdAccounts";
 import SaasAccessPanel from "./SaasAccessPanel";
 import PushReminders from "./PushReminders";
 import { hasOnboardingSchedule, onboardingLocation } from "@/lib/onboardingDoc";
@@ -1528,10 +1529,11 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
                   planServices={services}
                   isSuperAdmin={isSuperAdmin}
                   compact
-                  extraAction={<OnboardingDocButton key={detail.id} contact={detail} contacts={contacts} />}
                 />
               </div>
               <div className="p-5 space-y-5">
+                {/* Se oculta solo cuando el botón no aplica (sin Acceso SaaS vigente o sin onboarding llenado) */}
+                <div className="empty:hidden"><OnboardingDocButton key={detail.id} contact={detail} contacts={contacts} /></div>
                 <div>
                   <p className="text-[10px] uppercase tracking-widest text-muted-foreground/60 font-medium mb-2">Etiquetas</p>
                   <div className="flex flex-wrap gap-1.5">
@@ -1587,6 +1589,7 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
                     </div>
                   );
                 })()}
+                {isSuperAdmin && saasContactIds.has(detail.id) && <ContactAdAccounts key={detail.id} contactId={detail.id} userId={detail.user_id} canEdit={canEdit} />}
                 <FormDataPanel contact={detail} forms={forms} canEdit={canEdit} serviceNames={serviceNames} onSave={(cf) => handleSaveFormData(detail.id, cf)} />
                 {isSuperAdmin && <PushReminders key={detail.id} contactId={detail.id} label={detail.name} />}
                 <ContactNotesThread contactId={detail.id} canEdit={canEdit} />
@@ -1826,12 +1829,14 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
                       timezoneGuess={guessUsTimezone(onboardingLocation(detail, contacts))}
                       planServices={services}
                       isSuperAdmin={isSuperAdmin}
-                      extraAction={<OnboardingDocButton key={detail.id} contact={detail} contacts={contacts} />}
                     />
                   </div>
 
                   {/* Scrollable body */}
                   <div className="p-5 overflow-y-auto flex-1 space-y-5">
+
+                  {/* Se oculta solo cuando el botón no aplica (sin Acceso SaaS vigente o sin onboarding llenado) */}
+                  <div className="empty:hidden"><OnboardingDocButton key={detail.id} contact={detail} contacts={contacts} /></div>
 
                   {/* Tags */}
                   <div>
@@ -1909,6 +1914,7 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
                     );
                   })()}
 
+                  {isSuperAdmin && saasContactIds.has(detail.id) && <ContactAdAccounts key={detail.id} contactId={detail.id} userId={detail.user_id} canEdit={canEdit} />}
                   <FormDataPanel contact={detail} forms={forms} canEdit={canEdit} serviceNames={serviceNames} onSave={(cf) => handleSaveFormData(detail.id, cf)} />
                   {isSuperAdmin && <PushReminders key={detail.id} contactId={detail.id} label={detail.name} />}
                 <ContactNotesThread contactId={detail.id} canEdit={canEdit} />

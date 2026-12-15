@@ -61,7 +61,6 @@ const SaasAccessPanel = ({
   planServices,
   isSuperAdmin,
   compact = false,
-  extraAction,
 }: {
   contactId: string;
   contactName: string;
@@ -76,8 +75,6 @@ const SaasAccessPanel = ({
   planServices: CrmService[];
   isSuperAdmin: boolean;
   compact?: boolean;
-  /** Acción adicional del panel (decide por sí misma si se muestra). */
-  extraAction?: React.ReactNode;
 }) => {
   const { data: saasAccess, isLoading, isError } = useSaasAccess(contactId);
   const activateSaas  = useActivateSaasClient();
@@ -241,7 +238,6 @@ const SaasAccessPanel = ({
         )}
 
         <div className="flex flex-col gap-1.5 pt-0.5">
-          {extraAction}
           {/* Suspender también cuando está vencido: un plan vencido no corta nada por sí solo, hay
               que suspenderlo. Antes el botón solo salía con el acceso al día, y un vencido ofrecía
               únicamente "Reactivar" (que no hace nada porque ya está activo). */}
