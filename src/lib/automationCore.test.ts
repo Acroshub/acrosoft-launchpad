@@ -281,13 +281,13 @@ describe("plantillas de WhatsApp", () => {
     it("cuántas citas, hora y nombre de cada una, el link y la contraseña, en una sola línea", () => {
       const text = agendaWhatsAppResumen(entries, [link]);
       expect(text).toBe(
-        "Tienes 3 estimados con: 9:30 AM Juan Pérez, 11:00 AM María López, 2:00 PM Carlos Ruiz. Revísalos en tu calendario: https://sitio.com/c/k7m2q9xp — La contraseña es: Geo2026",
+        "📅 Tienes 3 estimados con: 9:30 AM Juan Pérez, 11:00 AM María López, 2:00 PM Carlos Ruiz. Revísalos en tu calendario: https://sitio.com/c/k7m2q9xp 🔑 La contraseña es: _Geo2026_",
       );
       expect(waTemplateParam(text)).toBe(text);
     });
     it("con una sola cita habla en singular", () => {
       expect(agendaWhatsAppResumen(entries.slice(0, 1), [link])).toBe(
-        "Tienes 1 estimado con: 9:30 AM Juan Pérez. Revísalo en tu calendario: https://sitio.com/c/k7m2q9xp — La contraseña es: Geo2026",
+        "📅 Tienes 1 estimado con: 9:30 AM Juan Pérez. Revísalo en tu calendario: https://sitio.com/c/k7m2q9xp 🔑 La contraseña es: _Geo2026_",
       );
     });
     it("sin link devuelve la lista de siempre, y sin citas lo dice", () => {
@@ -299,11 +299,19 @@ describe("plantillas de WhatsApp", () => {
       const text = agendaWhatsAppResumen(many, [link]);
       expect(text.length).toBeLessThanOrEqual(900);
       expect(text).toMatch(/ y \d+ más\. Revísalos/);
-      expect(text.endsWith("https://sitio.com/c/k7m2q9xp — La contraseña es: Geo2026")).toBe(true);
+      expect(text.endsWith("https://sitio.com/c/k7m2q9xp 🔑 La contraseña es: _Geo2026_")).toBe(true);
+    });
+    it("la contraseña con _, *, ~ o ` va en texto plano para no romper la cursiva", () => {
+      for (const password of ["Geo_2026", "ab*cd12", "x~y~z123", "a`b`c123"]) {
+        expect(agendaWhatsAppResumen(entries, [{ url: "https://s.com/c/aaaaaaaa", password }]).endsWith(`🔑 La contraseña es: ${password}`)).toBe(true);
+      }
+    });
+    it("sin contraseña no pone el 🔑", () => {
+      expect(agendaWhatsAppResumen(entries.slice(0, 1), [{ url: "https://s.com/c/aaaaaaaa" }])).not.toContain("🔑");
     });
     it("varios calendarios: cada link con el nombre de su calendario", () => {
       const text = agendaWhatsAppResumen(entries, [{ name: "Norte", url: "https://s.com/c/aaaaaaaa", password: "uno111" }, { name: "Sur", url: "https://s.com/c/bbbbbbbb", password: "dos222" }]);
-      expect(text).toContain("Norte: https://s.com/c/aaaaaaaa — La contraseña es: uno111 | Sur: https://s.com/c/bbbbbbbb — La contraseña es: dos222");
+      expect(text).toContain("Norte: https://s.com/c/aaaaaaaa 🔑 La contraseña es: _uno111_ | Sur: https://s.com/c/bbbbbbbb 🔑 La contraseña es: _dos222_");
     });
   });
   it("sin saltos, tabulaciones ni más de 4 espacios seguidos; vacío = «-»", () => {

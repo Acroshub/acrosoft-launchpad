@@ -263,8 +263,10 @@ export interface AgendaCalendarLink { name?: string | null; url: string; passwor
 /**
  * Resumen de las citas del día para UNA variable de plantilla de WhatsApp, con el enlace al calendario público en vez
  * del detalle de cada cita:
- *   Tienes 3 estimados con: 9:30 AM Juan Pérez, 11:00 AM María López, 2:00 PM Carlos Ruiz. Revísalos en tu calendario:
- *   https://sitio.com/c/k7m2q9xp — La contraseña es: Geo2026
+ *   📅 Tienes 3 estimados con: 9:30 AM Juan Pérez, 11:00 AM María López, 2:00 PM Carlos Ruiz. Revísalos en tu
+ *   calendario: https://sitio.com/c/k7m2q9xp 🔑 La contraseña es: _Geo2026_
+ * La contraseña va en cursiva (guiones bajos) salvo que traiga _, *, ~ o ` : esos romperían el formato de WhatsApp y
+ * saldría mal, así que en ese caso va en texto plano.
  * Sin enlace que mostrar (link apagado o sin dirección del sitio) devuelve la lista completa de siempre, para no dejar
  * al dueño sin sus citas. Si los nombres no caben, se recortan ellos («y 3 más»): el enlace y la contraseña no se cortan
  * nunca, que son lo que hace falta para ver el resto.
@@ -274,9 +276,10 @@ export function agendaWhatsAppResumen(entries: AgendaEntry[], links: AgendaCalen
   if (!links.length) return agendaWhatsApp(entries);
   const flat = (t: string) => t.replace(/\s+/g, " ").trim();
   const n = entries.length;
-  const head = `Tienes ${n} ${n === 1 ? "estimado" : "estimados"} con: `;
+  const head = `📅 Tienes ${n} ${n === 1 ? "estimado" : "estimados"} con: `;
   const where = links.map((l) => {
-    const pass = l.password ? ` — La contraseña es: ${flat(l.password)}` : "";
+    const word = l.password ? flat(l.password) : "";
+    const pass = word ? ` 🔑 La contraseña es: ${/[_*~`]/.test(word) ? word : `_${word}_`}` : "";
     const label = links.length > 1 && l.name ? `${flat(l.name)}: ` : "";
     return `${label}${l.url}${pass}`;
   }).join(" | ");
