@@ -1589,7 +1589,7 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
                     </div>
                   );
                 })()}
-                {isSuperAdmin && saasContactIds.has(detail.id) && <ContactAdAccounts key={detail.id} contactId={detail.id} userId={detail.user_id} canEdit={canEdit} />}
+                {isSuperAdmin && saasContactIds.has(detail.id) && <ContactAdAccounts key={`ad-accounts-${detail.id}`} contactId={detail.id} userId={detail.user_id} canEdit={canEdit} />}
                 <FormDataPanel contact={detail} forms={forms} canEdit={canEdit} serviceNames={serviceNames} onSave={(cf) => handleSaveFormData(detail.id, cf)} />
                 {isSuperAdmin && <PushReminders key={detail.id} contactId={detail.id} label={detail.name} />}
                 <ContactNotesThread contactId={detail.id} canEdit={canEdit} />
@@ -1914,7 +1914,7 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
                     );
                   })()}
 
-                  {isSuperAdmin && saasContactIds.has(detail.id) && <ContactAdAccounts key={detail.id} contactId={detail.id} userId={detail.user_id} canEdit={canEdit} />}
+                  {isSuperAdmin && saasContactIds.has(detail.id) && <ContactAdAccounts key={`ad-accounts-${detail.id}`} contactId={detail.id} userId={detail.user_id} canEdit={canEdit} />}
                   <FormDataPanel contact={detail} forms={forms} canEdit={canEdit} serviceNames={serviceNames} onSave={(cf) => handleSaveFormData(detail.id, cf)} />
                   {isSuperAdmin && <PushReminders key={detail.id} contactId={detail.id} label={detail.name} />}
                 <ContactNotesThread contactId={detail.id} canEdit={canEdit} />
