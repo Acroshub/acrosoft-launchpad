@@ -22,6 +22,28 @@ describe("vista pública del calendario", () => {
     localStorage.clear();
   });
 
+  it("el link corto /c/<código> abre el mismo calendario y pide el código, no el token", async () => {
+    invoke.mockResolvedValue({
+      error: null,
+      data: {
+        calendar: { name: "Book", businessName: "Geo Tree Service", logoUrl: null, duration_min: 30, availability: null, timezone: "America/Los_Angeles", language: "en" },
+        appointments: [],
+        blockedSlots: [],
+      },
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={["/c/k7m2q9xp"]}>
+          <Routes><Route path="/c/:code" element={<CalendarPublicView />} /></Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText("Geo Tree Service")).toBeInTheDocument();
+    const body = invoke.mock.calls[0][1].body;
+    expect(body).toEqual(expect.objectContaining({ code: "k7m2q9xp" }));
+    expect(body).not.toHaveProperty("token");
+  });
+
   it("abre la cita del link con su texto para copiar y sin acciones de edición", async () => {
     invoke.mockResolvedValue({
       error: null,

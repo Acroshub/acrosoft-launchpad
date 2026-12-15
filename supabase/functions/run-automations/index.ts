@@ -19,7 +19,7 @@ import { appointmentAnswers } from "../_shared/appointment-answers.ts";
 import { formatWhen } from "../_shared/booking-meta.ts";
 import {
   DEFAULT_TZ, UNIT_MS, answerVarKey, appointmentSendAt, relativeDayVars, smsBody, usPhoneE164, appointmentOffsetMinutes, noReplyMinutes, branchPath, evaluateCondition, nextPath,
-  agendaDetail, agendaWhatsApp, appointmentAddress, displayPhone, clock12, fitWaTemplateParams, localDate, renderTemplate, splitPhones, waTemplateParam, scheduleSlotDue, stepAt, triggerMatchesEvent, waitUntil, wallClockToUtc,
+  agendaDetail, agendaWhatsApp, agendaWhatsAppResumen, appointmentAddress, displayPhone, clock12, fitWaTemplateParams, localDate, renderTemplate, splitPhones, waTemplateParam, scheduleSlotDue, stepAt, triggerMatchesEvent, waitUntil, wallClockToUtc,
   type Step, type StepPath, type Trigger, type TriggerType, type Vars,
 } from "../_shared/automation-core.ts";
 
@@ -143,7 +143,7 @@ async function buildVars(run: RunRow): Promise<{ vars: Vars; contact: Record<str
       .select("id, date, hour, minute, status, calendar_id, form_answers").eq("id", p.appointment_id).maybeSingle();
     if (appt) {
       const { data: cal } = appt.calendar_id
-        ? await supabase.from("crm_calendar_config").select("name, timezone, public_view_token, linked_form_id").eq("id", appt.calendar_id).maybeSingle()
+        ? await supabase.from("crm_calendar_config").select("name, timezone, public_view_token, public_view_code, linked_form_id").eq("id", appt.calendar_id).maybeSingle()
         : { data: null };
       const tz = str(cal?.timezone) || DEFAULT_TZ;
       const [y, m, d] = String(appt.date).split("-").map(Number);
@@ -168,7 +168,8 @@ async function buildVars(run: RunRow): Promise<{ vars: Vars; contact: Record<str
       vars["cita.codigo_postal"] = zip;
       for (const a of answers) vars[answerVarKey(a.label)] ??= str(a.value);
       if (cal?.public_view_token) {
-        const path = `/calendario/${cal.public_view_token}?cita=${appt.id}&fecha=${appt.date}`;
+        // Link corto si el calendario ya lo tiene; el largo sigue siendo el respaldo.
+        const path = `${cal.public_view_code ? `/c/${cal.public_view_code}` : `/calendario/${cal.public_view_token}`}?cita=${appt.id}&fecha=${appt.date}`;
         vars["cita.enlace"] = SITE_URL ? `${SITE_URL}${path}` : path;
       }
     }
@@ -205,7 +206,7 @@ async function agendaVars(userId: string): Promise<Vars> {
   const now = Date.now();
   const today = localDate(now, tz).key;
   const { data } = await supabase.from("crm_appointments")
-    .select("hour, minute, form_answers, contact_id, calendar_id, crm_contacts(name, phone, email, company, custom_fields), crm_calendar_config(name, linked_form_id)")
+    .select("hour, minute, form_answers, contact_id, calendar_id, crm_contacts(name, phone, email, company, custom_fields), crm_calendar_config(name, linked_form_id, public_view_code, public_view_token)")
     .eq("user_id", userId).eq("date", today).eq("status", "confirmed")
     .order("hour").order("minute");
   // deno-lint-ignore no-explicit-any
@@ -226,6 +227,25 @@ async function agendaVars(userId: string): Promise<Vars> {
       answers: appointmentAnswers({ stored: r.form_answers, contact: c as never, formId, fields: formId ? fieldsByForm.get(formId) : null }),
     };
   });
+  // Enlace al calendario público de cada calendario con citas hoy (en orden), con su contraseña, para el resumen de
+  // WhatsApp. Sin dirección del sitio no hay enlace que valga (llegaría como una ruta suelta) y se manda la lista.
+  const links: { name: string | null; url: string; password: string | null }[] = [];
+  if (SITE_URL) {
+    const seen = new Set<string>();
+    for (const r of rows) {
+      const cal = one<{ name: string | null; public_view_code: string | null; public_view_token: string | null }>(r.crm_calendar_config);
+      if (!r.calendar_id || seen.has(r.calendar_id) || !(cal?.public_view_code || cal?.public_view_token)) continue;
+      seen.add(r.calendar_id);
+      const { data: password } = await supabase.rpc("admin_get_calendar_view_password", { p_calendar_id: r.calendar_id });
+      // Sin contraseña guardada el link ni abre (es obligatoria): no se ofrece.
+      if (!password) continue;
+      links.push({
+        name: cal.name,
+        url: `${SITE_URL}${cal.public_view_code ? `/c/${cal.public_view_code}` : `/calendario/${cal.public_view_token}`}`,
+        password: password as string,
+      });
+    }
+  }
   const lines = rows.map((r) => {
     const c = one<{ name: string | null; phone: string | null }>(r.crm_contacts);
     const cal = one<{ name: string | null }>(r.crm_calendar_config);
@@ -238,6 +258,7 @@ async function agendaVars(userId: string): Promise<Vars> {
     "agenda.citas_hoy": lines.length ? lines.join("\n") : "No hay citas para hoy.",
     "agenda.citas_hoy_detalle": agendaDetail(entries),
     "agenda.citas_hoy_whatsapp": agendaWhatsApp(entries),
+    "agenda.resumen_whatsapp": agendaWhatsAppResumen(entries, links),
   };
 }
 

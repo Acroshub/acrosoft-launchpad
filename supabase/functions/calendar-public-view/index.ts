@@ -1,8 +1,8 @@
 /**
  * Datos de la vista pública de solo lectura de un calendario (/calendario/:token).
  *
- * Para ver hacen falta dos cosas: la clave secreta del link (crm_calendar_config.public_view_token) y la contraseña
- * del calendario. La contraseña se ingresa una vez por dispositivo (action "unlock" → sesión de 30 días). El
+ * Para ver hacen falta dos cosas: la clave secreta del link (crm_calendar_config.public_view_token, o su versión corta
+ * public_view_code) y la contraseña del calendario. El código corto nunca sustituye a la contraseña. La contraseña se ingresa una vez por dispositivo (action "unlock" → sesión de 30 días). El
  * superadmin con su sesión del CRM abierta entra sin contraseña.
  *
  * Sobre el calendario solo lee. No expone el dueño, las notas internas, el motivo de los bloqueos ni los eventos de
@@ -20,6 +20,8 @@ const supabase = createClient(
 );
 
 const TOKEN_RE = /^[a-f0-9]{32,64}$/;
+// Link corto (/c/<código>): 8 caracteres de un alfabeto sin i, l, o, 0 ni 1. Abre el mismo calendario que el token.
+const CODE_RE = /^[a-hj-km-np-z2-9]{8}$/;
 const SESSION_RE = /^[a-f0-9]{64}$/;
 const SESSION_DAYS = 30;
 const MAX_RANGE_DAYS = 70;
@@ -98,7 +100,7 @@ async function unlock(calendarId: string, password: unknown, clientIp: string) {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: PUBLIC_CORS_HEADERS });
 
-  let body: { action?: unknown; token?: unknown; from?: unknown; to?: unknown; session?: unknown; password?: unknown };
+  let body: { action?: unknown; token?: unknown; code?: unknown; from?: unknown; to?: unknown; session?: unknown; password?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -116,8 +118,12 @@ Deno.serve(async (req) => {
   if (rlErr) console.error("rate_limit check error (non-blocking):", rlErr);
   if (allowed === false) return respond({ error: "Demasiadas solicitudes. Intenta más tarde." }, 429);
 
-  const { action, token, from, to, session, password } = body ?? {};
-  if (typeof token !== "string" || !TOKEN_RE.test(token)) return respond({ error: "Link no válido" }, 404);
+  const { action, token, code, from, to, session, password } = body ?? {};
+  // El link se identifica con el token largo o con el código corto (en minúsculas: quien lo teclea puede usar mayúsculas).
+  const shortCode = typeof code === "string" ? code.trim().toLowerCase() : null;
+  const byCode = shortCode !== null && CODE_RE.test(shortCode);
+  const byToken = typeof token === "string" && TOKEN_RE.test(token);
+  if (!byCode && !byToken) return respond({ error: "Link no válido" }, 404);
   const isUnlock = action === "unlock";
   if (!isUnlock) {
     if (!isValidDate(from) || !isValidDate(to)) return respond({ error: "Rango de fechas inválido" }, 400);
@@ -129,7 +135,7 @@ Deno.serve(async (req) => {
     const { data: calendar, error: calError } = await supabase
       .from("crm_calendar_config")
       .select("id, user_id, name, duration_min, availability, timezone, language, linked_form_id")
-      .eq("public_view_token", token)
+      .eq(byCode ? "public_view_code" : "public_view_token", byCode ? shortCode : token as string)
       .maybeSingle();
     if (calError) throw calError;
     if (!calendar || await isTenantSuspended(supabase, calendar.user_id)) {

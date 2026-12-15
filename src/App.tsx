@@ -62,6 +62,8 @@ const App = () => (
             <Route path="/book/:calendarId" element={<BookingPage />} />
             {/* Vista de SOLO LECTURA de un calendario: link secreto que se activa en Configuración › Enlace & Embed */}
             <Route path="/calendario/:token" element={<CalendarPublicView />} />
+            {/* Versión corta del mismo link: /c/<código de 8 caracteres> */}
+            <Route path="/c/:code" element={<CalendarPublicView />} />
             <Route path="/terminos_y_politicas_de_privacidad" element={<TerminosPoliticas />} />
             <Route path="/privacy" element={<TerminosPoliticas />} />
             <Route path="/terms"   element={<TerminosPoliticas />} />

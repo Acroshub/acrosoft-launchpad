@@ -642,6 +642,7 @@ const CrmCalendarConfig = ({ onBack, existingCalendar, onCreated, onGoogleConnec
               <PublicViewLinkCard
                 calendarId={existingCalendar!.id}
                 token={existingCalendar!.public_view_token ?? null}
+                code={existingCalendar!.public_view_code ?? null}
                 canEdit={canItem("calendarios", existingCalendar!.id, "edit")}
               />
 

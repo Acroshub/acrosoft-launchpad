@@ -4,7 +4,7 @@ import {
   renderTemplate, templateVariables, stepAt, nextPath, branchPath, flattenSteps, evaluateCondition,
   wallClockToUtc, localDate, nextTimeOccurrence, waitUntil, nextMonthDayOccurrence, scheduleSlotDue, appointmentOffsetMinutes, noReplyMinutes, defaultTriggerConfig, smsBody, usPhoneE164,
   validateAutomation, variablesFor, triggerMatchesEvent, agendaDetail, renderTemplate as render, type Step,
-  appointmentAddress, agendaWhatsApp, keycapNumber, appointmentSendAt, relativeDayVars, wallClockToUtc, waTemplateParam, fitWaTemplateParams, splitPhones, displayPhone, exampleVars, appointmentWhenVars, VARIABLES,
+  appointmentAddress, agendaWhatsApp, agendaWhatsAppResumen, keycapNumber, appointmentSendAt, relativeDayVars, wallClockToUtc, waTemplateParam, fitWaTemplateParams, splitPhones, displayPhone, exampleVars, appointmentWhenVars, VARIABLES,
 } from "../../supabase/functions/_shared/automation-core";
 
 describe("renderTemplate", () => {
@@ -270,6 +270,41 @@ describe("plantillas de WhatsApp", () => {
     expect([keycapNumber(9), keycapNumber(10), keycapNumber(12)]).toEqual(["9️⃣", "🔟", "1️⃣2️⃣"]);
     expect(waTemplateParam(line)).toBe(line);
     expect(agendaWhatsApp([])).toBe("No hay citas para hoy.");
+  });
+  describe("resumen de WhatsApp con el link del calendario", () => {
+    const entries = [
+      { hour: 9, minute: 30, contactName: "Juan Pérez", answers: [] },
+      { hour: 11, minute: 0, contactName: "María López", answers: [] },
+      { hour: 14, minute: 0, contactName: "Carlos Ruiz", answers: [] },
+    ];
+    const link = { url: "https://sitio.com/c/k7m2q9xp", password: "Geo2026" };
+    it("cuántas citas, hora y nombre de cada una, el link y la contraseña, en una sola línea", () => {
+      const text = agendaWhatsAppResumen(entries, [link]);
+      expect(text).toBe(
+        "Tienes 3 estimados con: 9:30 AM Juan Pérez, 11:00 AM María López, 2:00 PM Carlos Ruiz. Revísalos en tu calendario: https://sitio.com/c/k7m2q9xp — La contraseña es: Geo2026",
+      );
+      expect(waTemplateParam(text)).toBe(text);
+    });
+    it("con una sola cita habla en singular", () => {
+      expect(agendaWhatsAppResumen(entries.slice(0, 1), [link])).toBe(
+        "Tienes 1 estimado con: 9:30 AM Juan Pérez. Revísalo en tu calendario: https://sitio.com/c/k7m2q9xp — La contraseña es: Geo2026",
+      );
+    });
+    it("sin link devuelve la lista de siempre, y sin citas lo dice", () => {
+      expect(agendaWhatsAppResumen(entries, [])).toBe(agendaWhatsApp(entries));
+      expect(agendaWhatsAppResumen([], [link])).toBe("No hay citas para hoy.");
+    });
+    it("si los nombres no caben se recortan ellos, nunca el link ni la contraseña", () => {
+      const many = Array.from({ length: 60 }, (_, i) => ({ hour: 8 + (i % 10), minute: 0, contactName: `Cliente Número ${i + 1}`, answers: [] }));
+      const text = agendaWhatsAppResumen(many, [link]);
+      expect(text.length).toBeLessThanOrEqual(900);
+      expect(text).toMatch(/ y \d+ más\. Revísalos/);
+      expect(text.endsWith("https://sitio.com/c/k7m2q9xp — La contraseña es: Geo2026")).toBe(true);
+    });
+    it("varios calendarios: cada link con el nombre de su calendario", () => {
+      const text = agendaWhatsAppResumen(entries, [{ name: "Norte", url: "https://s.com/c/aaaaaaaa", password: "uno111" }, { name: "Sur", url: "https://s.com/c/bbbbbbbb", password: "dos222" }]);
+      expect(text).toContain("Norte: https://s.com/c/aaaaaaaa — La contraseña es: uno111 | Sur: https://s.com/c/bbbbbbbb — La contraseña es: dos222");
+    });
   });
   it("sin saltos, tabulaciones ni más de 4 espacios seguidos; vacío = «-»", () => {
     expect(waTemplateParam("a\tb      c")).toBe("a b    c");

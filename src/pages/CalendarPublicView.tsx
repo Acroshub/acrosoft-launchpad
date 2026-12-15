@@ -14,7 +14,7 @@ import AppointmentDataText from "@/components/crm/AppointmentDataText";
 import type { WeeklySchedule } from "@/components/shared/WeeklySchedulePicker";
 import { buildAppointmentText, type FormAnswer } from "../../supabase/functions/_shared/appointment-answers";
 
-// /calendario/:token — vista pública de SOLO LECTURA de un calendario del CRM (Edge Function calendar-public-view).
+// /calendario/:token y /c/:code (la versión corta del mismo link) — vista pública de SOLO LECTURA de un calendario del CRM (Edge Function calendar-public-view).
 // Con el link y la contraseña del calendario se ven las citas y se copian sus datos. No permite crear, editar ni borrar.
 
 /** Se vuelve a pedir cada 2 min (y al volver a la pestaña) para que aparezcan las citas nuevas. */
@@ -71,7 +71,10 @@ const Logo = ({ url }: { url: string | null | undefined }) => url
   ? <img src={url} alt="" className="w-10 h-10 rounded-xl object-cover shrink-0" />
   : <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center shrink-0"><CalendarDays size={18} className="text-primary" /></div>;
 
-const PasswordGate = ({ token, brand, onUnlocked }: { token: string; brand: Brand | null; onUnlocked: (session: string) => void }) => {
+/** Cómo se identifica el link ante la función: el token largo o el código corto. */
+type LinkKey = { token: string } | { code: string };
+
+const PasswordGate = ({ link, brand, onUnlocked }: { link: LinkKey; brand: Brand | null; onUnlocked: (session: string) => void }) => {
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
   const [sending, setSending] = useState(false);
@@ -81,7 +84,7 @@ const PasswordGate = ({ token, brand, onUnlocked }: { token: string; brand: Bran
     if (!password || sending) return;
     setSending(true);
     setMessage("");
-    const { data, error } = await supabase.functions.invoke("calendar-public-view", { body: { action: "unlock", token, password } });
+    const { data, error } = await supabase.functions.invoke("calendar-public-view", { body: { action: "unlock", ...link, password } });
     setSending(false);
     if (!error && data?.session) return onUnlocked(data.session);
     const status = error ? statusOf(error) : undefined;
@@ -136,7 +139,10 @@ const Message = ({ title, text }: { title: string; text: string }) => (
 );
 
 const CalendarPublicView = () => {
-  const { token = "" } = useParams();
+  const { token, code } = useParams();
+  const link: LinkKey = token ? { token } : { code: code ?? "" };
+  // Para guardar la sesión del dispositivo y la caché: el link largo conserva su clave de siempre.
+  const linkKey = token ?? `c:${(code ?? "").toLowerCase()}`;
   const [params] = useSearchParams();
   // ?cita=…&fecha=… llega desde el aviso push: abre esa cita en su día.
   const linkedDate = parseDate(params.get("fecha"));
@@ -144,7 +150,7 @@ const CalendarPublicView = () => {
   const [view, setView] = useState<ViewMode>(linkedDate ? "day" : "week");
   const [current, setCurrent] = useState(() => linkedDate ?? new Date());
   const [selected, setSelected] = useState<string | null>(() => params.get("cita"));
-  const [session, setSession] = useState<string | null>(() => readSession(token));
+  const [session, setSession] = useState<string | null>(() => readSession(linkKey));
 
   // La URL lleva la clave de acceso: que ningún buscador la indexe.
   useEffect(() => {
@@ -160,9 +166,9 @@ const CalendarPublicView = () => {
   const to = dateKey(new Date(current.getFullYear(), current.getMonth() + 1, 7));
 
   const { data, error, isLoading, isFetching } = useQuery({
-    queryKey: ["calendar_public_view", token, from, to, session],
+    queryKey: ["calendar_public_view", linkKey, from, to, session],
     queryFn: async () => {
-      const { data, error } = await supabase.functions.invoke("calendar-public-view", { body: { token, from, to, session } });
+      const { data, error } = await supabase.functions.invoke("calendar-public-view", { body: { ...link, from, to, session } });
       if (error) {
         if (statusOf(error) === 404) throw new InvalidLink();
         if (statusOf(error) === 401) {
@@ -211,7 +217,7 @@ const CalendarPublicView = () => {
     return <Message title="Este link no está disponible" text="Puede que se haya desactivado o cambiado. Pide el link actualizado." />;
   }
   if (error instanceof PasswordRequired) {
-    return <PasswordGate token={token} brand={error.brand} onUnlocked={(value) => { saveSession(token, value); setSession(value); }} />;
+    return <PasswordGate link={link} brand={error.brand} onUnlocked={(value) => { saveSession(linkKey, value); setSession(value); }} />;
   }
   if (isLoading) {
     return (

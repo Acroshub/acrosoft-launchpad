@@ -129,6 +129,8 @@ export type CrmCalendarConfig = {
   reminder_rules?: Json[]
   /** Clave del link público de solo lectura; null = desactivado */
   public_view_token?: string | null
+  /** Versión corta del mismo link (/c/<código>); la genera la base al activar el link y se renueva con él */
+  public_view_code?: string | null
   min_advance_hours: number
   max_future_days: number
   schedule_interval: number

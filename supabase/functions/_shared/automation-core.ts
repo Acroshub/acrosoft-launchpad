@@ -166,6 +166,7 @@ export const VARIABLES: VarDef[] = [
   { key: "agenda.citas_hoy", label: "Lista de citas de hoy (hora · contacto · calendario)", group: "agenda" },
   { key: "agenda.citas_hoy_detalle", label: "Citas de hoy con teléfono y dirección (un bloque por cita)", group: "agenda" },
   { key: "agenda.citas_hoy_whatsapp", label: "Citas de hoy en una línea para plantillas de WhatsApp (1️⃣ ESTIMADO 1 || …)", group: "agenda" },
+  { key: "agenda.resumen_whatsapp", label: "Resumen para plantillas de WhatsApp: cuántas citas, hora y nombre de cada una, y el link del calendario con su contraseña", group: "agenda" },
   { key: "cuenta.nombre", label: "Nombre de la cuenta", group: "cuenta" },
   { key: "cuenta.telefono", label: "Teléfono de la cuenta (Ajustes › Mi Cuenta)", group: "cuenta" },
 ];
@@ -254,6 +255,38 @@ export function agendaWhatsApp(entries: AgendaEntry[]): string {
     return [`${keycapNumber(i + 1)} *ESTIMADO ${i + 1}* || ${time} - ${name}`, phone && `📞 ${phone}`, address && `📍 ${address}`]
       .filter(Boolean).join(" ");
   }).join(WA_AGENDA_GAP);
+}
+
+/** Enlace público de un calendario (y su contraseña) para el resumen de WhatsApp. */
+export interface AgendaCalendarLink { name?: string | null; url: string; password?: string | null }
+
+/**
+ * Resumen de las citas del día para UNA variable de plantilla de WhatsApp, con el enlace al calendario público en vez
+ * del detalle de cada cita:
+ *   Tienes 3 estimados con: 9:30 AM Juan Pérez, 11:00 AM María López, 2:00 PM Carlos Ruiz. Revísalos en tu calendario:
+ *   https://sitio.com/c/k7m2q9xp — La contraseña es: Geo2026
+ * Sin enlace que mostrar (link apagado o sin dirección del sitio) devuelve la lista completa de siempre, para no dejar
+ * al dueño sin sus citas. Si los nombres no caben, se recortan ellos («y 3 más»): el enlace y la contraseña no se cortan
+ * nunca, que son lo que hace falta para ver el resto.
+ */
+export function agendaWhatsAppResumen(entries: AgendaEntry[], links: AgendaCalendarLink[], max = 900): string {
+  if (!entries.length) return "No hay citas para hoy.";
+  if (!links.length) return agendaWhatsApp(entries);
+  const flat = (t: string) => t.replace(/\s+/g, " ").trim();
+  const n = entries.length;
+  const head = `Tienes ${n} ${n === 1 ? "estimado" : "estimados"} con: `;
+  const where = links.map((l) => {
+    const pass = l.password ? ` — La contraseña es: ${flat(l.password)}` : "";
+    const label = links.length > 1 && l.name ? `${flat(l.name)}: ` : "";
+    return `${label}${l.url}${pass}`;
+  }).join(" | ");
+  const tail = `. Revís${n === 1 ? "alo" : "alos"} en tu calendario: ${where}`;
+  const names = entries.map((e) => { const p = agendaParts(e); return flat(`${p.time} ${p.name}`); });
+  const budget = max - head.length - tail.length - 14; // 14 = « y 99 más»
+  let shown = names.length;
+  while (shown > 1 && names.slice(0, shown).join(", ").length > budget) shown--;
+  const list = names.slice(0, shown).join(", ") + (shown < names.length ? ` y ${names.length - shown} más` : "");
+  return `${head}${list}${tail}`;
 }
 
 /**
@@ -355,6 +388,7 @@ export function exampleVars(o: { accountName?: string | null; accountPhone?: str
     "agenda.citas_hoy": agenda.map((e) => `• ${clock12(e.hour, e.minute)} · ${e.contactName} (${e.contactPhone}) · Book your appointment`).join("\n"),
     "agenda.citas_hoy_detalle": agendaDetail(agenda),
     "agenda.citas_hoy_whatsapp": agendaWhatsApp(agenda),
+    "agenda.resumen_whatsapp": agendaWhatsAppResumen(agenda, [{ url: "https://acrosoftlabs.com/c/k7m2q9xp", password: "Geo2026" }]),
     "cuenta.nombre": o.accountName?.trim() || "Mi negocio",
     "cuenta.telefono": displayPhone(o.accountPhone ?? "") || "(305) 555-0100",
   };

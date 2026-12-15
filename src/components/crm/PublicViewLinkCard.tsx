@@ -12,7 +12,7 @@ const MIN_PASSWORD = 6;
 const newToken = () => `${crypto.randomUUID()}${crypto.randomUUID()}`.replace(/-/g, "");
 
 /** Activar (siempre con contraseña), copiar, cambiar o apagar el link público de solo lectura de un calendario. */
-const PublicViewLinkCard = ({ calendarId, token, canEdit }: { calendarId: string; token: string | null; canEdit: boolean }) => {
+const PublicViewLinkCard = ({ calendarId, token, code, canEdit }: { calendarId: string; token: string | null; code?: string | null; canEdit: boolean }) => {
   const updateConfig = useUpdateCalendarConfig();
   const setViewPassword = useSetCalendarViewPassword();
   const [confirming, setConfirming] = useState<"rotate" | "disable" | null>(null);
@@ -21,7 +21,9 @@ const PublicViewLinkCard = ({ calendarId, token, canEdit }: { calendarId: string
   const reveal = useRevealCalendarViewPassword();
   // undefined = oculta; null = no hay copia que mostrar; texto = la contraseña guardada.
   const [saved, setSaved] = useState<string | null | undefined>(undefined);
+  // El link largo de siempre sigue funcionando (hay quien ya lo tiene); el corto es el que se comparte.
   const url = token ? `${window.location.origin}/calendario/${token}` : "";
+  const shortUrl = code ? `${window.location.origin}/c/${code}` : "";
 
   const save = async (value: string | null, message: string) => {
     try {
@@ -133,7 +135,7 @@ const PublicViewLinkCard = ({ calendarId, token, canEdit }: { calendarId: string
           <DialogHeader>
             <DialogTitle>{confirming === "rotate" ? "¿Generar un link nuevo?" : "¿Desactivar el link?"}</DialogTitle>
             <DialogDescription>
-              El link actual dejará de funcionar para todos los que lo tengan.
+              El link actual dejará de funcionar para todos los que lo tengan, tanto el corto como el largo.
               {confirming === "rotate" ? " La contraseña se mantiene." : ""}
             </DialogDescription>
           </DialogHeader>
@@ -159,16 +161,31 @@ const PublicViewLinkCard = ({ calendarId, token, canEdit }: { calendarId: string
       </p>
 
       {token && (
-        <div className="flex items-center gap-2 bg-secondary/40 border rounded-xl px-4 py-3">
-          <a href={url} target="_blank" rel="noreferrer" className="text-sm font-medium text-primary hover:underline truncate flex-1">
-            {url}
-          </a>
-          <button
-            onClick={() => { navigator.clipboard.writeText(url); toast.success("Link copiado"); }}
-            className="flex items-center gap-1.5 text-[11px] font-medium border rounded-lg px-3 py-1.5 bg-background hover:bg-secondary transition-all shrink-0"
-          >
-            <Copy size={12} /> Copiar
-          </button>
+        <div className="space-y-1.5">
+          <div className="flex items-center gap-2 bg-secondary/40 border rounded-xl px-4 py-3">
+            <a href={shortUrl || url} target="_blank" rel="noreferrer" className="text-sm font-medium text-primary hover:underline truncate flex-1">
+              {shortUrl || url}
+            </a>
+            <button
+              onClick={() => { navigator.clipboard.writeText(shortUrl || url); toast.success("Link copiado"); }}
+              className="flex items-center gap-1.5 text-[11px] font-medium border rounded-lg px-3 py-1.5 bg-background hover:bg-secondary transition-all shrink-0"
+            >
+              <Copy size={12} /> Copiar
+            </button>
+          </div>
+          {shortUrl && (
+            <div className="flex items-center gap-2 px-1">
+              <p className="text-[11px] text-muted-foreground truncate flex-1" title={url}>
+                Link largo (el de siempre, sigue funcionando): {url}
+              </p>
+              <button
+                onClick={() => { navigator.clipboard.writeText(url); toast.success("Link largo copiado"); }}
+                className="flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground shrink-0"
+              >
+                <Copy size={11} /> Copiar
+              </button>
+            </div>
+          )}
         </div>
       )}
 
