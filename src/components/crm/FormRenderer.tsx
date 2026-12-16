@@ -212,7 +212,7 @@ const FieldWrapper = ({
   hint?: string;
 }) => (
   <div className="space-y-1.5">
-    <label className="text-sm font-semibold text-foreground flex items-center gap-1">
+    <label className="text-base font-semibold text-[#0b1220] flex items-center gap-1">
       {label}
       {required && <span className="text-destructive font-bold ml-0.5">*</span>}
     </label>
@@ -625,9 +625,9 @@ const FieldRenderer = ({
           <select
             value={value ?? ""}
             onChange={e => onChange(e.target.value)}
-            className="w-full h-11 rounded-xl border border-input bg-background text-base md:text-sm px-3 pr-8 appearance-none focus:outline-none focus:ring-2 focus:ring-primary/20"
+            className={`w-full h-11 rounded-xl border border-input bg-background text-base md:text-sm px-3 pr-8 appearance-none focus:outline-none focus:ring-2 focus:ring-primary/20 ${value ? "" : "text-muted-foreground/60"}`}
           >
-            <option value="">{field.placeholder || TF.selectOption}</option>
+            <option value="">{field.label}</option>
             {(field.options ?? []).map(opt => (
               <option key={opt} value={opt}>{opt}</option>
             ))}
@@ -698,7 +698,7 @@ const FieldRenderer = ({
           value={value ?? ""}
           onChange={e => onChange(e.target.value)}
           onBlur={onBlur}
-          placeholder={field.placeholder}
+          placeholder={field.label}
           rows={4}
           className="w-full rounded-xl border border-input bg-background text-base md:text-sm px-3 py-2.5 resize-none focus:outline-none focus:ring-2 focus:ring-primary/20 placeholder:text-muted-foreground/50 mt-1"
         />
@@ -713,7 +713,7 @@ const FieldRenderer = ({
           <PhoneInput
             value={value ?? ""}
             onChange={onChange}
-            placeholder={field.placeholder}
+            placeholder={field.label}
             defaultDial={field.defaultDial}
           />
         </div>
@@ -737,7 +737,7 @@ const FieldRenderer = ({
         value={value ?? ""}
         onChange={e => onChange(e.target.value)}
         onBlur={onBlur}
-        placeholder={field.placeholder}
+        placeholder={field.label}
         className="h-11 text-base md:text-sm mt-1"
       />
     </FieldWrapper>

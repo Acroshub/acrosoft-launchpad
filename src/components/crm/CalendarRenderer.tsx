@@ -137,8 +137,8 @@ const Field = ({
   error?: string;
   children: React.ReactNode;
 }) => (
-  <div className="space-y-1">
-    <label className="block text-xs font-medium text-gray-500">
+  <div className="space-y-1.5">
+    <label className="block text-sm font-semibold text-gray-900">
       {label}{required && <span className="text-red-400 ml-0.5">*</span>}
     </label>
     {error && <p className="text-xs text-red-500 font-medium">{error}</p>}
@@ -147,7 +147,7 @@ const Field = ({
 );
 
 const inputCls =
-  "w-full border border-gray-200 rounded-lg px-3 py-2.5 text-base md:text-sm text-gray-900 placeholder:text-gray-300 focus:outline-none focus:border-gray-400 transition-colors bg-white";
+  "w-full border border-gray-200 rounded-lg px-3 py-2.5 text-base md:text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-gray-400 transition-colors bg-white";
 
 // ─── Booking Form ─────────────────────────────────────────────────────────────
 
@@ -440,7 +440,7 @@ const BookingForm = ({
                 value={values[field.id] ?? ""}
                 onChange={(e) => { setValues((v) => ({ ...v, [field.id]: e.target.value })); if (fieldErrors[field.id]) setFieldErrors(fe => ({ ...fe, [field.id]: "" })); }}
                 onBlur={() => handleBlur(field.id)}
-                placeholder={field.placeholder ?? ""}
+                placeholder={field.label}
                 rows={3}
                 className={`${inputCls} resize-none`}
               />
@@ -450,7 +450,7 @@ const BookingForm = ({
                   value={values[field.id] ?? ""}
                   defaultDial={phoneDefaultDial}
                   onChange={(v) => { setValues((sv) => ({ ...sv, [field.id]: v })); if (fieldErrors[field.id]) setFieldErrors(fe => ({ ...fe, [field.id]: "" })); }}
-                  placeholder={field.placeholder}
+                  placeholder={field.label}
                 />
               </div>
             ) : (
@@ -459,7 +459,7 @@ const BookingForm = ({
                 value={values[field.id] ?? ""}
                 onChange={(e) => { setValues((v) => ({ ...v, [field.id]: e.target.value })); if (fieldErrors[field.id]) setFieldErrors(fe => ({ ...fe, [field.id]: "" })); }}
                 onBlur={() => handleBlur(field.id)}
-                placeholder={field.placeholder ?? ""}
+                placeholder={field.label}
                 className={inputCls}
               />
             )}
