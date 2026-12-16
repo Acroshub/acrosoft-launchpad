@@ -60,9 +60,9 @@ describe("CrmAdAccounts", () => {
     bms = [bm(), bm({ id: "r2", bm_id: "100000002", name: "BM Dos" })];
     accounts = [acc(), acc({ id: "a2", business_manager_id: "r2", account_id: "200000002", name: "Tienda", in_use: true })];
     render(<CrmAdAccounts />);
-    fireEvent.click(screen.getByRole("radio", { name: "Con libres" }));
+    fireEvent.click(screen.getByRole("radio", { name: /Con libres/ }));
     expect(screen.queryByText("BM Dos")).toBeNull();
-    fireEvent.click(screen.getByRole("radio", { name: "Todas" }));
+    fireEvent.click(screen.getByRole("radio", { name: /Todas/ }));
     fireEvent.change(screen.getByLabelText("Buscar"), { target: { value: "tienda" } });
     expect(screen.queryByText("BM Uno")).toBeNull();
     expect(screen.getByText("BM Dos")).toBeTruthy();
@@ -72,7 +72,7 @@ describe("CrmAdAccounts", () => {
     bms = [bm(), bm({ id: "r2", bm_id: "100000002", name: "BM Vacía" })];
     accounts = [acc()];
     render(<CrmAdAccounts />);
-    fireEvent.click(screen.getByRole("radio", { name: "Sin Ad Accounts" }));
+    fireEvent.click(screen.getByRole("radio", { name: /Sin Ad Accounts/ }));
     expect(screen.queryByText("BM Uno")).toBeNull();
     expect(screen.getByText("BM Vacía")).toBeTruthy();
   });
@@ -101,7 +101,7 @@ describe("CrmAdAccounts", () => {
     bms = [bm()];
     accounts = [acc()];
     render(<CrmAdAccounts />);
-    fireEvent.click(screen.getByText(/Añadir Ad Account a BM Uno/));
+    fireEvent.click(screen.getByRole("button", { name: "Añadir Ad Account a BM Uno" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText("Link de la Ad Account 1"), { target: { value: "https://x.com/?act=200000001" } });
     expect(within(dialog).getByText(/ya está guardada/)).toBeTruthy();
