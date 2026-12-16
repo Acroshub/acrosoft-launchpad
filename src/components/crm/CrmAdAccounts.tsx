@@ -299,7 +299,7 @@ type Editing =
   | { kind: "add"; bm: BusinessManager }
   | { kind: "account"; account: BmAdAccount };
 
-type Filter = "all" | "free" | "full";
+type Filter = "all" | "free" | "full" | "empty";
 
 const CrmAdAccounts = () => {
   const { data: bms = [], isLoading: loadingBms } = useBusinessManagers();
@@ -329,6 +329,7 @@ const CrmAdAccounts = () => {
     const kind = bmAvailability(list).kind;
     if (filter === "free" && kind !== "free") return false;
     if (filter === "full" && kind !== "full") return false;
+    if (filter === "empty" && kind !== "empty") return false;
     if (!q) return true;
     return [bm.name, bm.bm_id, ...list.flatMap((a) => [a.name, a.account_id])].some((t) => t.toLowerCase().includes(q));
   });
@@ -337,7 +338,7 @@ const CrmAdAccounts = () => {
   const loading = loadingBms || loadingAccounts;
 
   return (
-    <div className="space-y-5 max-w-3xl">
+    <div className="space-y-5 max-w-7xl">
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-xl font-semibold">Ad Accounts</h1>
         <Button className="gap-1.5" onClick={newBm}><Plus size={15} /> Nueva BM</Button>
@@ -353,7 +354,7 @@ const CrmAdAccounts = () => {
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-3 gap-3 max-w-3xl">
             <Stat label="BM" value={bms.length} />
             <Stat label="Ad Accounts libres" value={free} tone={free > 0 ? "good" : undefined} />
             <Stat label="En uso" value={accounts.length - free} tone={accounts.length - free > 0 ? "warn" : undefined} />
@@ -364,13 +365,13 @@ const CrmAdAccounts = () => {
               <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar BM o Ad Account" aria-label="Buscar" className="pl-9" />
             </div>
-            <Segmented<Filter> value={filter} onChange={setFilter} className="shrink-0 h-10 items-center"
-              options={[{ value: "all", label: "Todas" }, { value: "free", label: "Con libres" }, { value: "full", label: "Todo en uso" }]} />
+            <Segmented<Filter> value={filter} onChange={setFilter} className="shrink-0 h-10 items-center overflow-x-auto"
+              options={[{ value: "all", label: "Todas" }, { value: "free", label: "Con libres" }, { value: "full", label: "Todo en uso" }, { value: "empty", label: "Sin Ad Accounts" }]} />
           </div>
 
           {visible.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground">Nada coincide</p>}
 
-          <div className="space-y-4">
+          <div className="grid gap-4 xl:grid-cols-2 2xl:grid-cols-3 items-start">
             {visible.map((bm) => {
               const list = byBm.get(bm.id) ?? [];
               const shown = q && !(bm.name + bm.bm_id).toLowerCase().includes(q)

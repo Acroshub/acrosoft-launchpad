@@ -68,6 +68,15 @@ describe("CrmAdAccounts", () => {
     expect(screen.getByText("BM Dos")).toBeTruthy();
   });
 
+  it("filtra las BM que no tienen Ad Accounts", () => {
+    bms = [bm(), bm({ id: "r2", bm_id: "100000002", name: "BM Vacía" })];
+    accounts = [acc()];
+    render(<CrmAdAccounts />);
+    fireEvent.click(screen.getByRole("radio", { name: "Sin Ad Accounts" }));
+    expect(screen.queryByText("BM Uno")).toBeNull();
+    expect(screen.getByText("BM Vacía")).toBeTruthy();
+  });
+
   it("crea una BM con el ID del link y cada Ad Account con su nombre", async () => {
     render(<CrmAdAccounts />);
     fireEvent.click(screen.getByText("Agregar tu primera BM"));
