@@ -243,7 +243,7 @@ describe("CalendarRenderer — desplazamientos automáticos y título del formul
     await waitFor(() => expect(scrollMock).toHaveBeenCalledTimes(1));
     const slotsSection = scrolledEls()[0];
     expect(within(slotsSection).getAllByRole("button", { name: /\d{1,2}:\d{2}/ }).length).toBeGreaterThan(0); // es la sección de horarios
-    expect(scrollMock.mock.calls[0][0]).toMatchObject({ block: "start" });
+    expect(scrollMock.mock.calls[0][0]).toMatchObject({ block: "end" });
 
     // 2) horario → botón Continuar
     fireEvent.click(slot);
@@ -278,7 +278,7 @@ describe("CalendarRenderer — desplazamientos automáticos y título del formul
       await waitFor(() => expect(post).toHaveBeenCalledTimes(3));
 
       const msgs = post.mock.calls.map((c) => c[0]);
-      expect(msgs.map((m) => m.block)).toEqual(["start", "nearest", "start"]); // horarios · botón Continuar · formulario
+      expect(msgs.map((m) => m.block)).toEqual(["end", "nearest", "start"]); // horarios (última hora al borde inferior) · botón Continuar · formulario
       for (const m of msgs) {
         expect(m.source).toBe("acrosoft-booking");
         expect(m.type).toBe("acrosoft-booking-scroll");

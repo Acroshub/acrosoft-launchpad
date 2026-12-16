@@ -635,7 +635,11 @@ const CalendarRenderer = ({ calendarId, lang: langProp, hideTitle = false, hideS
     if (!selectedDate) return;
     // Hay dos secciones de horarios (debajo del calendario en celular, al costado en pantallas anchas): se va a la que se ve.
     const visible = [slotsMobileRef.current, slotsSideRef.current].find((el) => el && el.offsetParent !== null);
-    scrollToEl(visible ?? slotsMobileRef.current, "start"); // (jsdom no calcula el diseño: ahí se usa la de celular)
+    const target = visible ?? slotsMobileRef.current; // (jsdom no calcula el diseño: ahí se usa la de celular)
+    // En celular los horarios van debajo del calendario: se baja hasta que la ÚLTIMA hora quede pegada al borde inferior de la pantalla, así
+    // fecha y horarios llenan la pantalla y no asoma nada de lo que hay debajo (la persona se queda enfocada en agendar). Al costado (pantallas
+    // anchas) basta con llevar esa columna arriba.
+    scrollToEl(target, target === slotsMobileRef.current ? "end" : "start");
   }, [selectedDate]);
   useEffect(() => {
     if (selectedSlot) scrollToEl(ctaRef.current, "nearest");
