@@ -9,6 +9,8 @@ import { PHONE_COUNTRIES } from "@/i18n/phone-countries";
  * Sin PII: solo el tipo de evento y, en el resize, la altura. Si la página no está en un iframe, no hace nada.
  *  - acrosoft-booking-resize  { height }  → la landing ajusta la altura del iframe (sin scroll interno ni huecos en blanco)
  *  - acrosoft-booking-success {}          → la landing redirige a su página de gracias / dispara la conversión
+ *  - acrosoft-booking-scroll  { block, top, height } → desplazamiento guiado (fecha → horarios → «Continuar» → formulario): la landing
+ *    mueve la página hasta esa zona del iframe (top/height en px dentro del iframe; block "start" la deja arriba, "nearest" solo la muestra)
  */
 const notifyParent = (message: Record<string, unknown>) => {
   try {

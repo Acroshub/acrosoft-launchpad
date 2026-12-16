@@ -262,6 +262,36 @@ describe("CalendarRenderer — desplazamientos automáticos y título del formul
     expect(top.compareDocumentPosition(document.querySelector("input") as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  it("embebido en un iframe no desplaza por dentro: avisa a la landing (postMessage) qué zona mostrar en cada paso", async () => {
+    const post = vi.fn();
+    const realParent = Object.getOwnPropertyDescriptor(window, "parent");
+    Object.defineProperty(window, "parent", { configurable: true, value: { postMessage: post } });
+    try {
+      renderForm();
+      fireEvent.click(screen.getAllByRole("button", { name: "11" })[0]);
+      const slot = (await screen.findAllByRole("button", { name: /\d{1,2}:\d{2}/ }))[0];
+      await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+      fireEvent.click(slot);
+      await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+      fireEvent.click(screen.getAllByRole("button", { name: /continuar con/i })[0]);
+      await screen.findByText(/tus datos/i);
+      await waitFor(() => expect(post).toHaveBeenCalledTimes(3));
+
+      const msgs = post.mock.calls.map((c) => c[0]);
+      expect(msgs.map((m) => m.block)).toEqual(["start", "nearest", "start"]); // horarios · botón Continuar · formulario
+      for (const m of msgs) {
+        expect(m.source).toBe("acrosoft-booking");
+        expect(m.type).toBe("acrosoft-booking-scroll");
+        expect(Object.keys(m).sort()).toEqual(["block", "height", "source", "top", "type"]); // sin datos personales
+        expect(Number.isFinite(m.top) && Number.isFinite(m.height)).toBe(true);
+      }
+      expect(post.mock.calls.every((c) => c[1] === "*")).toBe(true);
+      expect(scrollMock).not.toHaveBeenCalled(); // dentro del iframe no hay nada que desplazar: lo hace la landing
+    } finally {
+      if (realParent) Object.defineProperty(window, "parent", realParent);
+    }
+  });
+
   it("en el formulario ya no se muestra el nombre del calendario: dice «Tu fecha y hora son:» (también con el formulario normal del calendario)", async () => {
     // formulario propio
     const a = renderForm();

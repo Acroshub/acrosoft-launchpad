@@ -184,9 +184,28 @@ interface BookingField {
   locked?: boolean;
 }
 
-/** Desplaza hasta `el` (suave, salvo que la persona pida menos movimiento). Sin `scrollIntoView` (jsdom) no hace nada. */
+/**
+ * Desplaza hasta `el` (suave, salvo que la persona pida menos movimiento). Sin `scrollIntoView` (jsdom) no hace nada.
+ *
+ * Dentro de un iframe (el calendario embebido en la landing de un cliente) el iframe mide justo lo que mide su contenido, así que no hay
+ * nada que desplazar dentro de él: quien tiene que mover la pantalla es la página que lo contiene. Entonces se le avisa por postMessage
+ * (sin datos personales) en qué parte del iframe está lo que se quiere mostrar, y la landing hace el desplazamiento. Ver BookingPage.
+ */
 function scrollToEl(el: Element | null | undefined, block: ScrollLogicalPosition) {
-  if (!el || typeof (el as HTMLElement).scrollIntoView !== "function") return;
+  if (!el) return;
+  try {
+    if (typeof window !== "undefined" && window.parent && window.parent !== window) {
+      const r = (el as HTMLElement).getBoundingClientRect();
+      window.parent.postMessage(
+        { source: "acrosoft-booking", type: "acrosoft-booking-scroll", block, top: Math.round(r.top + window.scrollY), height: Math.round(r.height) },
+        "*",
+      );
+      return;
+    }
+  } catch {
+    /* un padre que no acepte el mensaje no debe romper el calendario */
+  }
+  if (typeof (el as HTMLElement).scrollIntoView !== "function") return;
   const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
   (el as HTMLElement).scrollIntoView({ behavior: reduce ? "auto" : "smooth", block });
 }
