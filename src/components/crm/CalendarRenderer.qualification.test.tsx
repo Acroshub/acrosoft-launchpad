@@ -19,7 +19,7 @@ const CONFIG = {
 
 vi.mock("@/hooks/useCrmData", () => ({
   usePublicCalendar: () => ({ data: CONFIG, isLoading: false }),
-  usePublicAppointments: () => ({ data: [] }),
+  usePublicAppointments: () => ({ data: [], isLoading: false }),
 }));
 
 import CalendarRenderer from "./CalendarRenderer";

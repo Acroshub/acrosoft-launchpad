@@ -1,4 +1,5 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMemo } from "react";
+import { useQuery, useQueries, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase, supabasePublic } from "@/lib/supabase";
 import { patchWaConversation, removeWaConversation } from "@/lib/waCache";
 import type {
@@ -885,20 +886,36 @@ export const usePublicCalendar = (calendarId: string) =>
     enabled: !!calendarId,
   });
 
+type PublicAppointment = { date: string; hour: number; minute: number; duration_min: number };
+
+/**
+ * Citas ya tomadas de varios meses a la vez (el calendario público mira todo el rango reservable para saber si hay fechas en otros
+ * meses y cuál es la primera libre). Cada mes es su propia consulta, con la misma clave de siempre, así que se reutiliza la caché.
+ */
 export const usePublicAppointments = (
-  calendarId?: string | null,
-  year?: number,
-  month?: number,
-) =>
-  useQuery({
-    queryKey: ["public_appointments", calendarId, year, month],
-    queryFn: async () => {
-      if (!calendarId || year == null || month == null) return [];
-      const { appointments } = await callCalendarBook({ action: "get_appointments", calendar_id: calendarId, year, month });
-      return appointments as { date: string; hour: number; minute: number; duration_min: number }[];
-    },
-    enabled: !!calendarId && year != null && month != null,
+  calendarId: string | null | undefined,
+  months: { year: number; month: number }[],
+) => {
+  const results = useQueries({
+    queries: months.map(({ year, month }) => ({
+      queryKey: ["public_appointments", calendarId, year, month],
+      queryFn: async () => {
+        const { appointments } = await callCalendarBook({ action: "get_appointments", calendar_id: calendarId, year, month });
+        return appointments as PublicAppointment[];
+      },
+      enabled: !!calendarId,
+    })),
   });
+  // La lista solo cambia cuando llegan datos nuevos (así quien la usa en useMemo no recalcula en cada render).
+  const stamp = results.map((r) => r.dataUpdatedAt).join(",");
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const data = useMemo(() => results.flatMap((r) => r.data ?? []), [stamp]);
+  return {
+    data,
+    // Mientras alguna consulta sigue en curso todavía no se sabe qué fechas están libres.
+    isLoading: !!calendarId && results.some((r) => r.isPending),
+  };
+};
 
 // ─── CLIENT ACCOUNTS ──────────────────────────────────────────────────────────
 

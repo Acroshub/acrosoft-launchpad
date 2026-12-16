@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect, useRef } from "react";
 import PhoneInput from "@/components/shared/PhoneInput";
 import WhatsAppIcon from "@/components/shared/WhatsAppIcon";
-import { ChevronLeft, ChevronRight, Loader2, Check, Clock, Calendar, Globe } from "lucide-react";
+import { ChevronLeft, ChevronRight, ChevronDown, Loader2, Check, Clock, Calendar, Globe } from "lucide-react";
 import { widgetTranslations } from "@/i18n/widgets";
 import type { WidgetLang } from "@/hooks/useLangWidget";
 import { usePublicCalendar, usePublicAppointments } from "@/hooks/useCrmData";
@@ -608,6 +608,10 @@ const CalendarRenderer = ({ calendarId, lang: langProp, hideTitle = false, hideS
   const slotsMobileRef = useRef<HTMLDivElement>(null);
   const slotsSideRef = useRef<HTMLDivElement>(null);
   const ctaRef = useRef<HTMLDivElement>(null);
+  // Fecha «sugerida»: al abrir se resalta (solo de color, como si estuviera apretada) la primera con lugar para invitar a tocarla. NO es una
+  // selección: no abre horarios ni mueve la página hasta que la persona la toca. Se apaga apenas elige otra fecha o cambia de mes.
+  const [suggestedDate, setSuggestedDate] = useState<string | null>(null);
+  const didSuggest = useRef(false);
   useEffect(() => {
     if (!selectedDate) return;
     // Hay dos secciones de horarios (debajo del calendario en celular, al costado en pantallas anchas): se va a la que se ve.
@@ -633,7 +637,36 @@ const CalendarRenderer = ({ calendarId, lang: langProp, hideTitle = false, hideS
   // slug against a uuid column → validation error.
   const resolvedCalendarId = calendar?.id ?? null;
 
-  const { data: appointments = [] } = usePublicAppointments(resolvedCalendarId, viewYear, viewMonth);
+  const calendarTz      = (calendar as any)?.timezone          ?? "America/La_Paz";
+  const slotStep        = (calendar as any)?.duration_min      ?? 30;
+  const bufferMin       = (calendar as any)?.buffer_min        ?? 0;
+  const minAdvanceHours = (calendar as any)?.min_advance_hours ?? 1;
+  const maxFutureDays   = (calendar as any)?.max_future_days   ?? 60;
+
+  // «Ahora» redondeado al minuto: así lo que se calcula con él (fechas libres) no se rehace en cada render, solo cuando cambia el minuto.
+  const nowMinute = Math.floor(Date.now() / 60000);
+  const now = new Date(nowMinute * 60000);
+
+  // Hoy en la zona del calendario y último día reservable (en esa misma zona).
+  const todayInCalTz = new Intl.DateTimeFormat("en-CA", { timeZone: calendarTz, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+  const [cty, ctm, ctd] = todayInCalTz.split("-").map(Number);
+  const maxDateMs  = Date.UTC(cty, ctm - 1, ctd + maxFutureDays);
+  // `maxDateMs` ya es la fecha de calendario (a medianoche UTC): se lee en UTC. Leerla en la zona del calendario la corría un día atrás en
+  // zonas al oeste de Greenwich (p. ej. La Paz): con `max_future_days = 2` solo dejaba reservar mañana, aunque el servidor acepta hasta pasado mañana.
+  const maxDateKey = new Intl.DateTimeFormat("en-CA", { timeZone: "UTC" }).format(new Date(maxDateMs));
+
+  // Todos los meses que abarca el rango reservable: se necesitan las citas de todos para saber en qué fechas hay lugar (flechas de mes y fecha inicial).
+  const bookableMonths = (() => {
+    const out: { year: number; month: number }[] = [];
+    const end = new Date(maxDateMs);
+    let y = cty, m = ctm - 1;
+    while (y < end.getUTCFullYear() || (y === end.getUTCFullYear() && m <= end.getUTCMonth())) {
+      out.push({ year: y, month: m });
+      if (m === 11) { y += 1; m = 0; } else m += 1;
+    }
+    return out;
+  })();
+  const { data: appointments, isLoading: appointmentsLoading } = usePublicAppointments(resolvedCalendarId, bookableMonths);
   const isBranded   = branding?.theme === "branded";
   const brandLogo   = isBranded ? (branding?.logo_url ?? null) : null;
 
@@ -654,8 +687,6 @@ const CalendarRenderer = ({ calendarId, lang: langProp, hideTitle = false, hideS
     }
   }, [step, fireLead]);
 
-  const calendarTz = (calendar as any)?.timezone ?? "America/La_Paz";
-
   const avail = useMemo((): WeeklySchedule | null => {
     const raw = calendar?.availability;
     if (!raw || typeof raw !== "object") return null;
@@ -665,24 +696,8 @@ const CalendarRenderer = ({ calendarId, lang: langProp, hideTitle = false, hideS
   const firstDay    = new Date(viewYear, viewMonth, 1).getDay();
   const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
 
-  const isCurrentMonth =
-    viewYear === today.getFullYear() && viewMonth === today.getMonth();
-
-  const slotStep        = (calendar as any)?.duration_min      ?? 30;
-  const bufferMin       = (calendar as any)?.buffer_min        ?? 0;
-  const minAdvanceHours = (calendar as any)?.min_advance_hours ?? 1;
-  const maxFutureDays   = (calendar as any)?.max_future_days   ?? 60;
-
   // Absolute cutoff in UTC — uses calendar timezone for accurate min_advance_hours
-  const minBookableMs = today.getTime() + minAdvanceHours * 3600 * 1000;
-
-  // Last bookable date key — derived in calendar timezone
-  const todayInCalTz = new Intl.DateTimeFormat("en-CA", { timeZone: calendarTz, year: "numeric", month: "2-digit", day: "2-digit" }).format(today);
-  const [cty, ctm, ctd] = todayInCalTz.split("-").map(Number);
-  const maxDateMs  = Date.UTC(cty, ctm - 1, ctd + maxFutureDays);
-  // `maxDateMs` ya es la fecha de calendario (a medianoche UTC): se lee en UTC. Leerla en la zona del calendario la corría un día atrás en
-  // zonas al oeste de Greenwich (p. ej. La Paz): con `max_future_days = 2` solo dejaba reservar mañana, aunque el servidor acepta hasta pasado mañana.
-  const maxDateKey = new Intl.DateTimeFormat("en-CA", { timeZone: "UTC" }).format(new Date(maxDateMs));
+  const minBookableMs = nowMinute * 60000 + minAdvanceHours * 3600 * 1000;
 
   const appointmentsByDate = useMemo(() => {
     const map: Record<string, { startMin: number; endMin: number }[]> = {};
@@ -706,19 +721,20 @@ const CalendarRenderer = ({ calendarId, lang: langProp, hideTitle = false, hideS
   // todayKey in calendar timezone so past-day detection is accurate for remote TZs
   const todayKey = todayInCalTz;
 
-  const isDayAvailable = (day: number) => {
-    const key = toDateKey(viewYear, viewMonth, day);
+  const isDateAvailable = (year: number, month: number, day: number) => {
+    const key = toDateKey(year, month, day);
     if (key < todayKey) return false;
     if (key > maxDateKey) return false;
     if (isDayBlockedFully(blockedSlots, key)) return false;
-    const dow = new Date(viewYear, viewMonth, day).getDay();
+    const dow = new Date(year, month, day).getDay();
     if (!isDayOpen(avail, dow)) return false;
+    // Si el día entero empieza después del plazo mínimo de anticipación, ningún horario se descarta por eso: se evita convertir horario por horario.
+    const wholeDayAfterCutoff = wallClockToUtcMs(year, month + 1, day, 0, 0, calendarTz) >= minBookableMs;
     for (let totalMin = 6 * 60; totalMin < 21 * 60; totalMin += slotStep) {
       const h  = Math.floor(totalMin / 60);
       const m  = totalMin % 60;
       // Use calendar timezone to convert wall-clock → UTC for min_advance_hours check
-      const slotMs = wallClockToUtcMs(viewYear, viewMonth + 1, day, h, m, calendarTz);
-      if (slotMs < minBookableMs) continue;
+      if (!wholeDayAfterCutoff && wallClockToUtcMs(year, month + 1, day, h, m, calendarTz) < minBookableMs) continue;
       if (!isSlotAvailable(avail, dow, h, m, slotStep)) continue;
       if (isBufferBlocked(key, totalMin, slotStep)) continue;
       if (isSlotBlocked(blockedSlots, key, h, m)) continue;
@@ -726,6 +742,32 @@ const CalendarRenderer = ({ calendarId, lang: langProp, hideTitle = false, hideS
     }
     return false;
   };
+
+  const isDayAvailable = (day: number) => isDateAvailable(viewYear, viewMonth, day);
+
+  // Todas las fechas con lugar, de la más cercana a la más lejana. De aquí salen la fecha que se marca al abrir y si las flechas de mes sirven.
+  const bookableDates = useMemo(() => {
+    const out: string[] = [];
+    for (let i = 0; i <= maxFutureDays; i++) {
+      const dt = new Date(Date.UTC(cty, ctm - 1, ctd + i));
+      if (isDateAvailable(dt.getUTCFullYear(), dt.getUTCMonth(), dt.getUTCDate())) out.push(toDateKey(dt.getUTCFullYear(), dt.getUTCMonth(), dt.getUTCDate()));
+    }
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [avail, appointmentsByDate, blockedSlots, nowMinute, slotStep, bufferMin, minAdvanceHours, maxFutureDays, calendarTz, cty, ctm, ctd]);
+
+  // Como en GoHighLevel: al abrir se resalta la primera fecha con lugar (y el calendario va a su mes). Espera a tener las citas de todos los
+  // meses para no resaltar una fecha que luego resulte llena.
+  useEffect(() => {
+    if (didSuggest.current || !calendar || appointmentsLoading) return;
+    didSuggest.current = true;
+    const first = bookableDates[0];
+    if (!first) return;
+    const [y, m] = first.split("-").map(Number);
+    setViewYear(y);
+    setViewMonth(m - 1);
+    setSuggestedDate(first);
+  }, [calendar, appointmentsLoading, bookableDates]);
 
   const availableSlots = useMemo(() => {
     if (!selectedDate) return [];
@@ -752,24 +794,27 @@ const CalendarRenderer = ({ calendarId, lang: langProp, hideTitle = false, hideS
     const ny = viewMonth === 11 ? viewYear + 1 : viewYear;
     return toDateKey(ny, nm, 1);
   })();
-  const isLastAllowedMonth = nextMonthFirstKey > maxDateKey;
+  // Las flechas solo sirven si en ese otro mes hay de verdad alguna fecha con lugar.
+  const hasPrevDates = bookableDates.some((k) => k < toDateKey(viewYear, viewMonth, 1));
+  const hasNextDates = bookableDates.some((k) => k >= nextMonthFirstKey);
 
   const prevMonth = () => {
-    if (isCurrentMonth) return;
+    if (!hasPrevDates) return;
     if (viewMonth === 0) { setViewYear(y => y - 1); setViewMonth(11); }
     else setViewMonth(m => m - 1);
-    setSelectedDate(null); setSelectedSlot(null);
+    setSelectedDate(null); setSelectedSlot(null); setSuggestedDate(null);
   };
 
   const nextMonth = () => {
-    if (isLastAllowedMonth) return;
+    if (!hasNextDates) return;
     if (viewMonth === 11) { setViewYear(y => y + 1); setViewMonth(0); }
     else setViewMonth(m => m + 1);
-    setSelectedDate(null); setSelectedSlot(null);
+    setSelectedDate(null); setSelectedSlot(null); setSuggestedDate(null);
   };
 
   // ── Loading ─────────────────────────────────────────────────────────────────
-  if (isLoading) {
+  // Se espera también a las citas (no solo a la configuración): así el calendario aparece de una vez con su fecha ya marcada.
+  if (isLoading || (!!calendar && appointmentsLoading)) {
     return (
       <div className="flex items-center justify-center min-h-[280px]">
         <Loader2 size={20} className="animate-spin" style={{ color: primaryColor }} />
@@ -841,40 +886,26 @@ const CalendarRenderer = ({ calendarId, lang: langProp, hideTitle = false, hideS
   return (
     <div className="font-sans">
 
-      {/* ── Service header ── */}
-      <div className="pt-5 pb-4 md:pt-4 md:pb-3 space-y-2.5">
-        {brandLogo && (
-          <img src={brandLogo} alt="Logo" className="h-8 max-w-[160px] object-contain mb-1" />
-        )}
-        {!hideTitle && (
-          <h2 className="text-2xl font-bold text-gray-900 leading-tight">
-            {calendar.name ?? T.bookingTitle}
-          </h2>
-        )}
-        {calendar.description && (
-          <p className="text-sm text-gray-500 leading-relaxed">{calendar.description}</p>
-        )}
-        {/* Solo el selector de zona horaria (sin «60 min per session» ni «Online booking») */}
-        <div className="flex items-center gap-2 flex-wrap">
-          <label className="inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-full bg-gray-100 text-gray-500 cursor-pointer hover:bg-gray-200 transition-colors">
-            <Globe size={11} strokeWidth={2} />
-            <select
-              value={visitorTz}
-              onChange={(e) => setVisitorTz(e.target.value)}
-              // Ancho según la zona elegida, sin recortarla: se lee completa de un vistazo («America/Los Angeles»).
-              // El «+3» deja sitio a la flecha del selector; en pantallas muy angostas no pasa del ancho disponible.
-              style={{ width: `${timezoneLabel(visitorTz).length + 3}ch` }}
-              className="bg-transparent text-base md:text-xs text-gray-500 focus:outline-none cursor-pointer max-w-full"
-            >
-              {americaTimezones(visitorTz).map((tz) => (
-                <option key={tz} value={tz}>{timezoneLabel(tz)}</option>
-              ))}
-            </select>
-          </label>
-        </div>
-      </div>
+      {/* ── Service header (solo si hay algo que mostrar) ── */}
+      {(brandLogo || !hideTitle || calendar.description) && (
+        <>
+          <div className="pt-5 pb-4 md:pt-4 md:pb-3 space-y-2.5">
+            {brandLogo && (
+              <img src={brandLogo} alt="Logo" className="h-8 max-w-[160px] object-contain mb-1" />
+            )}
+            {!hideTitle && (
+              <h2 className="text-2xl font-bold text-gray-900 leading-tight">
+                {calendar.name ?? T.bookingTitle}
+              </h2>
+            )}
+            {calendar.description && (
+              <p className="text-sm text-gray-500 leading-relaxed">{calendar.description}</p>
+            )}
+          </div>
 
-      <div className="border-t border-gray-100" />
+          <div className="border-t border-gray-100" />
+        </>
+      )}
 
       {/* ── Step 1: Calendar + Step 2 (desktop: side panel / mobile: below) ── */}
       <div className="pt-4 md:pt-3">
@@ -886,37 +917,50 @@ const CalendarRenderer = ({ calendarId, lang: langProp, hideTitle = false, hideS
           <div className="flex-1 min-w-0 pb-1">
             <StepLabel number={1} label={T.step1} primaryColor={primaryColor} />
 
-            {/* Month nav */}
-            <div className="flex items-center justify-between mb-3 md:mb-2">
-              <span className="text-base font-bold text-gray-800">
-                {T.months[viewMonth]} {viewYear}
-              </span>
-              <div className="flex items-center gap-0.5">
+            {/* Zona horaria: discreta, justo bajo «Elige una fecha» (se ve antes de elegir, que es cuando importa). El selector real va invisible encima (a 16px para que iOS no haga zoom al tocarlo). */}
+            <label className="relative -mt-1 mb-3 md:mb-2 inline-flex items-center gap-1 text-[11px] text-gray-400 cursor-pointer hover:text-gray-600 transition-colors">
+              <Globe size={11} strokeWidth={2} />
+              <span>{timezoneLabel(visitorTz)}</span>
+              <ChevronDown size={11} strokeWidth={2} />
+              <select
+                value={visitorTz}
+                onChange={(e) => setVisitorTz(e.target.value)}
+                aria-label={T.timeZone}
+                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer text-base"
+              >
+                {americaTimezones(visitorTz).map((tz) => (
+                  <option key={tz} value={tz}>{timezoneLabel(tz)}</option>
+                ))}
+              </select>
+            </label>
+
+            {/* Month nav: mes y año centrados con una flecha pegada a cada lado, como en GHL (solo activa si en ese otro mes hay fechas con lugar).
+                El ancho mínimo del título evita que las flechas se corran de un mes a otro («Mayo» vs «Septiembre»). */}
+            <div className="flex items-center justify-center gap-3 mb-3 md:mb-2">
+              {([
+                { fn: prevMonth, enabled: hasPrevDates, Icon: ChevronLeft, label: T.prevMonth },
+                null,
+                { fn: nextMonth, enabled: hasNextDates, Icon: ChevronRight, label: T.nextMonth },
+              ] as const).map((btn, i) => btn ? (
                 <button
-                  onClick={prevMonth}
-                  disabled={isCurrentMonth}
+                  key={i}
+                  type="button"
+                  onClick={btn.fn}
+                  disabled={!btn.enabled}
+                  aria-label={btn.label}
+                  style={btn.enabled ? { backgroundColor: `${primaryColor}15`, color: primaryColor } : undefined}
                   className={[
-                    "w-8 h-8 flex items-center justify-center rounded-md transition-colors",
-                    isCurrentMonth
-                      ? "text-gray-200 cursor-not-allowed"
-                      : "text-gray-400 hover:bg-blue-50 hover:text-blue-600",
+                    "w-8 h-8 flex items-center justify-center rounded-full transition-opacity",
+                    btn.enabled ? "hover:opacity-70 cursor-pointer" : "text-gray-300 cursor-not-allowed",
                   ].join(" ")}
                 >
-                  <ChevronLeft size={15} />
+                  <btn.Icon size={16} />
                 </button>
-                <button
-                  onClick={nextMonth}
-                  disabled={isLastAllowedMonth}
-                  className={[
-                    "w-8 h-8 flex items-center justify-center rounded-md transition-colors",
-                    isLastAllowedMonth
-                      ? "text-gray-200 cursor-not-allowed"
-                      : "text-gray-400 hover:bg-blue-50 hover:text-blue-600",
-                  ].join(" ")}
-                >
-                  <ChevronRight size={15} />
-                </button>
-              </div>
+              ) : (
+                <span key={i} className="min-w-[9.5rem] text-base font-bold text-gray-800 text-center">
+                  {T.months[viewMonth]} {viewYear}
+                </span>
+              ))}
             </div>
 
             {/* Day headers */}
@@ -936,16 +980,18 @@ const CalendarRenderer = ({ calendarId, lang: langProp, hideTitle = false, hideS
                 const key     = toDateKey(viewYear, viewMonth, day);
                 const avbl    = isDayAvailable(day);
                 const sel     = key === selectedDate;
+                // Resaltada igual que una elegida, pero sin serlo (invita a tocarla).
+                const lit     = sel || (key === suggestedDate && avbl);
                 const isToday = key === todayKey;
                 const isPast  = key < todayKey;
 
                 return (
                   <button
                     key={day}
-                    onClick={() => { if (avbl) { setSelectedDate(key); setSelectedSlot(null); } }}
+                    onClick={() => { if (avbl) { setSelectedDate(key); setSelectedSlot(null); setSuggestedDate(null); } }}
                     disabled={!avbl}
                     style={
-                      sel
+                      lit
                         ? { backgroundColor: primaryColor, boxShadow: `0 4px 12px ${primaryColor}50` }
                         : isToday && avbl
                         ? { boxShadow: `inset 0 0 0 1.5px ${primaryColor}`, color: primaryColor }
@@ -955,9 +1001,9 @@ const CalendarRenderer = ({ calendarId, lang: langProp, hideTitle = false, hideS
                     }
                     className={[
                       "w-9 h-9 flex items-center justify-center text-xs rounded-xl transition-all",
-                      sel                      ? "text-white font-bold"                                      : "",
-                      !sel && avbl && !isToday ? "text-gray-800 hover:opacity-80 cursor-pointer font-medium" : "",
-                      !sel && avbl && isToday  ? "font-bold cursor-pointer hover:opacity-80"                 : "",
+                      lit                      ? "text-white font-bold cursor-pointer"                       : "",
+                      !lit && avbl && !isToday ? "text-gray-800 hover:opacity-80 cursor-pointer font-medium" : "",
+                      !lit && avbl && isToday  ? "font-bold cursor-pointer hover:opacity-80"                 : "",
                       isPast                   ? "text-gray-200 cursor-not-allowed"                          : "",
                       !avbl && !isPast         ? "text-gray-200 cursor-not-allowed"                          : "",
                     ].join(" ")}

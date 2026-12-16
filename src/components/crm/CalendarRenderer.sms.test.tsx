@@ -30,7 +30,7 @@ vi.mock("@/hooks/useCrmData", () => ({
     },
     isLoading: false,
   }),
-  usePublicAppointments: () => ({ data: [] }),
+  usePublicAppointments: () => ({ data: [], isLoading: false }),
 }));
 
 import CalendarRenderer from "./CalendarRenderer";

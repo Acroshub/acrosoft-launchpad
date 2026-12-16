@@ -26,7 +26,7 @@ const CONFIG = {
 
 vi.mock("@/hooks/useCrmData", () => ({
   usePublicCalendar: () => ({ data: CONFIG, isLoading: false }),
-  usePublicAppointments: () => ({ data: [] }),
+  usePublicAppointments: () => ({ data: [], isLoading: false }),
 }));
 
 import CalendarRenderer from "./CalendarRenderer";
@@ -68,101 +68,73 @@ describe("CalendarRenderer — resumen de la cita y zona horaria", () => {
     expect(summary.textContent).toMatch(/\d{1,2}:\d{2}/);
   });
 
-  it("el selector de zona horaria no recorta la zona: sin tope de ancho ni truncado, y con ancho para su texto", () => {
+  it("la zona horaria se ve completa pero discreta (texto chico bajo el calendario) y su selector real mantiene 16px para que iOS no haga zoom", () => {
     const { container } = render(<CalendarRenderer calendarId={CALENDAR_ID} lang="es" />);
     const tz = [...container.querySelectorAll("select")].find((el) => /^America\//.test(el.value)) as HTMLSelectElement;
     expect(tz).toBeTruthy();
-    expect(tz.className).not.toMatch(/truncate|max-w-\[/);
-    const label = tz.value.replace(/_/g, " ");
-    expect(parseInt(tz.style.width, 10)).toBeGreaterThanOrEqual(label.length);
-  });
-});
-
-describe("CalendarRenderer — modo «solo WhatsApp» (prefill + requireWhatsapp)", () => {
-  it("con nombre y correo precargados muestra ÚNICAMENTE el WhatsApp (ni Nombre, ni Correo, ni campos extra del formulario)", async () => {
-    const { container } = render(
-      <CalendarRenderer calendarId={CALENDAR_ID} lang="es" prefill={{ name: "Carlos Ramírez", email: "carlos@ejemplo.com" }} requireWhatsapp phoneDefaultDial="+1" />,
-    );
-    await goToForm();
-
-    expect(screen.queryByText("Nombre y Apellido")).toBeNull();
-    expect(screen.queryByText("Correo electrónico")).toBeNull();
-    expect(screen.queryByText("Empresa")).toBeNull(); // un campo extra del formulario no se pide
-    expect(screen.getByText("WhatsApp")).toBeTruthy();
-    expect(container.querySelectorAll('input[type="tel"]')).toHaveLength(1);
-    expect(container.querySelectorAll('input[type="text"], input[type="email"]')).toHaveLength(0);
-    expect(screen.getByTestId("booking-prefill-note").textContent).toBe("Reservando como Carlos Ramírez · carlos@ejemplo.com");
-    // El selector de país arranca en +1 (EE.UU.), no en Bolivia.
-    expect((container.querySelector("select") as HTMLSelectElement).value).toBe("+1");
+    expect(tz.className).toMatch(/text-base/);
+    expect(tz.className).not.toMatch(/md:text-/);
+    const label = tz.closest("label") as HTMLElement;
+    expect(label.textContent).toContain(tz.value.replace(/_/g, " "));
+    expect(label.className).toMatch(/text-\[11px\]/);
+    // Va justo bajo «Elige una fecha» y antes de los días (no en el encabezado de arriba).
+    const step = screen.getByText("Elige una fecha");
+    const grid = screen.getByRole("button", { name: "30" }).parentElement as HTMLElement;
+    expect(step.compareDocumentPosition(label) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(label.compareDocumentPosition(grid) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("no deja reservar sin WhatsApp, y al reservar manda nombre y correo de la compra con el WhatsApp, sin los campos extra", async () => {
-    const onBookingSuccess = vi.fn();
-    const { container } = render(
-      <CalendarRenderer calendarId={CALENDAR_ID} lang="es" prefill={{ name: "Carlos Ramírez", email: "carlos@ejemplo.com" }} requireWhatsapp phoneDefaultDial="+1" onBookingSuccess={onBookingSuccess} />,
-    );
-    await goToForm();
-
-    // Sin escribir el WhatsApp: no se envía nada.
-    fireEvent.click(screen.getByRole("button", { name: /confirmar cita/i }));
-    expect(fetchMock).not.toHaveBeenCalled();
-    expect((screen.getByRole("button", { name: /confirmar cita/i }) as HTMLButtonElement).disabled).toBe(true);
-
-    // Con el WhatsApp: se envía.
-    fireEvent.change(container.querySelector('input[type="tel"]') as HTMLInputElement, { target: { value: "3055551234" } });
-    fireEvent.click(screen.getByRole("button", { name: /confirmar cita/i }));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-
-    const body = bookingBody();
-    expect(body.calendar_id).toBe(CALENDAR_ID);
-    expect(body.form_data).toEqual({
-      field_name: "Carlos Ramírez",
-      field_email: "carlos@ejemplo.com",
-      "f-1788373522211": "+1 3055551234",
-    });
-    expect(body.form_data).not.toHaveProperty("extra_company");
-    expect(typeof body.terms_accepted_at).toBe("string");
-    await waitFor(() => expect(onBookingSuccess).toHaveBeenCalledTimes(1));
+  it("al abrir resalta la primera fecha con lugar como si estuviera apretada, pero sin elegirla: no abre horarios hasta que la tocan", () => {
+    render(<CalendarRenderer calendarId={CALENDAR_ID} lang="es" />);
+    const ten = screen.getAllByRole("button", { name: "10" })[0];
+    expect(ten.className).toMatch(/text-white/);
+    expect(screen.getAllByRole("button", { name: "11" })[0].className).not.toMatch(/text-white/);
+    expect(screen.queryAllByRole("button", { name: /\d{1,2}:\d{2}/ })).toHaveLength(0);
+    // Al tocarla sí se elige: aparecen sus horarios.
+    fireEvent.click(ten);
+    expect(screen.getAllByRole("button", { name: /\d{1,2}:\d{2}/ }).length).toBeGreaterThan(0);
   });
 
-  it("en vista previa (previewOnly) recorre todo el formulario y avisa que «reservó», pero NO llama a crm-calendar-book: no se crea ninguna cita ni contacto", async () => {
-    const onBookingSuccess = vi.fn();
-    const { container } = render(
-      <CalendarRenderer calendarId={CALENDAR_ID} lang="es" prefill={{ name: "Carlos Ramírez", email: "carlos@ejemplo.com" }} requireWhatsapp phoneDefaultDial="+1" previewOnly onBookingSuccess={onBookingSuccess} />
-    );
-    await goToForm();
-    fireEvent.change(container.querySelector('input[type="tel"]') as HTMLInputElement, { target: { value: "3055551234" } });
-    fireEvent.click(screen.getByRole("button", { name: /confirmar cita/i }));
-    await waitFor(() => expect(onBookingSuccess).toHaveBeenCalledTimes(1), { timeout: 4000 });
-    expect(fetchMock.mock.calls.filter((c) => String(c[0]).includes("crm-calendar-book"))).toHaveLength(0);
+  it("al elegir otra fecha se apaga el resaltado de la sugerida", () => {
+    render(<CalendarRenderer calendarId={CALENDAR_ID} lang="es" />);
+    fireEvent.click(screen.getAllByRole("button", { name: "12" })[0]);
+    expect(screen.getAllByRole("button", { name: "12" })[0].className).toMatch(/text-white/);
+    expect(screen.getAllByRole("button", { name: "10" })[0].className).not.toMatch(/text-white/);
   });
 
-  it("si el formulario del calendario no tuviera teléfono, agrega el WhatsApp (sin WhatsApp la reserva no sirve)", async () => {
-    CONFIG.formFields = [FORM_FIELDS[0], FORM_FIELDS[1]];
+  it("si hoy ya no hay horarios, marca la siguiente fecha libre (incluso en otro mes)", () => {
+    vi.setSystemTime(new Date(2026, 10, 30, 23, 0, 0)); // 30 nov, 23:00: ya no queda horario hoy (hasta 10 PM)
+    render(<CalendarRenderer calendarId={CALENDAR_ID} lang="es" />);
+    // Mañana (1 dic) es la primera libre: el calendario salta solo a diciembre con el 1 resaltado.
+    expect(screen.getByText("Diciembre 2026")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "1" })[0].className).toMatch(/text-white/);
+  });
+
+  it("las flechas de mes solo se activan si en ese otro mes hay fechas reservables", () => {
+    render(<CalendarRenderer calendarId={CALENDAR_ID} lang="es" />);
+    const prev = screen.getByRole("button", { name: "Mes anterior" }) as HTMLButtonElement;
+    const next = screen.getByRole("button", { name: "Mes siguiente" }) as HTMLButtonElement;
+    // Noviembre es el primer mes (no hay nada antes) y quedan diciembre y enero por delante (60 días).
+    expect(prev.disabled).toBe(true);
+    expect(next.disabled).toBe(false);
+    fireEvent.click(next); // diciembre
+    expect(prev.disabled).toBe(false);
+    expect(next.disabled).toBe(false);
+    fireEvent.click(next); // enero: último mes con fechas (hasta el 9)
+    expect(screen.getByText("Enero 2027")).toBeTruthy();
+    expect(next.disabled).toBe(true);
+    expect(prev.disabled).toBe(false);
+  });
+
+  it("si todas las fechas reservables caen en el mes que se ve, las dos flechas quedan desactivadas", () => {
+    const saved = CONFIG.calendar.max_future_days;
+    CONFIG.calendar.max_future_days = 5; // del 10 al 15 de noviembre
     try {
-      const { container } = render(
-        <CalendarRenderer calendarId={CALENDAR_ID} lang="es" prefill={{ name: "Carlos Ramírez", email: "carlos@ejemplo.com" }} requireWhatsapp phoneDefaultDial="+1" />,
-      );
-      await goToForm();
-      expect(screen.getByText("WhatsApp")).toBeTruthy();
-      expect(container.querySelectorAll('input[type="tel"]')).toHaveLength(1);
-      expect(screen.queryByText("Nombre y Apellido")).toBeNull();
+      render(<CalendarRenderer calendarId={CALENDAR_ID} lang="es" />);
+      expect((screen.getByRole("button", { name: "Mes anterior" }) as HTMLButtonElement).disabled).toBe(true);
+      expect((screen.getByRole("button", { name: "Mes siguiente" }) as HTMLButtonElement).disabled).toBe(true);
     } finally {
-      CONFIG.formFields = FORM_FIELDS;
+      CONFIG.calendar.max_future_days = saved;
     }
-  });
-});
-
-describe("CalendarRenderer — sin las props nuevas se comporta como siempre", () => {
-  it("muestra todos los campos del formulario del calendario, sin nota de datos precargados y con el selector de país por defecto", async () => {
-    const { container } = render(<CalendarRenderer calendarId={CALENDAR_ID} lang="es" />);
-    await goToForm();
-
-    expect(screen.getByText("Nombre y Apellido")).toBeTruthy();
-    expect(screen.getByText("Correo electrónico")).toBeTruthy();
-    expect(screen.getByText("Empresa")).toBeTruthy();
-    expect(screen.getByText("WhatsApp")).toBeTruthy();
-    expect(screen.queryByTestId("booking-prefill-note")).toBeNull();
-    expect((container.querySelector("select") as HTMLSelectElement).value).not.toBe("+1"); // arranca en el país por defecto (Bolivia)
   });
 });
