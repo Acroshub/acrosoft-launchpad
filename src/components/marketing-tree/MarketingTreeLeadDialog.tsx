@@ -8,17 +8,16 @@ import { EST_CSS } from "@/components/estimados/estimadosStyles";
 import { EST_CSS_EXTRA } from "@/components/estimados/estimadosStylesExtra";
 import { WT_CSS } from "@/components/website-tree/websiteTreeStyles";
 import {
-  MARKETING_TREE_DIAL, MARKETING_TREE_FN, MARKETING_TREE_PIXEL_ID, buildMarketingTreeBody, emptyMarketingTreeForm,
-  marketingTreeEventParams, marketingTreeWhatsappUrl, validateMarketingTreeForm,
+  MARKETING_TREE_DIAL, MARKETING_TREE_LANDING, buildMarketingTreeBody, emptyMarketingTreeForm, validateMarketingTreeForm,
 } from "@/lib/marketingTreeConfig";
-import type { MarketingTreeForm, MarketingTreeVariant } from "@/lib/marketingTreeConfig";
+import type { MarketingLanding, MarketingTreeForm, MarketingTreeVariant } from "@/lib/marketingTreeConfig";
 import { isEstimadosPreview } from "@/lib/estimadosPreview";
 import { trackMetaEvent } from "@/lib/metaPixel";
 import { getMetaBrowserIds, setMetaAdvancedMatching } from "@/lib/metaMatching";
 import { uuid } from "@/lib/uuid";
 
-// Popup de /marketing-tree, el MISMO en las dos versiones del split test: formulario de 1 paso y, al guardar, la ventana para confirmar por WhatsApp.
-// Aquí sale el evento Lead del pixel. `variant` (solo dentro del test) viaja al servidor para etiquetar el contacto y va como parámetro del Lead.
+// Popup de /marketing-tree, el MISMO en las dos versiones del split test (y en /marketing-termite, que le pasa su `landing`): formulario de 1 paso y, al
+// guardar, la ventana para confirmar por WhatsApp. Aquí sale el evento Lead del pixel. `variant` (solo dentro del test) viaja al servidor para etiquetar el contacto y va como parámetro del Lead.
 
 const IS_DEMO = isEstimadosPreview();
 const SEND_ERROR = "No pudimos enviar tus datos. Intenta de nuevo.";
@@ -26,8 +25,8 @@ const SEND_ERROR = "No pudimos enviar tus datos. Intenta de nuevo.";
 /** Respuesta de la Edge Function marketing-tree-request. */
 interface FnJson { ok?: boolean; already?: boolean; error?: string }
 
-async function callFn(body: unknown): Promise<{ status: number; json: FnJson | null }> {
-  const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/${MARKETING_TREE_FN}`, {
+async function callFn(fn: string, body: unknown): Promise<{ status: number; json: FnJson | null }> {
+  const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/${fn}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: import.meta.env.VITE_SUPABASE_ANON_KEY },
     body: JSON.stringify(body),
@@ -41,9 +40,12 @@ interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   variant?: MarketingTreeVariant;
+  /** Función, pixel, ejemplo del negocio y mensaje de WhatsApp de la landing que lo abre (por defecto /marketing-tree). */
+  landing?: MarketingLanding;
 }
 
-const MarketingTreeLeadDialog = ({ open, onOpenChange, variant }: Props) => {
+const MarketingTreeLeadDialog = ({ open, onOpenChange, variant, landing = MARKETING_TREE_LANDING }: Props) => {
+  const pixelId = landing.pixelId;
   const [form, setForm] = useState<MarketingTreeForm>(emptyMarketingTreeForm);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -56,12 +58,12 @@ const MarketingTreeLeadDialog = ({ open, onOpenChange, variant }: Props) => {
   const leadEventId = useRef(uuid());
 
   useEffect(() => {
-    if (!done || IS_DEMO || !MARKETING_TREE_PIXEL_ID || leadSent.current || !newLead.current) return;
+    if (!done || IS_DEMO || !pixelId || leadSent.current || !newLead.current) return;
     leadSent.current = true;
     try {
       // Coincidencia avanzada: los datos del formulario viajan (hasheados por el pixel) con el Lead.
-      setMetaAdvancedMatching(MARKETING_TREE_PIXEL_ID, form);
-      trackMetaEvent("Lead", marketingTreeEventParams(variant), leadEventId.current, MARKETING_TREE_PIXEL_ID);
+      setMetaAdvancedMatching(pixelId, form);
+      trackMetaEvent("Lead", landing.eventParams(variant), leadEventId.current, pixelId);
     } catch { /* no crítico */ }
   }, [done]);
 
@@ -78,7 +80,7 @@ const MarketingTreeLeadDialog = ({ open, onOpenChange, variant }: Props) => {
       if (IS_DEMO) { await new Promise((r) => setTimeout(r, 700)); }
       else {
         const tracking = { event_id: leadEventId.current, ...getMetaBrowserIds(), url: window.location.href };
-        const r = await callFn({ ...buildMarketingTreeBody(form), ...(variant ? { variant } : {}), tracking });
+        const r = await callFn(landing.fn, { ...buildMarketingTreeBody(form), ...(variant ? { variant } : {}), tracking });
         if (r.status === 429) throw new Error("Demasiados intentos. Prueba de nuevo en un rato.");
         if (r.status !== 200 || !r.json?.ok) throw new Error(r.json?.error ?? SEND_ERROR);
         newLead.current = !r.json.already;
@@ -118,7 +120,7 @@ const MarketingTreeLeadDialog = ({ open, onOpenChange, variant }: Props) => {
                   <h2>¡Recibido! Solo falta confirmar</h2>
                   <div className="ct-prog" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={90} aria-label="Avance de tu pedido: 90 %"><div className="ct-prog-track"><i /></div></div>
                   <p><b>Envíanos el mensaje por WhatsApp</b> para verificar tu número y coordinar tu mes gratis. Sin este paso, tu pedido queda pendiente.</p>
-                  <a className="ct-wa" data-testid="confirmar-whatsapp" href={marketingTreeWhatsappUrl(form)} target="_blank" rel="noopener noreferrer" onClick={() => setConfirmedWa(true)}>
+                  <a className="ct-wa" data-testid="confirmar-whatsapp" href={landing.whatsappUrl(form)} target="_blank" rel="noopener noreferrer" onClick={() => setConfirmedWa(true)}>
                     <WhatsAppIcon className="ct-wa-ic" />Confirmar mi mes gratis
                   </a>
                   {confirmedWa && <p className="wt-hint" style={{ marginTop: 12 }}>¿No se abrió? Vuelve a tocar el botón.</p>}
@@ -134,7 +136,7 @@ const MarketingTreeLeadDialog = ({ open, onOpenChange, variant }: Props) => {
               <label className="mt-field"><span>Nombre y Apellido</span>
                 <input className="mt-in" value={form.name} onChange={(e) => set("name", e.target.value)} autoComplete="name" placeholder="Ej: Carlos Ramírez" maxLength={120} /></label>
               <label className="mt-field"><span>Nombre del Negocio</span>
-                <input className="mt-in" value={form.business} onChange={(e) => set("business", e.target.value)} autoComplete="organization" placeholder="Ej: Ramírez Tree Service" maxLength={120} /></label>
+                <input className="mt-in" value={form.business} onChange={(e) => set("business", e.target.value)} autoComplete="organization" placeholder={landing.businessPlaceholder} maxLength={120} /></label>
               <label className="mt-field"><span>Ciudad, Estado y ZIP Code</span>
                 <input className="mt-in" value={form.location} onChange={(e) => set("location", e.target.value)} autoComplete="address-level2" placeholder="Ej: Houston, TX 77002" maxLength={120} /></label>
               <div className="mt-field" role="group" aria-label="Número de WhatsApp">

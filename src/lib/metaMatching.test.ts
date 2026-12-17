@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { getMetaBrowserIds } from "./metaMatching";
 import { MARKETING_TREE_PIXEL_ID as FRONT_PIXEL, marketingTreeEventParams } from "./marketingTreeConfig";
 import { MARKETING_TREE_PIXEL_ID as SERVER_PIXEL, marketingTreeLeadCustomData } from "../../supabase/functions/_shared/marketing-tree";
+import { MARKETING_TERMITE_PIXEL_ID as FRONT_TERMITE_PIXEL, marketingTermiteEventParams } from "./marketingTermiteConfig";
+import { MARKETING_TERMITE_PIXEL_ID as SERVER_TERMITE_PIXEL, marketingTermiteLeadCustomData } from "../../supabase/functions/_shared/marketing-termite";
 
 afterEach(() => {
   document.cookie = "_fbp=; expires=Thu, 01 Jan 1970 00:00:00 GMT";
@@ -14,6 +16,12 @@ describe("Conversions API de /marketing-tree", () => {
     expect(SERVER_PIXEL).toBe(FRONT_PIXEL);
     expect(marketingTreeLeadCustomData(null)).toEqual(marketingTreeEventParams());
     expect(marketingTreeLeadCustomData("pasos")).toEqual(marketingTreeEventParams("pasos"));
+  });
+
+  it("lo mismo en /marketing-termite: mismo pixel y mismo custom_data en servidor y front", () => {
+    expect(SERVER_TERMITE_PIXEL).toBe(FRONT_TERMITE_PIXEL);
+    expect(marketingTermiteLeadCustomData(null)).toEqual(marketingTermiteEventParams());
+    expect(marketingTermiteLeadCustomData("pasos")).toEqual(marketingTermiteEventParams("pasos"));
   });
 
   it("lee _fbp y _fbc de las cookies", () => {

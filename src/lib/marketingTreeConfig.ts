@@ -82,3 +82,31 @@ export function marketingTreeEventParams(variant?: MarketingTreeVariant) {
     ...(variant ? { ab_variant: variant } : {}),
   };
 }
+
+/**
+ * Lo que cambia de una landing de marketing a otra (tree service, termite tenting…): el formulario, el split test y el diálogo son los mismos y reciben esto.
+ * Para /marketing-tree es MARKETING_TREE_LANDING (el valor por defecto de todo lo que lo pide).
+ */
+export interface MarketingLanding {
+  /** Edge Function que guarda los pedidos y cuenta las visitas del split test. */
+  fn: string;
+  pixelId: string;
+  /** Título de la pestaña. */
+  pageTitle: string;
+  /** Clave de localStorage donde cada visitante recuerda la versión del split test que le tocó. */
+  splitKey: string;
+  /** Ejemplo del campo «Nombre del Negocio». */
+  businessPlaceholder: string;
+  eventParams: (variant?: MarketingTreeVariant) => Record<string, unknown>;
+  whatsappUrl: (f: MarketingTreeForm) => string;
+}
+
+export const MARKETING_TREE_LANDING: MarketingLanding = {
+  fn: MARKETING_TREE_FN,
+  pixelId: MARKETING_TREE_PIXEL_ID,
+  pageTitle: "Anuncios en Facebook y Google para Tree Service | 1 mes gratis",
+  splitKey: "mt_split_v1",
+  businessPlaceholder: "Ej: Ramírez Tree Service",
+  eventParams: marketingTreeEventParams,
+  whatsappUrl: marketingTreeWhatsappUrl,
+};
