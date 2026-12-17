@@ -105,7 +105,7 @@ export function canAccessItem(
  */
 export function visibleNavItems(staffRecord: CrmStaff | null): Set<string> {
   if (!staffRecord) {
-    return new Set(["overview", "servicios", "business", "calendar", "forms", "contacts", "ventas", "settings", "agente_ia", "comunicaciones", "tareas", "rentabilidad", "ad_accounts"]);
+    return new Set(["overview", "servicios", "business", "calendar", "forms", "contacts", "ventas", "settings", "agente_ia", "comunicaciones", "tareas", "rentabilidad", "ad_accounts", "tarjetas"]);
   }
 
   const can = buildPermChecker(staffRecord);

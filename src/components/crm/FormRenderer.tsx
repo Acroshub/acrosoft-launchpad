@@ -817,6 +817,8 @@ const FormRenderer = ({
   preview = false,
   previewSuccess = false,
   heading,
+  onSubmitted,
+  showSuccess = false,
 }: {
   formId: string;
   lang?: WidgetLang;
@@ -828,6 +830,10 @@ const FormRenderer = ({
   previewSuccess?: boolean;
   /** Título de la página: va arriba de la barra de avance y desaparece en la pantalla de éxito. */
   heading?: React.ReactNode;
+  /** Se llama con el id del envío cuando ya quedó guardado. Si se pasa, la página decide qué sigue (se omite la pantalla de éxito del formulario). */
+  onSubmitted?: (result: { submissionId: string }) => void;
+  /** Abre directo la pantalla final («¡Información recibida!»), sin enviar nada: la página que ya mostró el formulario la pide cuando terminan los pasos siguientes. */
+  showSuccess?: boolean;
 }) => {
   const { data: form, isLoading, error: loadError } = usePublicForm(formId);
   // URL param overrides stored language; stored language overrides default "es"
@@ -857,7 +863,7 @@ const FormRenderer = ({
   const [currentStep, setCurrentStep] = useState(0);
   const [formValues, setFormValues] = useState<Record<string, any>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [submitted, setSubmitted] = useState(preview && previewSuccess);
+  const [submitted, setSubmitted] = useState(showSuccess || (preview && previewSuccess));
   const [submissionId, setSubmissionId] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
@@ -987,7 +993,11 @@ const FormRenderer = ({
       const result = await res.json();
       setSubmissionId(result.submission_id ?? "");
       fbTrack("Lead");
-      if (form?.success_action === "redirect" && form.redirect_url) {
+      if (onSubmitted) {
+        // El botón sigue en «enviando» mientras la página pasa a lo siguiente (así no se envía dos veces).
+        redirecting = true;
+        onSubmitted({ submissionId: result.submission_id ?? "" });
+      } else if (form?.success_action === "redirect" && form.redirect_url) {
         const url = form.redirect_url;
         let isSafe = false;
         try {

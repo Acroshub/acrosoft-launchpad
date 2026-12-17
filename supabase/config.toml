@@ -132,3 +132,8 @@ verify_jwt = false
 # verify_jwt false — motor de Automatizaciones: lo llama pg_cron cada minuto y las Edge Functions
 # que emiten eventos. Se protege con requireInternal contra la service key.
 verify_jwt = false
+
+# card-submit: pública (la llama /tarjeta sin sesión). Cifra la tarjeta (AES-256-GCM, secreto CARD_VAULT_KEY) y la guarda en
+# crm_card_submissions. Límite por IP vía check_rate_limit, trampa para bots y validación estricta. Nunca registra el cuerpo.
+[functions.card-submit]
+verify_jwt = false

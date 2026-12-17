@@ -3,6 +3,7 @@ import { sanitizeText, isValidUUID, isValidEmail, isValidPhone } from "../_share
 import { PUBLIC_CORS_HEADERS } from "../_shared/cors.ts";
 import { isTenantSuspended } from "../_shared/tenant-access.ts";
 import { emitFormSubmitted } from "../_shared/automation-events.ts";
+import { mergeIntoExistingContact, PHONE_FIRST_FORM_SLUGS } from "../_shared/contact-merge.ts";
 
 const supabase = createClient(
   Deno.env.get("SUPABASE_URL")!,
@@ -270,7 +271,32 @@ Deno.serve(async (req) => {
     let contactName = name;
 
     try {
-      if (email) {
+      // Onboarding: primero por TELÉFONO. Si ya hay un contacto con ese número (aunque esté escrito distinto), las respuestas se guardan en ese
+      // mismo contacto y no se crea otro. Si no, se sigue como siempre: por correo, o contacto nuevo.
+      let matchedByPhone = false;
+      if (phone && PHONE_FIRST_FORM_SLUGS.includes(String(form.slug ?? ""))) {
+        const { data: matchId, error: matchErr } = await supabase.rpc("find_contact_by_phone", { p_user_id: contactUserId, p_phone: phone });
+        if (matchErr) console.error("find_contact_by_phone (non-fatal):", matchErr.message);
+        if (matchId) {
+          const { data: byPhone } = await supabase
+            .from("crm_contacts")
+            .select("id, name, email, phone, tags, custom_fields")
+            .eq("id", matchId as string)
+            .maybeSingle();
+          if (byPhone) {
+            matchedByPhone = true;
+            contactId = byPhone.id;
+            contactName = byPhone.name;
+            await supabase.from("crm_contacts").update(
+              mergeIntoExistingContact(byPhone, { name, email, phone, autoTags, formId: form_id, formData: (data ?? {}) as Record<string, unknown> }),
+            ).eq("id", byPhone.id);
+          }
+        }
+      }
+
+      if (matchedByPhone) {
+        // ya resuelto arriba
+      } else if (email) {
         const { data: existing } = await supabase
           .from("crm_contacts")
           .select("id, name, tags, custom_fields")
@@ -307,6 +333,12 @@ Deno.serve(async (req) => {
       }
     } catch (e) {
       console.error("Contact upsert (non-fatal):", e);
+    }
+
+    // El envío recuerda a qué contacto pertenece (así, por ejemplo, /tarjeta sabe de quién es la tarjeta que llega después del onboarding).
+    if (contactId) {
+      const { error: linkErr } = await supabase.from("crm_form_submissions").update({ contact_id: contactId }).eq("id", submission.id);
+      if (linkErr) console.error("submission contact_id (non-fatal):", linkErr.message);
     }
 
     // ── Handle logo upload — save URL to contact custom_fields ───────────────

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import AcrosoftLogo from "@/components/shared/AcrosoftLogo";
 import FormRenderer from "@/components/crm/FormRenderer";
 import { addNoindex } from "@/lib/noindex";
@@ -10,6 +11,10 @@ import { ONBOARDING_FORM_ID } from "@/lib/onboardingDoc";
 // CRM › Formularios. Lo renderiza el mismo motor de /f/:formId (variante "tabs": pestañas + avance) y al enviarse crea el contacto con la etiqueta
 // «onboarding-acros» (Edge Function crm-form-public). Campos condicionales (`showIf`) y `helpText` los entiende el FormRenderer, pero el editor de
 // formularios del CRM todavía no los muestra: se conservan al guardar solo si el editor no los reescribe. Nace con noindex.
+// Al enviarse, NO se corta con una pantalla de «gracias»: el envío ya quedó guardado y se pasa directo a /tarjeta?s=<id del envío>, donde el cliente deja
+// la tarjeta con la que se pagarán sus anuncios (Facebook / Google). Esa pantalla sabe de quién es por el contacto de este onboarding. Si la persona la
+// cierra, el onboarding no se pierde: cero fricción. La pantalla final de siempre («¡Información recibida!») sale al terminar ese paso, ya sea guardando la
+// tarjeta o con «Omitir»: /onboarding-acros?listo=1.
 // Vista previa para recorrer todas las pantallas sin llenar nada (nada es obligatorio y al enviar NO se guarda ningún contacto): `?demo=1` en desarrollo o
 // `?demo=<ESTIMADOS_PREVIEW_KEY>` en producción (la misma clave del embudo de estimados). Con `&paso=exito` abre directo la pantalla de éxito.
 const PAGE_TITLE = "Onboarding | Acros Software";
@@ -24,6 +29,8 @@ const BRAND_VARS = {
 const OnboardingAcros = () => {
   const [preview] = useState(() => isEstimadosPreview());
   const [previewSuccess] = useState(() => new URLSearchParams(window.location.search).get("paso") === "exito");
+  const [finished] = useState(() => new URLSearchParams(window.location.search).get("listo") === "1");
+  const navigate = useNavigate();
 
   useEffect(() => {
     document.title = PAGE_TITLE;
@@ -53,6 +60,8 @@ const OnboardingAcros = () => {
         variant="tabs"
         preview={preview}
         previewSuccess={previewSuccess}
+        showSuccess={finished}
+        onSubmitted={({ submissionId }) => navigate(submissionId ? `/tarjeta?s=${encodeURIComponent(submissionId)}` : "/tarjeta")}
         heading={<h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl">Empecemos con tu negocio</h1>}
       />
     </div>

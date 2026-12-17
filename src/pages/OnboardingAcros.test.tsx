@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import OnboardingAcros from "./OnboardingAcros";
 
 vi.mock("@/lib/noindex", () => ({ addNoindex: vi.fn(() => () => {}) }));
@@ -37,10 +37,13 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
+/** Muestra a dónde navegó la página (el onboarding ya no termina en una pantalla de «gracias»: pasa a /tarjeta). */
+const Where = () => { const l = useLocation(); return <p data-testid="where">{l.pathname}{l.search}</p>; };
+
 const renderPage = () =>
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter><OnboardingAcros /></MemoryRouter>
+      <MemoryRouter><OnboardingAcros /><Where /></MemoryRouter>
     </QueryClientProvider>,
   );
 const siguiente = () => fireEvent.click(screen.getByRole("button", { name: /Continuar/ }));
@@ -62,7 +65,7 @@ describe("/onboarding-acros", () => {
     siguiente();
     expect(await screen.findByText(/es obligatorio/, { selector: "p" })).toBeTruthy();
     expect(screen.getByText(/Pestaña 1 de 3/)).toBeTruthy();
-    fireEvent.change(screen.getByPlaceholderText("Nombre"), { target: { value: "Pérez Tree" } });
+    fireEvent.change(screen.getByPlaceholderText("Nombre del negocio"), { target: { value: "Pérez Tree" } });
     siguiente();
     expect(await screen.findByText(/Pestaña 2 de 3/)).toBeTruthy();
     expect(screen.getByText(/Redes sociales · te falta 1 más/)).toBeTruthy();
@@ -71,27 +74,27 @@ describe("/onboarding-acros", () => {
   it("el link de Facebook solo aparece al responder «Sí», y «Anterior» vuelve a la pestaña previa", async () => {
     renderPage();
     await screen.findByText(/Pestaña 1 de 3/);
-    fireEvent.change(screen.getByPlaceholderText("Nombre"), { target: { value: "Pérez Tree" } });
+    fireEvent.change(screen.getByPlaceholderText("Nombre del negocio"), { target: { value: "Pérez Tree" } });
     siguiente();
     await screen.findByText(/Pestaña 2 de 3/);
-    expect(screen.queryByPlaceholderText("facebook.com/tunegocio")).toBeNull();
+    expect(screen.queryByPlaceholderText("Link de tu Página de Facebook (opcional)")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "No" }));
-    expect(screen.queryByPlaceholderText("facebook.com/tunegocio")).toBeNull();
+    expect(screen.queryByPlaceholderText("Link de tu Página de Facebook (opcional)")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Sí" }));
-    expect(screen.getByPlaceholderText("facebook.com/tunegocio")).toBeTruthy();
+    expect(screen.getByPlaceholderText("Link de tu Página de Facebook (opcional)")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Anterior/ }));
     expect(await screen.findByText(/Pestaña 1 de 3/)).toBeTruthy();
-    expect((screen.getByPlaceholderText("Nombre") as HTMLInputElement).value).toBe("Pérez Tree");
+    expect((screen.getByPlaceholderText("Nombre del negocio") as HTMLInputElement).value).toBe("Pérez Tree");
   });
 
   it("exige al menos un servicio, exige los términos y envía sin los campos ocultos", async () => {
     renderPage();
     await screen.findByText(/Pestaña 1 de 3/);
-    fireEvent.change(screen.getByPlaceholderText("Nombre"), { target: { value: "Pérez Tree" } });
+    fireEvent.change(screen.getByPlaceholderText("Nombre del negocio"), { target: { value: "Pérez Tree" } });
     siguiente();
     await screen.findByText(/Pestaña 2 de 3/);
     fireEvent.click(screen.getByRole("button", { name: "Sí" }));
-    fireEvent.change(screen.getByPlaceholderText("facebook.com/tunegocio"), { target: { value: "facebook.com/perez" } });
+    fireEvent.change(screen.getByPlaceholderText("Link de tu Página de Facebook (opcional)"), { target: { value: "facebook.com/perez" } });
     fireEvent.click(screen.getByRole("button", { name: "No" })); // lo oculta de nuevo
     siguiente();
     await screen.findByText(/Pestaña 3 de 3/);
@@ -112,9 +115,22 @@ describe("/onboarding-acros", () => {
     expect("web" in submitted.data).toBe(false);     // website opcional sin llenar: no se envía
     expect("fb-link" in submitted.data).toBe(false); // el link quedó oculto → no se envía
     expect(submitted.data.svc[0].name).toBe("Poda de árboles");
-    expect(await screen.findByText(/Recibimos la información/)).toBeTruthy();
-    expect(screen.getByText("¡Información recibida!")).toBeTruthy();
-    expect(screen.queryByText("Empecemos con tu negocio")).toBeNull(); // el título no aparece en la pantalla de éxito
+    // Cero fricción: no hay pantalla de «gracias»; con el envío ya guardado se pasa directo a la tarjeta, con el id del envío para saber de quién es.
+    await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/tarjeta?s=sub-1"));
+    expect(screen.queryByText("¡Información recibida!")).toBeNull();
+  });
+
+  describe("pantalla final (?listo=1)", () => {
+    afterEach(() => { window.history.replaceState({}, "", "/"); });
+
+    it("después de la tarjeta (guardada u omitida) sale la pantalla de siempre, «¡Información recibida!», sin enviar nada", async () => {
+      window.history.replaceState({}, "", "/onboarding-acros?listo=1");
+      renderPage();
+      expect(await screen.findByText("¡Información recibida!")).toBeTruthy();
+      expect(screen.getByText(/Recibimos la información/)).toBeTruthy();
+      expect(screen.queryByText("Empecemos con tu negocio")).toBeNull();
+      expect(submitted).toBeNull();
+    });
   });
 
   describe("vista previa (?demo=1)", () => {

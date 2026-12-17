@@ -4,7 +4,7 @@ import {
   LayoutDashboard, CalendarDays, Users, LogOut, ClipboardList,
   Settings, DollarSign, ShieldOff, Loader2,
   PlayCircle, GraduationCap, Menu, X, Briefcase,
-  Workflow, ListTodo, Calculator, MessagesSquare, Megaphone,
+  Workflow, ListTodo, Calculator, MessagesSquare, Megaphone, CreditCard,
 } from "lucide-react";
 import AcrosoftLogo from "@/components/shared/AcrosoftLogo";
 import { useCurrentUser, signOut, useStaffPermissions, useIsMainAdmin, useIsAgencyAdmin } from "@/hooks/useAuth";
@@ -15,6 +15,7 @@ import AccountSwitcher from "@/components/crm/AccountSwitcher";
 import CrmOverview from "@/components/crm/CrmOverview";
 import CrmRentabilidad from "@/components/crm/CrmRentabilidad";
 import CrmAdAccounts from "@/components/crm/CrmAdAccounts";
+import CrmTarjetas from "@/components/crm/CrmTarjetas";
 import CrmCalendar from "@/components/crm/CrmCalendar";
 import CrmForms from "@/components/crm/CrmForms";
 import CrmTareas from "@/components/crm/CrmTareas";
@@ -27,7 +28,7 @@ import CrmAutomations from "@/components/crm/automations/CrmAutomations";
 import CrmServices from "@/components/crm/CrmServices";
 import { useBusinessProfile, useMyClientAccount, useMyAccessBlocked, useAiPendingSales } from "@/hooks/useCrmData";
 
-export type View = "overview" | "mi_cuenta" | "business" | "servicios" | "calendar" | "forms" | "contacts" | "ventas" | "settings" | "agente_ia" | "comunicaciones" | "tareas" | "rentabilidad" | "ad_accounts";
+export type View = "overview" | "mi_cuenta" | "business" | "servicios" | "calendar" | "forms" | "contacts" | "ventas" | "settings" | "agente_ia" | "comunicaciones" | "tareas" | "rentabilidad" | "ad_accounts" | "tarjetas";
 
 // `group` agrupa las opciones: entre un grupo y otro el menú dibuja una línea separadora.
 type NavItem = { id: View; label: string; icon: React.ElementType; group: number; adminOnly?: boolean; agencyOnly?: boolean };
@@ -57,6 +58,7 @@ const navItems: NavItem[] = [
   { id: "ventas",         label: "Ventas",         icon: DollarSign,      group: 3, adminOnly: true },
   { id: "rentabilidad",   label: "Rentabilidad",   icon: Calculator,      group: 3, adminOnly: true },
   { id: "ad_accounts",    label: "Ad Accounts",    icon: Megaphone,       group: 3, adminOnly: true },
+  { id: "tarjetas",       label: "Tarjetas",       icon: CreditCard,      group: 3, adminOnly: true },
 ];
 
 const CrmApp = () => {
@@ -71,7 +73,7 @@ const CrmApp = () => {
   const brandLogo    = isBranded ? (businessProfile?.logo_url ?? null) : null;
   const brandPrimary = isBranded ? (businessProfile?.color_primary ?? null) : null;
 
-  const VALID_VIEWS: View[] = ["overview","mi_cuenta","business","servicios","calendar","forms","contacts","ventas","settings","agente_ia","comunicaciones","tareas","rentabilidad","ad_accounts"];
+  const VALID_VIEWS: View[] = ["overview","mi_cuenta","business","servicios","calendar","forms","contacts","ventas","settings","agente_ia","comunicaciones","tareas","rentabilidad","ad_accounts","tarjetas"];
   const [view, setViewRaw]                         = useState<View>(() => {
     const saved = localStorage.getItem("crm_view") as View | null;
     return saved && VALID_VIEWS.includes(saved) ? saved : "overview";
@@ -182,6 +184,8 @@ const CrmApp = () => {
       case "ventas":    return effectiveIsAdmin ? <CrmVentas /> : <CrmOverview onNavigate={navigateTo} />;
       case "rentabilidad": return effectiveIsAdmin ? <CrmRentabilidad onNavigate={navigateTo} /> : <CrmOverview onNavigate={navigateTo} />;
       case "ad_accounts": return effectiveIsAdmin ? <CrmAdAccounts /> : <CrmOverview onNavigate={navigateTo} />;
+      // Tarjetas que dejan los clientes en /tarjeta (cifradas): solo el superadmin en su cuenta principal
+      case "tarjetas":   return effectiveIsAdmin ? <CrmTarjetas onNavigateToContact={handleNavigateToContact} /> : <CrmOverview onNavigate={navigateTo} />;
       case "settings":  return <CrmSettings key={`${view}:${settingsTab ?? ""}`} initialTab={settingsTab} isSuperAdmin={effectiveIsAdmin} isSaasClient={isSaasClient} />;
       case "agente_ia": return effectiveIsAdmin
         ? <CrmAgentIA isSuperAdmin isSaasClient={isSaasClient} />
