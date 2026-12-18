@@ -13,6 +13,7 @@ type Extract = {
   findCard: (a: Anchor, all: Anchor[], d: Document) => Element | null;
   extractAd: (card: Element, id: string) => Ad;
   pickThumbSource: (m: Media[]) => string;
+  readDuration: (card: Element, now?: Date) => { days: number; long: boolean; ended: boolean; text: string } | null;
 };
 
 function loadFile(name: string, g: Record<string, unknown>) {
@@ -160,5 +161,31 @@ describe("leer un anuncio", () => {
     document.body.innerHTML = `<main>${ONE.replace(">Active<", ">Otra cosa<")}</main>`;
     const [one] = cards();
     expect("is_active" in X.extractAd(one.card!, one.a.id)).toBe(false);
+  });
+});
+
+describe("días corriendo en la tarjeta", () => {
+  const now = new Date(2026, 11, 18, 12, 0);
+
+  it("lee la fecha de inicio del texto de la tarjeta y cuenta los días", () => {
+    const [one] = cards(); // «Started running on Dec 10, 2026»
+    expect(X.readDuration(one.card!, now)).toEqual({ days: 8, long: false, ended: false, text: "8 días" });
+  });
+
+  it("anuncio terminado: del inicio al fin", () => {
+    const two = cards()[1]; // «Dec 1, 2026 - Dec 5, 2026», Inactive
+    expect(X.readDuration(two.card!, now)).toEqual({ days: 4, long: false, ended: true, text: "Terminado · 4 días" });
+  });
+
+  it("un anuncio que lleva más de 90 días queda remarcado", () => {
+    document.body.innerHTML = `<main>${ONE.replace("Dec 10, 2026", "Jul 1, 2026")}</main>`;
+    const [one] = cards();
+    expect(X.readDuration(one.card!, now)).toMatchObject({ days: 170, long: true });
+  });
+
+  it("si la tarjeta no muestra fecha de inicio, no hay chip", () => {
+    document.body.innerHTML = `<main>${ONE.replace("Started running on Dec 10, 2026", "")}</main>`;
+    const [one] = cards();
+    expect(X.readDuration(one.card!, now)).toBeNull();
   });
 });

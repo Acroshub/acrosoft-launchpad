@@ -251,5 +251,10 @@
     return "";
   }
 
-  return { linesOf, findAnchors, findCard, extractAd, pickThumbSource, isCreativeImg };
+  /** Cuánto lleva (o llevó) corriendo el anuncio de esta tarjeta, leído del texto visible: ver durationChip en parse.js. */
+  function readDuration(card, now) {
+    return P().durationChip(P().parseMeta(linesOf(card)), now);
+  }
+
+  return { linesOf, findAnchors, findCard, extractAd, readDuration, pickThumbSource, isCreativeImg };
 });

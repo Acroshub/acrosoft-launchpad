@@ -16,6 +16,9 @@ Guarda **referencias** (las URLs de imagen/video de Meta) y una **miniatura chic
 ## Usar
 
 - Entra a la Biblioteca de Anuncios, busca, y toca **Guardar** sobre el anuncio.
+- Cada anuncio muestra, junto al botón, **cuántos días lleva corriendo** (se calcula con la fecha «Started running
+  on» que da la Biblioteca; no hace falta guardarlo). Pasados **90 días** el chip se pinta de **ámbar**: si un anuncio
+  sigue vivo después de tanto, casi seguro le está funcionando. Gris = ya terminó (cuenta del inicio al fin).
 - Tras guardar se abre un panel: ★ favorito, etiquetas (coma o Enter), **Actualizar datos** (renueva las
   URLs que caducan), **Quitar**.
 - **Diagnóstico** copia lo que la extensión leyó del anuncio: sirve para corregirla si Meta cambia su diseño.

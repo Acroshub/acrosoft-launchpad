@@ -147,5 +147,34 @@
     return [...seen].slice(0, 30);
   }
 
-  return { extractLibraryId, findDates, parseMeta, decodeLandingUrl, platformsFromLabels, parseTagInput, ID_RE };
+  // ── Cuánto lleva corriendo ──────────────────────────────────────────────────
+
+  /** Pasado este número de días un anuncio se remarca: si sigue vivo después de tanto, casi seguro le está funcionando. */
+  const LONG_RUNNING_DAYS = 90;
+
+  const dayNumber = (iso) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ""));
+    return m ? Math.floor(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) / 86400000) : null;
+  };
+  const plural = (n) => (n === 1 ? "1 día" : `${n} días`);
+
+  /**
+   * Lo que se pinta junto al botón: { days, long, ended, text } o null si no se conoce la fecha de inicio.
+   * Misma cuenta que el tablero del CRM (hoy − inicio; en un anuncio terminado, fin − inicio).
+   * `meta` es lo que devuelve parseMeta (o el anuncio ya leído): { is_active, started_at, ended_at }.
+   */
+  function durationChip(meta, now) {
+    const start = dayNumber(meta && meta.started_at);
+    if (start === null) return null;
+    const d = now || new Date();
+    const today = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
+    const endDay = meta.ended_at ? dayNumber(meta.ended_at) : null;
+    // Con el estado ilegible, una fecha de fin visible basta para saber que ya terminó.
+    const ended = meta.is_active === false || (meta.is_active == null && endDay !== null);
+    const days = Math.max(0, (ended && endDay !== null ? endDay : today) - start);
+    const span = days === 0 ? "hoy" : plural(days);
+    return { days, long: days > LONG_RUNNING_DAYS, ended, text: ended ? `Terminado · ${span}` : span };
+  }
+
+  return { extractLibraryId, findDates, parseMeta, decodeLandingUrl, platformsFromLabels, parseTagInput, durationChip, LONG_RUNNING_DAYS, ID_RE };
 });

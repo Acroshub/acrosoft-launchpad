@@ -10,6 +10,11 @@ type Parse = {
   decodeLandingUrl: (href: string) => string;
   platformsFromLabels: (labels: string[]) => string[];
   parseTagInput: (raw: string) => string[];
+  durationChip: (
+    meta: { is_active?: boolean | null; started_at: string | null; ended_at: string | null },
+    now?: Date,
+  ) => { days: number; long: boolean; ended: boolean; text: string } | null;
+  LONG_RUNNING_DAYS: number;
 };
 
 // El archivo es de la extensión (no un módulo del proyecto): se carga como lo cargaría un navegador.
@@ -96,5 +101,49 @@ describe("platformsFromLabels y parseTagInput", () => {
     expect(P.parseTagInput("Gancho, antes y después ,GANCHO;  ")).toEqual(["gancho", "antes y después"]);
     expect(P.parseTagInput(Array.from({ length: 40 }, (_, i) => `t${i}`).join(","))).toHaveLength(30);
     expect(P.parseTagInput("")).toEqual([]);
+  });
+});
+
+describe("durationChip (días corriendo)", () => {
+  const now = new Date(2026, 11, 18, 15, 30); // 18 dic 2026, hora local
+  const active = (started_at: string | null) => P.durationChip({ is_active: true, started_at, ended_at: null }, now);
+
+  it("el umbral es de 90 días", () => {
+    expect(P.LONG_RUNNING_DAYS).toBe(90);
+  });
+
+  it("anuncio activo: cuenta desde el inicio hasta hoy", () => {
+    expect(active("2026-12-10")).toEqual({ days: 8, long: false, ended: false, text: "8 días" });
+  });
+
+  it("remarca solo cuando PASA de 90 días: 90 no, 91 sí", () => {
+    expect(active("2026-09-19")).toMatchObject({ days: 90, long: false }); // 19 sep → 18 dic = 90
+    expect(active("2026-09-18")).toMatchObject({ days: 91, long: true });
+    expect(active("2026-03-01")).toMatchObject({ days: 292, long: true, text: "292 días" });
+  });
+
+  it("textos de hoy y de un día", () => {
+    expect(active("2026-12-18")?.text).toBe("hoy");
+    expect(active("2026-12-17")?.text).toBe("1 día");
+  });
+
+  it("anuncio terminado: cuenta del inicio al fin, no hasta hoy", () => {
+    const c = P.durationChip({ is_active: false, started_at: "2026-12-01", ended_at: "2026-12-05" }, now);
+    expect(c).toEqual({ days: 4, long: false, ended: true, text: "Terminado · 4 días" });
+  });
+
+  it("un anuncio terminado que corrió más de 90 días también se remarca", () => {
+    expect(P.durationChip({ is_active: false, started_at: "2026-01-01", ended_at: "2026-06-01" }, now))
+      .toMatchObject({ days: 151, long: true, ended: true });
+  });
+
+  it("con el estado ilegible, una fecha de fin visible basta para saber que terminó", () => {
+    expect(P.durationChip({ is_active: null, started_at: "2026-12-01", ended_at: "2026-12-05" }, now)).toMatchObject({ days: 4, ended: true });
+    expect(P.durationChip({ is_active: null, started_at: "2026-12-01", ended_at: null }, now)).toMatchObject({ days: 17, ended: false });
+  });
+
+  it("sin fecha de inicio no hay chip, y un inicio futuro (diferencia de zona horaria) no da días negativos", () => {
+    expect(active(null)).toBeNull();
+    expect(active("2026-12-19")).toMatchObject({ days: 0, text: "hoy" });
   });
 });

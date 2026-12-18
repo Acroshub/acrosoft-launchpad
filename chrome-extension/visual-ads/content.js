@@ -33,6 +33,11 @@
     :host { all: initial; }
     [hidden] { display: none !important; }
     .wrap { font: 600 12px/1.2 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #fff; text-align: right; }
+    .bar { display: flex; justify-content: flex-end; align-items: center; gap: 6px; }
+    .chip { box-sizing: border-box; background: rgba(17,24,39,.9); color: #fff; border-radius: 999px; padding: 7px 11px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.35); font: inherit; white-space: nowrap; }
+    .chip[data-ended="true"] { background: rgba(75,85,99,.92); }
+    .chip[data-long="true"] { background: #f59e0b; color: #1f1300; }
     .main { all: unset; box-sizing: border-box; cursor: pointer; display: inline-block; background: #0f766e; color: #fff;
       border-radius: 999px; padding: 7px 12px; box-shadow: 0 2px 8px rgba(0,0,0,.35); font: inherit; }
     .main:hover { background: #0d9488; }
@@ -69,7 +74,7 @@
   }
 
   function createEntry(card, id) {
-    const entry = { id, card, host: null, state: savedIds.has(id) ? "saved" : "idle", open: false, favorite: false, msg: "", err: false, code: "", confirmRemove: false, render: () => {} };
+    const entry = { id, card, host: null, state: savedIds.has(id) ? "saved" : "idle", open: false, favorite: false, msg: "", err: false, code: "", confirmRemove: false, dur: null, born: Date.now(), render: () => {} };
 
     const host = h("div", { class: "va-host" });
     host.style.cssText = "position:absolute;top:8px;right:44px;z-index:2147483000;";
@@ -82,6 +87,7 @@
       root.append(h("style", { text: CSS }));
     }
 
+    const chip = h("span", { class: "chip" });
     const main = h("button", { class: "main", type: "button" });
     const star = h("button", { class: "ico star", type: "button", title: "Favorito", text: "☆" });
     const input = h("input", { type: "text", placeholder: "etiquetas, separadas por coma", maxlength: "120" });
@@ -94,13 +100,21 @@
     const tagRow = h("div", { class: "row" }, star, input, add);
     const linkRow = h("div", { class: "row links" }, refresh, remove, diag);
     const pop = h("div", { class: "pop" }, tagRow, linkRow, msg, opts);
-    root.append(h("div", { class: "wrap" }, main, pop));
+    root.append(h("div", { class: "wrap" }, h("div", { class: "bar" }, chip, main), pop));
 
     entry.host = host;
     entry.render = () => {
       const saved = entry.state === "saved";
       main.textContent = { idle: "Guardar", saving: "Guardando…", saved: "Guardado ✓", error: "Reintentar" }[entry.state];
       main.dataset.state = entry.state;
+      // Días corriendo: se ve en todos los anuncios, estén guardados o no; pasado el umbral (90 días) se remarca en ámbar.
+      chip.hidden = !entry.dur;
+      if (entry.dur) {
+        chip.textContent = entry.dur.text;
+        chip.dataset.long = String(entry.dur.long);
+        chip.dataset.ended = String(entry.dur.ended);
+        chip.title = entry.dur.long ? `Más de ${P.LONG_RUNNING_DAYS} días corriendo` : "Tiempo corriendo";
+      }
       pop.hidden = !entry.open;
       tagRow.hidden = !saved;
       linkRow.hidden = !saved;
@@ -199,6 +213,7 @@
         page: location.href.slice(0, 200),
         id,
         read: X.extractAd(card, id),
+        duration: X.readDuration(card),
         lines: X.linesOf(card).slice(0, 70),
         images: Array.from(card.querySelectorAll("img")).slice(0, 15).map((i) => ({ src: (i.currentSrc || i.src).slice(0, 140), w: i.width, naturalW: i.naturalWidth, alt: (i.alt || "").slice(0, 40) })),
         videos: Array.from(card.querySelectorAll("video")).slice(0, 5).map((v) => ({ src: (v.currentSrc || v.src || "").slice(0, 140), poster: (v.poster || "").slice(0, 140) })),
@@ -230,12 +245,20 @@
     }
   }
 
+  /** Lee los días corriendo. Si el texto de la tarjeta aún no cargó, se reintenta en cada pasada durante 30 s. */
+  function updateDuration(entry) {
+    if (entry.dur || Date.now() - entry.born > 30000) return;
+    const dur = X.readDuration(entry.card);
+    if (dur) { entry.dur = dur; entry.render(); }
+  }
+
   function scan() {
     scanTimer = 0;
     if (document.hidden) return;
     for (const entry of [...entries]) {
       if (!entry.card.isConnected) { entries.delete(entry); continue; } // la página recicló la tarjeta
       mount(entry); // React pudo quitarnos el botón al repintar
+      updateDuration(entry);
     }
     const anchors = X.findAnchors(document);
     for (const a of anchors) {
@@ -248,6 +271,7 @@
       byCard.set(card, entry);
       entries.add(entry);
       mount(entry);
+      updateDuration(entry);
     }
     checkPending();
   }
