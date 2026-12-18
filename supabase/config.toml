@@ -137,3 +137,7 @@ verify_jwt = false
 # crm_card_submissions. Límite por IP vía check_rate_limit, trampa para bots y validación estricta. Nunca registra el cuerpo.
 [functions.card-submit]
 verify_jwt = false
+
+[functions.visual-ads-ingest]
+# La autentica su propia llave de extensión (Bearer vad_…), de la que solo se guarda el hash
+verify_jwt = false
