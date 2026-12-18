@@ -16,7 +16,7 @@ import { trackMetaEvent } from "@/lib/metaPixel";
 import { getMetaBrowserIds, setMetaAdvancedMatching } from "@/lib/metaMatching";
 import { uuid } from "@/lib/uuid";
 
-// Popup de /marketing-tree, el MISMO en las dos versiones del split test (y en /marketing-termite, que le pasa su `landing`): formulario de 1 paso y, al
+// Popup de /marketing-tree, el MISMO en las dos versiones del split test (y en /marketing-termite y /marketing-hvac, que le pasan su `landing`): formulario de 1 paso y, al
 // guardar, la ventana para confirmar por WhatsApp. Aquí sale el evento Lead del pixel. `variant` (solo dentro del test) viaja al servidor para etiquetar el contacto y va como parámetro del Lead.
 
 const IS_DEMO = isEstimadosPreview();

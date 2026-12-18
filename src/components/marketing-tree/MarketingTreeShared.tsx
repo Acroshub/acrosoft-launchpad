@@ -11,7 +11,7 @@ import { initMetaPixel, trackMetaEvent } from "@/lib/metaPixel";
 import { addNoindex } from "@/lib/noindex";
 import { uuid } from "@/lib/uuid";
 
-// Piezas comunes a las dos versiones de /marketing-tree (split test): la de una sola pantalla y la de pasos. /marketing-termite también las usa (con su
+// Piezas comunes a las dos versiones de /marketing-tree (split test): la de una sola pantalla y la de pasos. /marketing-termite y /marketing-hvac también las usan (con su
 // `landing`: título, pixel y eventos propios); el titular con sus iconos sí es distinto en cada una.
 
 const IS_DEMO = isEstimadosPreview();

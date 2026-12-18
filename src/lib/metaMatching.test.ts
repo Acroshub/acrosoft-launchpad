@@ -4,6 +4,8 @@ import { MARKETING_TREE_PIXEL_ID as FRONT_PIXEL, marketingTreeEventParams } from
 import { MARKETING_TREE_PIXEL_ID as SERVER_PIXEL, marketingTreeLeadCustomData } from "../../supabase/functions/_shared/marketing-tree";
 import { MARKETING_TERMITE_PIXEL_ID as FRONT_TERMITE_PIXEL, marketingTermiteEventParams } from "./marketingTermiteConfig";
 import { MARKETING_TERMITE_PIXEL_ID as SERVER_TERMITE_PIXEL, marketingTermiteLeadCustomData } from "../../supabase/functions/_shared/marketing-termite";
+import { MARKETING_HVAC_PIXEL_ID as FRONT_HVAC_PIXEL, marketingHvacEventParams } from "./marketingHvacConfig";
+import { MARKETING_HVAC_PIXEL_ID as SERVER_HVAC_PIXEL, marketingHvacLeadCustomData } from "../../supabase/functions/_shared/marketing-hvac";
 
 afterEach(() => {
   document.cookie = "_fbp=; expires=Thu, 01 Jan 1970 00:00:00 GMT";
@@ -22,6 +24,12 @@ describe("Conversions API de /marketing-tree", () => {
     expect(SERVER_TERMITE_PIXEL).toBe(FRONT_TERMITE_PIXEL);
     expect(marketingTermiteLeadCustomData(null)).toEqual(marketingTermiteEventParams());
     expect(marketingTermiteLeadCustomData("pasos")).toEqual(marketingTermiteEventParams("pasos"));
+  });
+
+  it("lo mismo en /marketing-hvac: mismo pixel y mismo custom_data en servidor y front", () => {
+    expect(SERVER_HVAC_PIXEL).toBe(FRONT_HVAC_PIXEL);
+    expect(marketingHvacLeadCustomData(null)).toEqual(marketingHvacEventParams());
+    expect(marketingHvacLeadCustomData("pasos")).toEqual(marketingHvacEventParams("pasos"));
   });
 
   it("lee _fbp y _fbc de las cookies", () => {
