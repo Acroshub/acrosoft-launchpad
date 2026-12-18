@@ -2820,7 +2820,7 @@ export const useCreatePushReminder = () => {
   const qc = useQueryClient();
   const accountId = useAccountId();
   return useMutation({
-    mutationFn: async (r: Pick<CrmPushReminder, "id" | "created_at" | "title" | "message" | "remind_at"> & { contact_id?: string | null; task_id?: string | null }) => {
+    mutationFn: async (r: Pick<CrmPushReminder, "id" | "created_at" | "title" | "message" | "remind_at"> & { contact_id?: string | null; task_id?: string | null; timezone?: string | null }) => {
       const { error } = await supabase.from("crm_push_reminders").insert({ ...r, user_id: accountId! });
       if (error) throw error;
     },
@@ -2832,6 +2832,29 @@ export const useCreatePushReminder = () => {
       };
       qc.setQueryData<CrmPushReminder[]>(["crm_push_reminders", accountId], (old) =>
         [...(old ?? []), optimistic].sort((a, b) => a.remind_at.localeCompare(b.remind_at)));
+    },
+    onError: () => qc.invalidateQueries({ queryKey: ["crm_push_reminders"] }),
+  });
+};
+
+/** Cambia el texto, la hora o la zona de un recordatorio. Si ya se había enviado (o falló), vuelve a quedar pendiente. */
+export const useUpdatePushReminder = () => {
+  const qc = useQueryClient();
+  const accountId = useAccountId();
+  return useMutation({
+    mutationFn: async ({ id, ...changes }: Pick<CrmPushReminder, "id" | "message" | "remind_at"> & { timezone: string | null }) => {
+      const { error } = await supabase
+        .from("crm_push_reminders")
+        .update({ ...changes, status: "pending", sent_at: null, error: null })
+        .eq("id", id);
+      if (error) throw error;
+    },
+    onMutate: async ({ id, ...changes }) => {
+      qc.cancelQueries({ queryKey: ["crm_push_reminders"] });
+      qc.setQueryData<CrmPushReminder[]>(["crm_push_reminders", accountId], (old) =>
+        old
+          ?.map((r) => (r.id === id ? { ...r, ...changes, status: "pending" as const, sent_at: null, error: null } : r))
+          .sort((a, b) => a.remind_at.localeCompare(b.remind_at)));
     },
     onError: () => qc.invalidateQueries({ queryKey: ["crm_push_reminders"] }),
   });

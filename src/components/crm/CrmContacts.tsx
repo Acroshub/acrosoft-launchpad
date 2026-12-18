@@ -14,8 +14,11 @@ import {
 import Papa from "papaparse";
 import OnboardingDocButton from "./OnboardingDocButton";
 import ContactAdAccounts from "./ContactAdAccounts";
+import ContactCards from "./ContactCards";
 import SaasAccessPanel from "./SaasAccessPanel";
 import PushReminders from "./PushReminders";
+import ContactLocalTime from "./ContactLocalTime";
+import { contactTimezone } from "@/lib/contactTimezone";
 import { hasOnboardingSchedule, onboardingLocation } from "@/lib/onboardingDoc";
 import { guessUsTimezone } from "@/lib/usTimezone";
 import { useContacts, useCreateContact, useUpdateContact, useDeleteContact, useForms, useContactNotes, useCreateContactNote, useUpdateContactNote, useDeleteContactNote, useClientAccounts, useCreateSaasClient, useDisableSaasClient, useEnableSaasClient, useSales, useServices, useSaasAccess } from "@/hooks/useCrmData";
@@ -1229,6 +1232,9 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
   // en ese caso el panel toma su alto completo y se recorre con el scroll de la página.
   const { data: detailSaasAccess } = useSaasAccess(isSuperAdmin ? detail?.id ?? null : null);
   const growDetailPanel = isSuperAdmin && !!detailSaasAccess;
+  // Zona horaria del contacto: la elegida a mano, o la que sale de sus formularios / teléfono (detectedTz, para ofrecer «Automática»).
+  const detailTz = useMemo(() => (detail ? contactTimezone(detail, forms, contacts) : null), [detail, forms, contacts]);
+  const detectedTz = useMemo(() => (detail ? contactTimezone({ ...detail, timezone: null }, forms, contacts) : null), [detail, forms, contacts]);
 
   const addTag = async (id: string) => {
     if (!tagValue.trim()) return;
@@ -1312,6 +1318,8 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
         supabase.from("crm_contact_notes").update({ contact_id: detail.id }).eq("contact_id", secondaryId),
         // El documento de onboarding se borraría junto con el contacto secundario. Si el principal ya tiene uno, se queda el suyo.
         supabase.from("crm_onboarding_docs").update({ contact_id: detail.id }).eq("contact_id", secondaryId),
+        // Las tarjetas del contacto eliminado pasan al que se queda (si no, se borrarían con él).
+        supabase.from("crm_card_submissions").update({ contact_id: detail.id }).eq("contact_id", secondaryId),
       ]);
       // Scalar fields: primary wins, secondary fills gaps
       const merged: Partial<CrmContact> = {
@@ -1516,6 +1524,13 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
                     onSave={(v) => updateContact.mutateAsync({ id: detail.id, phone: v || null }).then(() => {})}
                   />
                   {detail.phone && <SmsConsentRow customFields={detail.custom_fields} />}
+                  <ContactLocalTime
+                    key={`tz-${detail.id}`}
+                    current={detailTz}
+                    detected={detectedTz}
+                    canEdit={canEdit}
+                    onSave={(tz) => updateContact.mutateAsync({ id: detail.id, timezone: tz }).then(() => {})}
+                  />
                 </div>
                 <SaasAccessPanel
                   key={detail.id}
@@ -1589,9 +1604,10 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
                     </div>
                   );
                 })()}
-                {isSuperAdmin && saasContactIds.has(detail.id) && <ContactAdAccounts key={`ad-accounts-${detail.id}`} contactId={detail.id} userId={detail.user_id} canEdit={canEdit} />}
+                {isSuperAdmin && <ContactAdAccounts key={`ad-accounts-${detail.id}`} contactId={detail.id} userId={detail.user_id} canEdit={canEdit} />}
+                {isSuperAdmin && <ContactCards key={`cards-${detail.id}`} contactId={detail.id} />}
                 <FormDataPanel contact={detail} forms={forms} canEdit={canEdit} serviceNames={serviceNames} onSave={(cf) => handleSaveFormData(detail.id, cf)} />
-                {isSuperAdmin && <PushReminders key={detail.id} contactId={detail.id} label={detail.name} />}
+                {isSuperAdmin && <PushReminders key={detail.id} contactId={detail.id} label={detail.name} contactTimezone={detailTz?.timezone} />}
                 <ContactNotesThread contactId={detail.id} canEdit={canEdit} />
                 <ContactSettingsSection
                   canEdit={canEdit}
@@ -1816,6 +1832,13 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
                         onSave={(v) => updateContact.mutateAsync({ id: detail.id, phone: v || null }).then(() => {})}
                       />
                       {detail.phone && <SmsConsentRow customFields={detail.custom_fields} />}
+                      <ContactLocalTime
+                        key={`tz-${detail.id}`}
+                        current={detailTz}
+                        detected={detectedTz}
+                        canEdit={canEdit}
+                        onSave={(tz) => updateContact.mutateAsync({ id: detail.id, timezone: tz }).then(() => {})}
+                      />
                     </div>
 
                     <SaasAccessPanel
@@ -1914,9 +1937,10 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
                     );
                   })()}
 
-                  {isSuperAdmin && saasContactIds.has(detail.id) && <ContactAdAccounts key={`ad-accounts-${detail.id}`} contactId={detail.id} userId={detail.user_id} canEdit={canEdit} />}
+                  {isSuperAdmin && <ContactAdAccounts key={`ad-accounts-${detail.id}`} contactId={detail.id} userId={detail.user_id} canEdit={canEdit} />}
+                  {isSuperAdmin && <ContactCards key={`cards-${detail.id}`} contactId={detail.id} />}
                   <FormDataPanel contact={detail} forms={forms} canEdit={canEdit} serviceNames={serviceNames} onSave={(cf) => handleSaveFormData(detail.id, cf)} />
-                  {isSuperAdmin && <PushReminders key={detail.id} contactId={detail.id} label={detail.name} />}
+                  {isSuperAdmin && <PushReminders key={detail.id} contactId={detail.id} label={detail.name} contactTimezone={detailTz?.timezone} />}
                 <ContactNotesThread contactId={detail.id} canEdit={canEdit} />
                   <ContactSettingsSection
                     canEdit={canEdit}

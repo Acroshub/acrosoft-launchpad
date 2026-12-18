@@ -9,7 +9,7 @@ import { AD_PLATFORMS, adPlatformLabel, normalizeAdUrl, shortAdUrl, type AdPlatf
 import type { CrmContactAdAccount } from "@/lib/supabase";
 
 /**
- * Cuentas publicitarias de un cliente SaaS: un link por cuenta, de Facebook Ads o de Google Ads, y las que haga falta.
+ * Cuentas publicitarias de un contacto (cualquiera, no solo clientes SaaS): un link por cuenta, de Facebook Ads o de Google Ads, y las que haga falta.
  * Filas en lectura; agregar y editar se hace en un diálogo con Guardar.
  */
 const ContactAdAccounts = ({ contactId, userId, canEdit }: { contactId: string; userId: string; canEdit: boolean }) => {

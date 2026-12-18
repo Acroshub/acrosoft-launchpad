@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach } from "vitest";
-import CrmTarjetas from "./CrmTarjetas";
+import ContactCards from "./ContactCards";
 
 vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
 
@@ -29,35 +29,37 @@ const SECRET = { holder: "ANA PEREZ", number: "4242424242424242", exp_month: 8, 
 beforeEach(() => { cards = []; reveal.mockReset(); markAdded.mockClear(); remove.mockClear(); });
 afterEach(cleanup);
 
-describe("CrmTarjetas", () => {
-  it("sin tarjetas invita a copiar el link", () => {
-    render(<CrmTarjetas />);
-    expect(screen.getByText(/Aquí aparecen las tarjetas/)).toBeTruthy();
+const OPEN = /Abrir tarjeta Visa terminada en 4242/;
+
+describe("ContactCards (tarjetas en la ficha del contacto)", () => {
+  it("un contacto sin tarjetas no muestra la sección", () => {
+    cards = [card({ contact_id: "otro" })];
+    const { container } = render(<ContactCards contactId="ct1" />);
+    expect(container.textContent).toBe("");
   });
 
-  it("la lista solo muestra marca y últimos 4, nunca el número completo", () => {
-    cards = [card()];
-    render(<CrmTarjetas />);
+  it("muestra solo las tarjetas de ese contacto, con marca y últimos 4, nunca el número completo", () => {
+    cards = [card(), card({ id: "c9", contact_id: "otro", last4: "1111" })];
+    render(<ContactCards contactId="ct1" />);
+    expect(screen.getByText("Tarjetas")).toBeTruthy();
     expect(screen.getByText(/Visa •••• 4242/)).toBeTruthy();
     expect(screen.getByText("Pendiente")).toBeTruthy();
+    expect(screen.queryByText(/1111/)).toBeNull();
     expect(document.body.textContent).not.toMatch(/4242 4242|4242424242424242/);
   });
 
-  it("filtra por pendientes y agregadas", () => {
-    cards = [card(), card({ id: "c2", client_name: "Luis Gómez", status: "added", purged_at: new Date().toISOString() })];
-    render(<CrmTarjetas />);
-    expect(screen.getByText("Ana Pérez")).toBeTruthy();
-    expect(screen.queryByText("Luis Gómez")).toBeNull();
-    fireEvent.click(screen.getByRole("radio", { name: /Agregadas/ }));
-    expect(screen.getByText("Luis Gómez")).toBeTruthy();
-    expect(screen.queryByText("Ana Pérez")).toBeNull();
+  it("una agregada y una pendiente conviven en la lista con su estado", () => {
+    cards = [card(), card({ id: "c2", last4: "9999", status: "added", purged_at: new Date().toISOString() })];
+    render(<ContactCards contactId="ct1" />);
+    expect(screen.getByText("Pendiente")).toBeTruthy();
+    expect(screen.getByText("Agregada")).toBeTruthy();
   });
 
   it("ver los datos pide el descifrado, muestra cada campo y se oculta con «Ocultar»", async () => {
     cards = [card()];
     reveal.mockResolvedValue(SECRET);
-    render(<CrmTarjetas />);
-    fireEvent.click(screen.getByRole("button", { name: /Abrir tarjeta de Ana Pérez/ }));
+    render(<ContactCards contactId="ct1" />);
+    fireEvent.click(screen.getByRole("button", { name: OPEN }));
     expect(screen.queryByText("4242 4242 4242 4242")).toBeNull(); // nada se descifra hasta que lo pides
     fireEvent.click(screen.getByRole("button", { name: /Ver datos de la tarjeta/ }));
     await waitFor(() => expect(screen.getByText("4242 4242 4242 4242")).toBeTruthy());
@@ -74,8 +76,8 @@ describe("CrmTarjetas", () => {
     reveal.mockResolvedValue(SECRET);
     const writeText = vi.fn(async () => {});
     Object.assign(navigator, { clipboard: { writeText } });
-    render(<CrmTarjetas />);
-    fireEvent.click(screen.getByRole("button", { name: /Abrir tarjeta de Ana Pérez/ }));
+    render(<ContactCards contactId="ct1" />);
+    fireEvent.click(screen.getByRole("button", { name: OPEN }));
     fireEvent.click(screen.getByRole("button", { name: /Ver datos de la tarjeta/ }));
     await waitFor(() => screen.getByText("4242 4242 4242 4242"));
     fireEvent.click(screen.getByRole("button", { name: "Copiar Número" }));
@@ -84,44 +86,26 @@ describe("CrmTarjetas", () => {
 
   it("«Ya la agregué» marca la tarjeta y borra los datos", async () => {
     cards = [card()];
-    render(<CrmTarjetas />);
-    fireEvent.click(screen.getByRole("button", { name: /Abrir tarjeta de Ana Pérez/ }));
+    render(<ContactCards contactId="ct1" />);
+    fireEvent.click(screen.getByRole("button", { name: OPEN }));
     fireEvent.click(screen.getByRole("button", { name: "Ya la agregué" }));
     await waitFor(() => expect(markAdded).toHaveBeenCalledWith("c1"));
   });
 
   it("eliminar pide un segundo toque", async () => {
     cards = [card()];
-    render(<CrmTarjetas />);
-    fireEvent.click(screen.getByRole("button", { name: /Abrir tarjeta de Ana Pérez/ }));
+    render(<ContactCards contactId="ct1" />);
+    fireEvent.click(screen.getByRole("button", { name: OPEN }));
     fireEvent.click(screen.getByRole("button", { name: "Eliminar" }));
     expect(remove).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: /Toca otra vez/ }));
     await waitFor(() => expect(remove).toHaveBeenCalledWith("c1"));
   });
 
-  it("«Ver contacto» abre el contacto al que pertenece la tarjeta", () => {
-    cards = [card()];
-    const onNavigateToContact = vi.fn();
-    render(<CrmTarjetas onNavigateToContact={onNavigateToContact} />);
-    fireEvent.click(screen.getByRole("button", { name: /Abrir tarjeta de Ana Pérez/ }));
-    fireEvent.click(screen.getByRole("button", { name: /Ver contacto/ }));
-    expect(onNavigateToContact).toHaveBeenCalledWith("ct1");
-  });
-
-  it("una tarjeta sin contacto (WhatsApp que no coincidió con nadie) no ofrece «Ver contacto»", () => {
-    cards = [card({ contact_id: null, client_name: "Sin contacto" })];
-    render(<CrmTarjetas onNavigateToContact={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: /Abrir tarjeta de Sin contacto/ }));
-    expect(screen.queryByRole("button", { name: /Ver contacto/ })).toBeNull();
-    expect(screen.getByText("+1 305 555 0100")).toBeTruthy(); // al menos el WhatsApp que dejó
-  });
-
   it("una tarjeta ya borrada no ofrece ver los datos", () => {
     cards = [card({ status: "pending", purged_at: new Date().toISOString() })];
-    render(<CrmTarjetas />);
-    fireEvent.click(screen.getByRole("radio", { name: /Agregadas/ }));
-    fireEvent.click(screen.getByRole("button", { name: /Abrir tarjeta de Ana Pérez/ }));
+    render(<ContactCards contactId="ct1" />);
+    fireEvent.click(screen.getByRole("button", { name: OPEN }));
     expect(screen.queryByRole("button", { name: /Ver datos de la tarjeta/ })).toBeNull();
     expect(screen.getByText(/se borraron solos/)).toBeTruthy();
   });

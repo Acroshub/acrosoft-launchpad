@@ -92,7 +92,7 @@ const App = () => (
             <Route path="/marketing-termite" element={<MarketingTermiteSplit />} />
             {/* Onboarding de clientes nuevos: formulario del CRM (slug onboarding-acros) en pestañas; crea el contacto con la etiqueta onboarding-acros (nace con noindex) */}
             <Route path="/onboarding-acros" element={<OnboardingAcros />} />
-            {/* Método de pago para anuncios: el cliente deja su tarjeta (se cifra; no es una compra). Se ve en CRM › Tarjetas. */}
+            {/* Método de pago para anuncios: el cliente deja su tarjeta (se cifra; no es una compra). Se ve en la ficha del contacto. */}
             <Route path="/tarjeta" element={<Tarjeta />} />
             {/* Copia editable del onboarding de un cliente («Onboarding para Google Ads»): link público desde la cita del calendario (nace con noindex) */}
             <Route path="/onboarding-google/:token" element={<OnboardingDoc />} />

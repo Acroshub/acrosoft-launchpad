@@ -44,6 +44,8 @@ export type CrmContact = {
   master_doc_url?: string | null
   ai_collected_data?: Record<string, string> | null
   profile_pic_url?: string | null
+  /** Zona horaria elegida a mano en la ficha (null = la que se deduce de formularios o teléfono, ver contactTimezone.ts) */
+  timezone?: string | null
 }
 
 export type CrmAppointment = {
@@ -436,6 +438,8 @@ export type CrmPushReminder = {
   /** Cuerpo de la notificación */
   message: string
   remind_at: string
+  /** Zona en la que se escribió la hora: null = la del superadmin; con valor = la del contacto */
+  timezone?: string | null
   status: 'pending' | 'sent' | 'failed'
   sent_at: string | null
   error: string | null
