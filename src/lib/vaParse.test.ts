@@ -15,6 +15,15 @@ type Parse = {
     now?: Date,
   ) => { days: number; long: boolean; ended: boolean; text: string } | null;
   LONG_RUNNING_DAYS: number;
+  normalizeTag: (raw: string) => string;
+  searchTag: (href: string) => string;
+  suggestTags: (o: { applied?: string[]; search?: string; recent?: string[]; crm?: string[] }, max?: number) => string[];
+  versionsCount: (lines: string[]) => number | null;
+  needsRefresh: (
+    info: { refreshed_at?: string | null; is_active?: boolean; has_thumb?: boolean } | null | undefined,
+    meta: { is_active: boolean | null } | null,
+    now?: number,
+  ) => boolean;
 };
 
 // El archivo es de la extensión (no un módulo del proyecto): se carga como lo cargaría un navegador.
@@ -145,5 +154,63 @@ describe("durationChip (días corriendo)", () => {
   it("sin fecha de inicio no hay chip, y un inicio futuro (diferencia de zona horaria) no da días negativos", () => {
     expect(active(null)).toBeNull();
     expect(active("2026-12-19")).toMatchObject({ days: 0, text: "hoy" });
+  });
+});
+
+describe("versionsCount", () => {
+  it("lee cuántos anuncios usan el mismo creativo", () => {
+    expect(P.versionsCount(["Sponsored", "12 ads use this creative and text"])).toBe(12);
+    expect(P.versionsCount(["1,250 ads use this creative and text"])).toBe(1250);
+    expect(P.versionsCount(["8 anuncios usan este contenido y texto"])).toBe(8);
+  });
+  it("1 o ninguno no es señal", () => {
+    expect(P.versionsCount(["1 ad uses this creative and text"])).toBeNull();
+    expect(P.versionsCount(["This ad has multiple versions"])).toBeNull();
+    expect(P.versionsCount([])).toBeNull();
+  });
+});
+
+describe("searchTag", () => {
+  const lib = "https://www.facebook.com/ads/library/?active_status=all&ad_type=all&country=US";
+  it("lo que buscaste es la etiqueta", () => {
+    expect(P.searchTag(`${lib}&q=Tree%20Service&search_type=keyword_unordered`)).toBe("tree service");
+    expect(P.searchTag(`${lib}&q=%22hvac%22`)).toBe("hvac");
+  });
+  it("sin búsqueda, en un anunciante o en un anuncio suelto no hay etiqueta", () => {
+    expect(P.searchTag(lib)).toBe("");
+    expect(P.searchTag(`${lib}&q=Acme&view_all_page_id=123`)).toBe("");
+    expect(P.searchTag("https://www.facebook.com/ads/library/?id=123456")).toBe("");
+    expect(P.searchTag("https://www.facebook.com/otra?q=x")).toBe("");
+    expect(P.searchTag("no es url")).toBe("");
+  });
+});
+
+describe("suggestTags", () => {
+  it("búsqueda, luego recientes, luego CRM; sin repetir ni las ya puestas", () => {
+    expect(P.suggestTags({ applied: ["hvac"], search: "tree service", recent: ["gancho", "hvac"], crm: ["gancho", "ugc", "oferta"] }, 4))
+      .toEqual(["tree service", "gancho", "ugc", "oferta"]);
+  });
+  it("si la búsqueda ya está puesta, no se sugiere", () => {
+    expect(P.suggestTags({ applied: ["tree service"], search: "Tree Service", crm: ["ugc"] })).toEqual(["ugc"]);
+  });
+});
+
+describe("needsRefresh (mantener al día lo guardado)", () => {
+  const now = Date.parse("2026-12-18T12:00:00Z");
+  const fresh = { refreshed_at: "2026-12-17T12:00:00Z", is_active: true, has_thumb: true };
+  it("no renueva lo reciente, con miniatura y mismo estado", () => {
+    expect(P.needsRefresh(fresh, { is_active: true }, now)).toBe(false);
+    expect(P.needsRefresh(fresh, { is_active: null }, now)).toBe(false);
+  });
+  it("renueva si las URLs tienen más de 3 días o la fecha falta", () => {
+    expect(P.needsRefresh({ ...fresh, refreshed_at: "2026-12-14T12:00:00Z" }, null, now)).toBe(true);
+    expect(P.needsRefresh({ ...fresh, refreshed_at: null }, null, now)).toBe(true);
+  });
+  it("renueva si cambió el estado o le falta la miniatura", () => {
+    expect(P.needsRefresh(fresh, { is_active: false }, now)).toBe(true);
+    expect(P.needsRefresh({ ...fresh, has_thumb: false }, null, now)).toBe(true);
+  });
+  it("un anuncio no guardado nunca se renueva (no guarda nada solo)", () => {
+    expect(P.needsRefresh(null, { is_active: false }, now)).toBe(false);
   });
 });

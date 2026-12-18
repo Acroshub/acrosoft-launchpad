@@ -85,10 +85,14 @@ async function handle(msg) {
       return call({ action: "ping" }, typeof msg.key === "string" ? msg.key : undefined);
     case "check":
       return call({ action: "check", ids: Array.isArray(msg.ids) ? msg.ids.slice(0, 100) : [] });
+    case "tags":
+      return call({ action: "tags" });
     case "remove":
       return call({ action: "remove", ad_library_id: msg.ad_library_id });
     case "save": {
-      const body = { action: "save", ad: msg.ad, tags: Array.isArray(msg.tags) ? msg.tags : [], is_favorite: msg.is_favorite === true };
+      const body = { action: "save", ad: msg.ad, tags: Array.isArray(msg.tags) ? msg.tags : [] };
+      if (Array.isArray(msg.untag) && msg.untag.length) body.untag = msg.untag;
+      if (typeof msg.favorite === "boolean") body.favorite = msg.favorite;
       let thumbWarn = "";
       if (msg.thumbUrl) {
         try { body.thumbnail = await makeThumb(msg.thumbUrl); } catch (e) { thumbWarn = e && e.message ? e.message : "sin miniatura"; }

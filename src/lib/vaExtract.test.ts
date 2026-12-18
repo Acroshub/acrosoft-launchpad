@@ -13,6 +13,7 @@ type Extract = {
   findCard: (a: Anchor, all: Anchor[], d: Document) => Element | null;
   extractAd: (card: Element, id: string) => Ad;
   pickThumbSource: (m: Media[]) => string;
+  readBadges: (card: Element, now?: Date) => { versions: number | null; dur: { days: number; long: boolean } | null; meta: { is_active: boolean | null } };
   readDuration: (card: Element, now?: Date) => { days: number; long: boolean; ended: boolean; text: string } | null;
 };
 
@@ -187,5 +188,21 @@ describe("días corriendo en la tarjeta", () => {
     document.body.innerHTML = `<main>${ONE.replace("Started running on Dec 10, 2026", "")}</main>`;
     const [one] = cards();
     expect(X.readDuration(one.card!, now)).toBeNull();
+  });
+});
+
+describe("readBadges", () => {
+  it("días, versiones y estado con una sola lectura", () => {
+    document.body.innerHTML = `<main>${ONE.replace("<div>Sponsored</div>", "<div>Sponsored</div><div>12 ads use this creative and text</div>")}</main>`;
+    const [one] = cards();
+    const b = X.readBadges(one.card!, new Date(2026, 11, 18));
+    expect(b.versions).toBe(12);
+    expect(b.dur).toMatchObject({ days: 8, long: false });
+    expect(b.meta.is_active).toBe(true);
+  });
+  it("el texto de versiones no se cuela en el cuerpo del anuncio", () => {
+    document.body.innerHTML = `<main>${ONE.replace("<div>Sponsored</div>", "<div>Sponsored</div><div>12 ads use this creative and text</div>")}</main>`;
+    const [one] = cards();
+    expect(X.extractAd(one.card!, one.a.id).body).not.toContain("ads use");
   });
 });

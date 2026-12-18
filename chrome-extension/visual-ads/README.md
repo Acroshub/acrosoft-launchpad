@@ -15,13 +15,23 @@ Guarda **referencias** (las URLs de imagen/video de Meta) y una **miniatura chic
 
 ## Usar
 
-- Entra a la Biblioteca de Anuncios, busca, y toca **Guardar** sobre el anuncio.
-- Cada anuncio muestra, junto al botón, **cuántos días lleva corriendo** (se calcula con la fecha «Started running
-  on» que da la Biblioteca; no hace falta guardarlo). Pasados **90 días** el chip se pinta de **ámbar**: si un anuncio
-  sigue vivo después de tanto, casi seguro le está funcionando. Gris = ya terminó (cuenta del inicio al fin).
-- Tras guardar se abre un panel: ★ favorito, etiquetas (coma o Enter), **Actualizar datos** (renueva las
-  URLs que caducan), **Quitar**.
-- **Diagnóstico** copia lo que la extensión leyó del anuncio: sirve para corregirla si Meta cambia su diseño.
+Sobre cada anuncio de la Biblioteca:
+
+- **Capas · 12**: cuántos anuncios usan el mismo creativo (copias = señal de que lo escalaron).
+- **Días corriendo**: ámbar con llama si pasa de **90 días**; gris si ya terminó.
+- **Guardar**: lo manda al CRM con lo que buscaste como etiqueta (buscar «tree service» → etiqueta `tree service`).
+  Después abre un panel: etiquetas (Enter para añadir, × para quitar, sugerencias de tus etiquetas del CRM y las
+  últimas que usaste), ★ favorito, ↻ actualizar, papelera (toca dos veces), ⓘ copiar diagnóstico.
+
+Abajo a la derecha:
+
+- **+90 días**: atenúa los anuncios que no pasan de 90 días (se recuerda entre visitas). Al lado, cuántos pasan de
+  90 sobre los que hay en pantalla.
+- Punto verde = conectado al CRM; si falta la llave aparece **Conectar**.
+
+**Se mantiene al día solo:** cuando aparece en pantalla un anuncio que YA guardaste y sus URLs tienen más de 3 días
+(caducan), cambió de estado o le falta la miniatura, se renuevan en segundo plano, de a uno. Nunca guarda anuncios
+nuevos ni toca tus etiquetas o favoritos.
 
 ## Archivos
 

@@ -256,5 +256,12 @@
     return P().durationChip(P().parseMeta(linesOf(card)), now);
   }
 
-  return { linesOf, findAnchors, findCard, extractAd, readDuration, pickThumbSource, isCreativeImg };
+  /** Todo lo que se pinta sobre la tarjeta con una sola lectura del texto: estado/fechas, días corriendo y versiones. */
+  function readBadges(card, now) {
+    const lines = linesOf(card);
+    const meta = P().parseMeta(lines);
+    return { meta, dur: P().durationChip(meta, now), versions: P().versionsCount(lines) };
+  }
+
+  return { linesOf, findAnchors, findCard, extractAd, readDuration, readBadges, pickThumbSource, isCreativeImg };
 });

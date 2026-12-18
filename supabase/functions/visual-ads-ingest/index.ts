@@ -1,7 +1,9 @@
 // Recibe los anuncios que la extensión de Chrome guarda desde la Biblioteca de Anuncios de Meta (Visual Ads, solo superadmin).
 //  - { action: "ping" }                       → comprueba que la llave sirve (la extensión lo usa en «Probar conexión»).
-//  - { action: "check", ids: ["123", …] }     → cuáles de esos anuncios ya están guardados (para pintar «Guardado ✓»).
-//  - { action: "save", ad, thumbnail?, tags?, is_favorite? } → guarda o actualiza UN anuncio (nunca en lote).
+//  - { action: "check", ids: ["123", …] }     → cuáles de esos anuncios ya están guardados, con sus etiquetas, favorito,
+//                                               estado y cuándo se renovaron sus URLs (la extensión las renueva si caducan).
+//  - { action: "tags" }                       → las etiquetas que ya usas, las más usadas primero (sugerencias).
+//  - { action: "save", ad, thumbnail?, tags?, untag?, favorite?, is_favorite? } → guarda o actualiza UN anuncio (nunca en lote).
 //  - { action: "remove", ad_library_id }      → quita un anuncio guardado y su miniatura.
 // Se guardan REFERENCIAS (URLs de imagen/video de Meta, que caducan) y una miniatura chica propia en el bucket privado visual-ads.
 // verify_jwt = false: la autenticación es la llave de la extensión (Authorization: Bearer vad_…), de la que solo se guarda el hash.
@@ -117,10 +119,28 @@ function decodeThumb(t: any): { bytes: Uint8Array; ext: "jpg" | "webp"; mime: st
 async function check(userId: string, ids: unknown) {
   const list = (Array.isArray(ids) ? ids : []).filter((x) => typeof x === "string" && /^[0-9]{5,25}$/.test(x)).slice(0, 100);
   if (list.length === 0) return respond({ saved: [] });
-  const { data, error } = await supabase.from("crm_visual_ads").select("ad_library_id")
+  const { data, error } = await supabase.from("crm_visual_ads")
+    .select("ad_library_id, tags, is_favorite, is_active, media_refreshed_at, thumb_path")
     .eq("user_id", userId).in("ad_library_id", list);
   if (error) { console.error("check", error.message); return respond({ error: "No se pudo consultar" }, 500); }
-  return respond({ saved: (data ?? []).map((r) => r.ad_library_id) });
+  const rows = data ?? [];
+  return respond({
+    saved: rows.map((r) => r.ad_library_id),
+    ads: rows.map((r) => ({
+      id: r.ad_library_id, tags: r.tags ?? [], is_favorite: !!r.is_favorite, is_active: !!r.is_active,
+      refreshed_at: r.media_refreshed_at, has_thumb: !!r.thumb_path,
+    })),
+  });
+}
+
+/** Etiquetas en uso, las más usadas primero: la extensión las sugiere al etiquetar. */
+async function tags(userId: string) {
+  const { data, error } = await supabase.from("crm_visual_ads").select("tags").eq("user_id", userId).limit(5000);
+  if (error) { console.error("tags", error.message); return respond({ error: "No se pudo consultar" }, 500); }
+  const counts = new Map<string, number>();
+  for (const r of data ?? []) for (const t of (r.tags ?? []) as string[]) counts.set(t, (counts.get(t) ?? 0) + 1);
+  const list = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 60);
+  return respond({ tags: list.map(([tag, count]) => ({ tag, count })) });
 }
 
 async function save(userId: string, body: any) {
@@ -154,9 +174,11 @@ async function save(userId: string, body: any) {
     .select("id, tags, is_favorite, thumb_path, ended_at").eq("user_id", userId).eq("ad_library_id", adId).maybeSingle();
   if (readErr) { console.error("save/read", readErr.message); return respond({ error: "No se pudo guardar" }, 500); }
 
-  // Volver a guardar nunca borra lo que ya tenías: las etiquetas se suman y un favorito sigue siendo favorito.
-  row.tags = [...new Set([...(existing?.tags ?? []), ...normTags(body?.tags)])].slice(0, 30);
-  row.is_favorite = !!existing?.is_favorite || body?.is_favorite === true;
+  // Volver a guardar nunca borra lo que ya tenías: las etiquetas se suman (solo se quitan las de `untag`, pedidas a mano)
+  // y el favorito solo cambia si se manda `favorite` explícito (`is_favorite: true` antiguo solo lo enciende).
+  const untag = new Set(normTags(body?.untag));
+  row.tags = [...new Set([...(existing?.tags ?? []).filter((t: string) => !untag.has(t)), ...normTags(body?.tags)])].slice(0, 30);
+  row.is_favorite = typeof body?.favorite === "boolean" ? body.favorite : !!existing?.is_favorite || body?.is_favorite === true;
 
   const thumb = decodeThumb(body?.thumbnail);
   if (body?.thumbnail && !thumb) return respond({ error: "Miniatura inválida" }, 400);
@@ -187,12 +209,12 @@ async function save(userId: string, body: any) {
     if (thumb) { patch.thumb_path = row.thumb_path; patch.thumb_w = row.thumb_w; patch.thumb_h = row.thumb_h; }
     const { error } = await supabase.from("crm_visual_ads").update(patch).eq("id", existing.id);
     if (error) { console.error("save/update", error.message); return respond({ error: "No se pudo guardar" }, 500); }
-    return respond({ ok: true, id: existing.id, created: false });
+    return respond({ ok: true, id: existing.id, created: false, tags: row.tags, is_favorite: row.is_favorite });
   }
   const { data, error } = await supabase.from("crm_visual_ads")
     .insert({ ...row, user_id: userId, ad_library_id: adId }).select("id").single();
   if (error) { console.error("save/insert", error.message); return respond({ error: "No se pudo guardar" }, 500); }
-  return respond({ ok: true, id: data.id, created: true });
+  return respond({ ok: true, id: data.id, created: true, tags: row.tags, is_favorite: row.is_favorite });
 }
 
 /** Quita un anuncio guardado y su miniatura (desmarcar desde la extensión). */
@@ -235,6 +257,7 @@ Deno.serve(async (req) => {
   const action = body?.action ?? "save";
   if (action === "ping") return respond({ ok: true });
   if (action === "check") return await check(auth.userId, body?.ids);
+  if (action === "tags") return await tags(auth.userId);
   if (action === "save") return await save(auth.userId, body);
   if (action === "remove") return await remove(auth.userId, body?.ad_library_id);
   return respond({ error: "Acción desconocida" }, 400);

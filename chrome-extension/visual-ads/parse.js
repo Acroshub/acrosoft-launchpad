@@ -137,14 +137,81 @@
     return out;
   }
 
+  /** Misma normalización de etiquetas que la Edge Function y el CRM (más: sin comillas alrededor). */
+  function normalizeTag(raw) {
+    return String(raw || "").trim().replace(/^["'“”«»]+|["'“”«»]+$/g, "").trim().toLowerCase().replace(/\s+/g, " ").slice(0, 40).trim();
+  }
+
   /** Etiquetas escritas por la persona: «Gancho, Antes y después» → ["gancho", "antes y después"]. */
   function parseTagInput(raw) {
     const seen = new Set();
     for (const part of String(raw || "").split(/[,;\n]/)) {
-      const t = part.trim().toLowerCase().replace(/\s+/g, " ").slice(0, 40);
+      const t = normalizeTag(part);
       if (t) seen.add(t);
     }
     return [...seen].slice(0, 30);
+  }
+
+  /** Lo que buscaste en la Biblioteca (?q=tree service) como etiqueta. Vacío en la página de un anunciante o de un anuncio suelto. */
+  function searchTag(href) {
+    try {
+      const u = new URL(href);
+      if (!/\/ads\/library/.test(u.pathname)) return "";
+      if (u.searchParams.get("view_all_page_id") || u.searchParams.get("id")) return "";
+      return normalizeTag(u.searchParams.get("q") || "");
+    } catch { return ""; }
+  }
+
+  /** Sugerencias al etiquetar: la búsqueda, luego las últimas que usaste, luego las del CRM; sin repetir ni las ya puestas. */
+  function suggestTags(opts, max) {
+    const o = opts || {};
+    const skip = new Set((o.applied || []).map(normalizeTag));
+    const out = [];
+    for (const raw of [o.search || "", ...(o.recent || []), ...(o.crm || [])]) {
+      const t = normalizeTag(raw);
+      if (t && !skip.has(t) && !out.includes(t)) out.push(t);
+      if (out.length >= (max || 6)) break;
+    }
+    return out;
+  }
+
+  // ── Versiones del mismo creativo ────────────────────────────────────────────
+
+  const VERSIONS_RE = [
+    /^(\d[\d.,]*)\s+ads?\s+uses?\s+this\s+creative/i,
+    /^(\d[\d.,]*)\s+anuncios?\s+usan?\s+(?:este|esta|el mismo|la misma)/i,
+  ];
+
+  /** «12 ads use this creative and text» → 12. null si no aparece o es 1 (no es señal de nada). */
+  function versionsCount(lines) {
+    for (const line of lines || []) {
+      const t = String(line).trim();
+      for (const re of VERSIONS_RE) {
+        const m = re.exec(t);
+        if (m) {
+          const n = Number(m[1].replace(/[.,]/g, ""));
+          return n >= 2 && n < 1000000 ? n : null;
+        }
+      }
+    }
+    return null;
+  }
+
+  // ── Mantener al día lo guardado ─────────────────────────────────────────────
+
+  /** Las URLs de imagen/video de Meta caducan en días: se renuevan si tienen más de esto. */
+  const REFRESH_AFTER_MS = 3 * 86400000;
+
+  /**
+   * ¿Hay que renovar un anuncio YA guardado que está a la vista? Sí si sus URLs son viejas, si cambió su estado
+   * (activo ↔ terminado) o si se guardó sin miniatura. info = lo que devuelve «check»; meta = lo leído en la página.
+   */
+  function needsRefresh(info, meta, now) {
+    if (!info) return false;
+    const age = (now || Date.now()) - Date.parse(info.refreshed_at || "");
+    if (!(age < REFRESH_AFTER_MS)) return true; // también si la fecha falta o no se entiende
+    if (meta && typeof meta.is_active === "boolean" && meta.is_active !== info.is_active) return true;
+    return !info.has_thumb;
   }
 
   // ── Cuánto lleva corriendo ──────────────────────────────────────────────────
@@ -176,5 +243,5 @@
     return { days, long: days > LONG_RUNNING_DAYS, ended, text: ended ? `Terminado · ${span}` : span };
   }
 
-  return { extractLibraryId, findDates, parseMeta, decodeLandingUrl, platformsFromLabels, parseTagInput, durationChip, LONG_RUNNING_DAYS, ID_RE };
+  return { extractLibraryId, findDates, parseMeta, decodeLandingUrl, platformsFromLabels, parseTagInput, normalizeTag, searchTag, suggestTags, versionsCount, needsRefresh, REFRESH_AFTER_MS, durationChip, LONG_RUNNING_DAYS, ID_RE };
 });
