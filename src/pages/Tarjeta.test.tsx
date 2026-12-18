@@ -32,6 +32,22 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
+const SI = /Sí, quiero guardar la tarjeta ahora/;
+/** Dice «sí» en la pantalla de decisión: recién ahí aparece el formulario. */
+const decirSi = () => fireEvent.click(screen.getByRole("button", { name: SI }));
+const PROPIA = /Yo pagaré los anuncios con mi tarjeta/;
+const DEPOSITO = /Prefiero depositar a Acros Software/;
+/** Abre la página y, si viene del onboarding, elige «Yo pagaré con mi tarjeta»: queda en la pantalla de decisión. */
+const openIntro = (search?: string) => {
+  const r = open(search);
+  const propia = screen.queryByRole("button", { name: PROPIA });
+  if (propia) fireEvent.click(propia);
+  return r;
+};
+/** Abre la página y pasa directo al formulario. */
+const openForm = (search?: string) => { const r = openIntro(search); decirSi(); return r; };
+const omitir = () => fireEvent.click(screen.getByRole("button", { name: "Omitir" }));
+
 const text = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const guardar = () => fireEvent.click(screen.getByRole("button", { name: /Guardar de forma segura/ }));
 
@@ -46,7 +62,7 @@ const llenar = () => {
 
 describe("/tarjeta · contenido", () => {
   it("el título dice que es para pagar anuncios en Facebook o Google, con sus logos", () => {
-    open();
+    openIntro();
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Guarda tu tarjeta para pagar tus anuncios en Facebook o Google");
     const logos = screen.getByLabelText("Facebook o Google");
     expect(logos.textContent).toMatch(/Facebook/);
@@ -56,14 +72,14 @@ describe("/tarjeta · contenido", () => {
   });
 
   it("los logos de Facebook y Google son solo logos: sin borde, fondo, sombra ni nada que parezca botón", () => {
-    open();
+    openIntro();
     const logos = screen.getByLabelText("Facebook o Google");
     expect(logos.querySelector("button, a, [role=button]")).toBeNull();
     expect(logos.innerHTML).not.toMatch(/border|shadow|bg-|rounded|hover:|cursor-pointer/);
   });
 
   it("explica que es seguro, que no es una compra y que no es un pago a Acros Software", () => {
-    open();
+    openIntro();
     const t = document.body.textContent ?? "";
     expect(t).toMatch(/Tus datos están protegidos/);
     expect(t).toMatch(/Esto no es una compra/);
@@ -74,45 +90,145 @@ describe("/tarjeta · contenido", () => {
   });
 
   it("no dice que solo Acros Software puede ver los datos", () => {
-    open();
+    openIntro();
     expect(document.body.textContent).not.toMatch(/solo acros software|puede verlos|acceso privado/i);
   });
 
   it("los sellos van en una sola fila, sin certificaciones de terceros", () => {
-    open();
+    openIntro();
     const items = screen.getByRole("region", { name: "Sellos de seguridad" }).querySelectorAll("ul > li");
     expect(items).toHaveLength(4);
     expect(document.body.textContent).not.toMatch(/PCI|Norton|McAfee|Verified by|certificad/i);
   });
 
   it("solo pide los datos de la tarjeta (nada de nombre, negocio ni plataforma) cuando viene del onboarding", () => {
-    open();
+    openForm();
     expect(screen.queryByLabelText("Nombre y apellido")).toBeNull();
     expect(screen.queryByLabelText("Nombre de tu negocio")).toBeNull();
     expect(screen.queryByRole("radio")).toBeNull();
     expect(screen.queryByRole("checkbox")).toBeNull();
     expect(document.querySelector('input[type="tel"]')).toBeNull(); // el teléfono tampoco: se sabe por el onboarding
-    expect(screen.getByText(/Tu onboarding ya se envió/)).toBeTruthy();
     ["Nombre en la tarjeta", /Número de la tarjeta/, "Vencimiento", "CVV", /Código postal/].forEach((l) => expect(screen.getByLabelText(l)).toBeTruthy());
   });
 
-  it("el botón dice «Guardar de forma segura»", () => {
-    open();
+  it("el botón del formulario dice «Guardar de forma segura»", () => {
+    openForm();
     expect(screen.getByRole("button", { name: "Guardar de forma segura" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Enviar/ })).toBeNull();
   });
 });
 
+describe("/tarjeta · ¿cómo pagarás tus anuncios? (primera pantalla desde el onboarding)", () => {
+  it("desde el onboarding empieza preguntando cómo se pagarán los anuncios, sin formulario ni «Omitir»", () => {
+    open();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("¿Cómo pagarás tus anuncios en Facebook o Google?");
+    expect(screen.getByLabelText("Facebook o Google").querySelectorAll("svg")).toHaveLength(2);
+    expect(screen.getByText(/Tu onboarding ya se envió/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: PROPIA })).toBeTruthy();
+    expect(screen.getByRole("button", { name: DEPOSITO })).toBeTruthy();
+    expect(document.querySelector("form")).toBeNull();
+    expect(document.querySelector("input")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Omitir" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Resumen" })).toBeNull();
+  });
+
+  it("«Yo pagaré con mi tarjeta» sigue a la decisión (guardar ahora u omitir)", () => {
+    open();
+    fireEvent.click(screen.getByRole("button", { name: PROPIA }));
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Guarda tu tarjeta para pagar tus anuncios en Facebook o Google");
+    expect(screen.getByRole("button", { name: SI })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Omitir" })).toBeTruthy();
+  });
+
+  it("«Prefiero depositar a Acros Software» no pide tarjeta: va a la pantalla final del onboarding sin enviar nada", () => {
+    open();
+    fireEvent.click(screen.getByRole("button", { name: DEPOSITO }));
+    expect(where()).toBe(FINAL);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("desde la decisión se puede volver a esta pregunta", () => {
+    open();
+    fireEvent.click(screen.getByRole("button", { name: PROPIA }));
+    fireEvent.click(screen.getByRole("button", { name: /Volver/ }));
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("¿Cómo pagarás tus anuncios en Facebook o Google?");
+  });
+
+  it("con un link suelto no se pregunta: va directo a guardar (no hay onboarding al que volver)", () => {
+    open("");
+    expect(screen.queryByRole("button", { name: PROPIA })).toBeNull();
+    expect(screen.queryByRole("button", { name: DEPOSITO })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Volver/ })).toBeNull();
+    expect(screen.getByRole("button", { name: SI })).toBeTruthy();
+  });
+});
+
+describe("/tarjeta · pantalla de decisión (antes del formulario)", () => {
+  it("al entrar NO se ve el formulario: solo la decisión", () => {
+    openIntro();
+    expect(screen.getByText(/Tu onboarding ya se envió/)).toBeTruthy();
+    expect(document.querySelector("form")).toBeNull();
+    expect(document.querySelector("input")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Guardar de forma segura/ })).toBeNull();
+    expect(screen.getByRole("button", { name: SI })).toBeTruthy();
+  });
+
+  it("muestra un resumen con el total de hoy en $0 y dice que las plataformas piden una tarjeta guardada", () => {
+    openIntro();
+    const resumen = screen.getByRole("region", { name: "Resumen" });
+    expect(resumen.textContent).toMatch(/Primer mes/);
+    expect(resumen.textContent).toMatch(/Total a pagar hoy/);
+    expect(resumen.textContent).toMatch(/\$0.*Total a pagar hoy.*\$0/);
+    expect(resumen.textContent).toMatch(/Facebook y Google necesitan una tarjeta guardada/);
+  });
+
+  it("«Sí, quiero guardar la tarjeta ahora» va marcado como recomendado y dice por qué", () => {
+    openIntro();
+    const opcion = screen.getByRole("button", { name: SI }).parentElement!;
+    expect(opcion.textContent).toMatch(/Recomendado/);
+    expect(opcion.textContent).toMatch(/evitas mandar fotos, dictarla por teléfono o coordinar reuniones después/);
+  });
+
+  it("desde el onboarding hay dos opciones: guardar ahora y «Omitir» (después de la recomendada)", () => {
+    openIntro();
+    const si = screen.getByRole("button", { name: SI });
+    const omitir = screen.getByRole("button", { name: "Omitir" });
+    expect(si.compareDocumentPosition(omitir) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("al decir que sí aparece el formulario y desaparece la decisión", () => {
+    openIntro();
+    decirSi();
+    expect(document.querySelector("form")).not.toBeNull();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Datos de tu tarjeta");
+    expect(screen.queryByRole("button", { name: SI })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Omitir" })).toBeNull();
+    expect(screen.getByRole("region", { name: "Sellos de seguridad" })).toBeTruthy();
+    expect(window.scrollTo).toHaveBeenCalled();
+  });
+
+  it("en el formulario se puede «Volver» a decidir sin perder lo escrito", () => {
+    openIntro();
+    decirSi();
+    text("Nombre en la tarjeta", "Ana Perez");
+    fireEvent.click(screen.getByRole("button", { name: /Volver/ }));
+    expect(document.querySelector("form")).toBeNull();
+    expect(screen.getByRole("button", { name: SI })).toBeTruthy();
+    decirSi();
+    expect((screen.getByLabelText("Nombre en la tarjeta") as HTMLInputElement).value).toBe("Ana Perez");
+  });
+});
+
 describe("/tarjeta · envío", () => {
   it("no envía nada si faltan datos y marca los campos", () => {
-    open();
+    openForm();
     guardar();
     expect(fetchMock).not.toHaveBeenCalled();
     expect(screen.getAllByRole("alert").length).toBe(5);
   });
 
   it("no deja enviar un número con error de dedo ni una tarjeta vencida", () => {
-    open();
+    openForm();
     llenar();
     text(/Número de la tarjeta/, "4242424242424241");
     guardar();
@@ -127,7 +243,7 @@ describe("/tarjeta · envío", () => {
   });
 
   it("da formato mientras se escribe: grupos de 4 y MM/AA", () => {
-    open();
+    openForm();
     text(/Número de la tarjeta/, "4242424242424242");
     text("Vencimiento", "0830");
     expect((screen.getByLabelText(/Número de la tarjeta/) as HTMLInputElement).value).toBe("4242 4242 4242 4242");
@@ -136,7 +252,7 @@ describe("/tarjeta · envío", () => {
   });
 
   it("desde el onboarding manda el número sin espacios y el id del envío, y pasa a la pantalla final del onboarding", async () => {
-    open();
+    openForm();
     llenar();
     guardar();
     await waitFor(() => expect(where()).toBe(FINAL));
@@ -151,7 +267,7 @@ describe("/tarjeta · envío", () => {
   });
 
   it("nunca guarda la tarjeta en el navegador", async () => {
-    open();
+    openForm();
     llenar();
     guardar();
     await waitFor(() => expect(where()).toBe(FINAL));
@@ -160,7 +276,7 @@ describe("/tarjeta · envío", () => {
 
   it("si el servidor rechaza, muestra su mensaje y se puede reintentar", async () => {
     fetchMock.mockResolvedValueOnce({ ok: false, status: 400, json: async () => ({ error: "El número de la tarjeta no es válido" }) });
-    open();
+    openForm();
     llenar();
     guardar();
     await waitFor(() => expect(screen.getByText("El número de la tarjeta no es válido")).toBeTruthy());
@@ -171,7 +287,7 @@ describe("/tarjeta · envío", () => {
 
   it("un fallo de red sale en español", async () => {
     fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
-    open();
+    openForm();
     llenar();
     guardar();
     await waitFor(() => expect(screen.getByText(/No pudimos guardar tus datos/)).toBeTruthy());
@@ -179,37 +295,68 @@ describe("/tarjeta · envío", () => {
 });
 
 describe("/tarjeta · Omitir", () => {
-  it("desde el onboarding hay un botón «Omitir» al final, debajo de «Guardar»", () => {
-    open();
-    const omitir = screen.getByRole("button", { name: "Omitir" });
-    const guardarBtn = screen.getByRole("button", { name: /Guardar de forma segura/ });
-    expect(guardarBtn.compareDocumentPosition(omitir) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  it("«Omitir» no sale directo: abre un aviso que explica qué implica y ofrece guardar la tarjeta", () => {
+    openIntro();
+    omitir();
+    const aviso = screen.getByRole("alertdialog");
+    expect(aviso.textContent).toMatch(/¿Seguro que quieres omitir\?/);
+    expect(aviso.textContent).toMatch(/aceptas que la agregarás por tu cuenta/);
+    expect(aviso.textContent).toMatch(/reunirte con Daniel/);
+    expect(aviso.textContent).toMatch(/Facebook o Google/);
+    expect(screen.getByRole("button", { name: "Sí, guardar mi tarjeta ahora" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Omitir de todos modos" })).toBeTruthy();
+    expect(where()).toBe("/tarjeta"); // todavía no salió
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("«Omitir» lleva a la pantalla final del onboarding sin enviar ni guardar nada (aunque haya datos escritos)", () => {
-    open();
-    llenar();
-    fireEvent.click(screen.getByRole("button", { name: "Omitir" }));
+  it("en el aviso, «Omitir de todos modos» lleva a la pantalla final del onboarding sin enviar ni guardar nada", () => {
+    openIntro();
+    omitir();
+    fireEvent.click(screen.getByRole("button", { name: "Omitir de todos modos" }));
     expect(where()).toBe(FINAL);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("«Omitir» no exige llenar nada", () => {
-    open();
-    fireEvent.click(screen.getByRole("button", { name: "Omitir" }));
+  it("en el aviso, «Sí, guardar mi tarjeta ahora» cierra el aviso y muestra el formulario", () => {
+    openIntro();
+    omitir();
+    fireEvent.click(screen.getByRole("button", { name: "Sí, guardar mi tarjeta ahora" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(document.querySelector("form")).not.toBeNull();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Datos de tu tarjeta");
+    expect(where()).toBe("/tarjeta");
+  });
+
+  it("cerrar el aviso con Esc deja a la persona en la decisión (no omite)", () => {
+    openIntro();
+    omitir();
+    fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "Escape" });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.getByRole("button", { name: SI })).toBeTruthy();
+    expect(where()).toBe("/tarjeta");
+  });
+
+  it("quien vuelve atrás desde el formulario y omite no manda lo que había escrito", () => {
+    openIntro();
+    decirSi();
+    llenar();
+    fireEvent.click(screen.getByRole("button", { name: /Volver/ }));
+    omitir();
+    fireEvent.click(screen.getByRole("button", { name: "Omitir de todos modos" }));
     expect(where()).toBe(FINAL);
-    expect(screen.queryAllByRole("alert")).toHaveLength(0);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("con un link suelto (sin onboarding) no hay «Omitir»: no hay nada a dónde volver", () => {
     open("");
+    expect(screen.getByRole("button", { name: SI })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Omitir" })).toBeNull();
   });
 });
 
 describe("/tarjeta · sin el onboarding", () => {
   it("un link suelto pide además el WhatsApp y lo manda para encontrar al contacto", async () => {
-    open("");
+    openForm("");
     expect(screen.queryByText(/Tu onboarding ya se envió/)).toBeNull();
     llenar();
     guardar(); // falta el WhatsApp
@@ -225,13 +372,13 @@ describe("/tarjeta · sin el onboarding", () => {
   });
 
   it("un id inválido en el link se ignora y se pide el WhatsApp", () => {
-    open("?s=no-es-un-uuid");
+    openForm("?s=no-es-un-uuid");
     expect(document.querySelector('input[type="tel"]')).not.toBeNull();
   });
 
   it("si el servidor no reconoce el envío del onboarding (vencido), aparece el WhatsApp sin perder lo escrito", async () => {
     fetchMock.mockResolvedValueOnce({ ok: false, status: 400, json: async () => ({ error: "Escribe tu número de WhatsApp para saber de quién es la tarjeta.", code: "needs_phone" }) });
-    open();
+    openForm();
     expect(document.querySelector('input[type="tel"]')).toBeNull();
     llenar();
     guardar();

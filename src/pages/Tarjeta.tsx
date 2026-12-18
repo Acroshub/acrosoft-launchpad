@@ -1,8 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Ban, Check, CircleDollarSign, Lock, Loader2, ShieldCheck, Timer, type LucideIcon } from "lucide-react";
+import { ArrowLeft, Ban, Check, ChevronRight, CircleDollarSign, Lock, Loader2, ShieldCheck, Timer, type LucideIcon } from "lucide-react";
 import AcrosoftLogo from "@/components/shared/AcrosoftLogo";
 import PhoneInput from "@/components/shared/PhoneInput";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import { addNoindex } from "@/lib/noindex";
 import { cn } from "@/lib/utils";
@@ -15,8 +18,15 @@ import {
 // una foto o dictarla por teléfono. NO es una compra ni un pago a Acros Software (el primer mes de servicio sigue siendo $0): no se cobra nada.
 // Solo se piden los datos de la tarjeta. De quién es se sabe por el contacto del onboarding: al enviarlo, /onboarding-acros lleva aquí con
 // `?s=<id del envío>`. Sin ese id (link suelto o vencido) se pide además el WhatsApp para encontrar al contacto.
-// Desde el onboarding, esta pantalla termina de dos formas: «Guardar de forma segura» u «Omitir». En ambos casos se pasa a la pantalla final del
-// onboarding (/onboarding-acros?listo=1, la de «¡Información recibida!»). Omitir no manda ni guarda nada.
+// Tres pantallas, y el formulario solo aparece al final y si la persona lo decide:
+//   1. «¿Cómo pagarás tus anuncios?» (solo desde el onboarding): «Yo pagaré con mi tarjeta» sigue; «Prefiero depositar a Acros Software» no pide
+//      tarjeta y pasa a la pantalla final del onboarding.
+//   2. Decisión: garantías, resumen «Total hoy $0» y dos botones: «Sí, quiero guardar la tarjeta ahora» (recomendado) u «Omitir». Omitir no
+//      sale directo: abre un aviso («¿Seguro?») que da otra oportunidad de guardarla.
+//   3. El formulario.
+// Desde el onboarding se termina guardando, omitiendo o eligiendo depositar: en los tres casos se pasa a la pantalla final del onboarding
+// (/onboarding-acros?listo=1, la de «¡Información recibida!»). Omitir y depositar no mandan ni guardan nada.
+// Con un link suelto (sin onboarding) se empieza en la pantalla 2, sin «Omitir».
 // Los datos viajan por HTTPS a la Edge Function card-submit, que los cifra (AES-256-GCM) y los guarda en la cuenta del superadmin
 // (CRM › Tarjetas). Nada de la tarjeta se guarda en el navegador (ni localStorage ni cookies) ni se manda a ninguna herramienta de seguimiento.
 const PAGE_TITLE = "Método de pago para tus anuncios | Acros Software";
@@ -77,6 +87,40 @@ const TrustItem = ({ icon: Icon, title, sub }: { icon: LucideIcon; title: string
   </li>
 );
 
+/** Una de las dos opciones de «¿cómo pagarás tus anuncios?». */
+const Choice = ({ title, onClick, children }: { title: string; onClick: () => void; children: React.ReactNode }) => (
+  <button type="button" onClick={onClick}
+    className="group flex w-full items-center gap-4 rounded-2xl border-2 bg-white p-5 text-left shadow-sm transition hover:border-teal-700 hover:shadow-md active:scale-[0.99]">
+    <span className="min-w-0 flex-1">
+      <span className="block text-base font-bold text-foreground">{title}</span>
+      <span className="mt-1 block text-sm leading-snug text-muted-foreground">{children}</span>
+    </span>
+    <ChevronRight aria-hidden className="h-5 w-5 shrink-0 text-muted-foreground transition group-hover:text-teal-700" />
+  </button>
+);
+
+const BackButton = ({ onClick, disabled }: { onClick: () => void; disabled?: boolean }) => (
+  <button type="button" onClick={onClick} disabled={disabled}
+    className="-ml-1 inline-flex items-center gap-1 rounded-lg px-1 py-1 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50">
+    <ArrowLeft className="h-4 w-4" strokeWidth={2.25} /> Volver
+  </button>
+);
+
+/** Sellos de seguridad y nota de borrado (se ven en los dos pasos). */
+const Seals = () => (
+  <section aria-label="Sellos de seguridad" className="space-y-4">
+    <ul className="grid grid-cols-4 divide-x overflow-hidden rounded-xl border bg-white">
+      <TrustItem icon={Lock} title="Conexión cifrada" sub="SSL / TLS" />
+      <TrustItem icon={ShieldCheck} title="Datos protegidos" sub="Cifrado AES-256" />
+      <TrustItem icon={Ban} title="Sin cargos" sub="No es una compra" />
+      <TrustItem icon={Timer} title="Borrado automático" sub={`${CARD_RETENTION_DAYS} días`} />
+    </ul>
+    <p className="mx-auto max-w-md text-center text-xs leading-relaxed text-muted-foreground">
+      Cuando agregamos tu tarjeta a tu cuenta publicitaria, la eliminamos de nuestro sistema. Si por algo no se hace, se borra sola a los {CARD_RETENTION_DAYS} días.
+    </p>
+  </section>
+);
+
 /** Tarjeta que se va dibujando mientras se escribe (solo en pantalla: nada sale de aquí). */
 const CardPreview = ({ v }: { v: CardFormValues }) => {
   const digits = onlyDigits(v.number);
@@ -131,6 +175,18 @@ const Tarjeta = () => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState(false);
+  // «who»: ¿cómo pagarás tus anuncios? (solo desde el onboarding). «intro»: decisión, sin formulario. «form»: el formulario, solo si la persona dice que sí.
+  const [step, setStep] = useState<"who" | "intro" | "form">(() => (submissionId ? "who" : "intro"));
+  const [confirmSkip, setConfirmSkip] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const saveNow = useRef<HTMLButtonElement>(null);
+  const firstRender = useRef(true);
+
+  useEffect(() => {
+    if (firstRender.current) { firstRender.current = false; return; }
+    window.scrollTo?.(0, 0);
+    heading.current?.focus({ preventScroll: true }); // quien usa lector de pantalla oye el nuevo título
+  }, [step]);
 
   useEffect(() => {
     document.title = PAGE_TITLE;
@@ -213,15 +269,43 @@ const Tarjeta = () => {
               </p>
               <p className="mt-6 text-xs text-muted-foreground">Ya puedes cerrar esta página.</p>
             </section>
-          ) : (
+          ) : step === "who" ? (
             <>
+              <div className="space-y-4">
+                <p className="inline-flex items-center gap-1.5 rounded-full bg-teal-700/10 px-3 py-1 text-xs font-semibold text-teal-800">
+                  <Check className="h-3.5 w-3.5" strokeWidth={3} /> Tu onboarding ya se envió · último paso
+                </p>
+                <h1 ref={heading} tabIndex={-1} className="text-balance text-3xl font-black tracking-tight text-foreground outline-none sm:text-4xl">
+                  ¿Cómo pagarás tus anuncios en Facebook o Google?
+                </h1>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2" aria-label="Facebook o Google">
+                  <PlatformLogo name="Facebook"><FacebookMark /></PlatformLogo>
+                  <PlatformLogo name="Google"><GoogleMark /></PlatformLogo>
+                </div>
+                <p className="text-base leading-relaxed text-muted-foreground">
+                  Para que tus anuncios salgan, hay que pagarlos a Facebook o Google. Elige cómo prefieres hacerlo.
+                </p>
+              </div>
+
+              <div className="space-y-3">
+                <Choice title="Yo pagaré los anuncios con mi tarjeta" onClick={() => setStep("intro")}>
+                  La guardas aquí, de forma segura, y nosotros la agregamos a tu cuenta publicitaria.
+                </Choice>
+                <Choice title="Prefiero depositar a Acros Software" onClick={() => navigate(ONBOARDING_DONE_URL)}>
+                  Tú nos depositas el dinero de los anuncios y nosotros los pagamos con nuestra tarjeta.
+                </Choice>
+              </div>
+            </>
+          ) : step === "intro" ? (
+            <>
+              {submissionId && <div><BackButton onClick={() => setStep("who")} /></div>}
               <div className="space-y-4">
                 {submissionId && (
                   <p className="inline-flex items-center gap-1.5 rounded-full bg-teal-700/10 px-3 py-1 text-xs font-semibold text-teal-800">
                     <Check className="h-3.5 w-3.5" strokeWidth={3} /> Tu onboarding ya se envió · último paso
                   </p>
                 )}
-                <h1 className="text-balance text-3xl font-black tracking-tight text-foreground sm:text-4xl">
+                <h1 ref={heading} tabIndex={-1} className="text-balance text-3xl font-black tracking-tight text-foreground outline-none sm:text-4xl">
                   Guarda tu tarjeta para pagar tus anuncios en Facebook o Google
                 </h1>
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2" aria-label="Facebook o Google">
@@ -244,6 +328,80 @@ const Tarjeta = () => {
                   Será el método de pago de tus anuncios. Cuando se paguen, el dinero va directo a Facebook o Google, no a Acros Software.
                 </Assurance>
               </ul>
+
+              {/* Como el resumen de un pedido: el total de hoy es $0, para que se vea que guardar la tarjeta no cobra nada */}
+              <section aria-label="Resumen" className="overflow-hidden rounded-2xl border-2 border-teal-700/25 bg-white shadow-sm">
+                <div className="flex items-start justify-between gap-4 px-5 py-4">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-foreground">Servicio de Acros Software</p>
+                    <p className="text-sm text-muted-foreground">Primer mes</p>
+                  </div>
+                  <p className="text-sm font-semibold tabular-nums text-foreground">$0</p>
+                </div>
+                <div className="flex items-center justify-between gap-4 border-t border-teal-700/15 bg-teal-50/70 px-5 py-4">
+                  <p className="text-base font-bold text-foreground">Total a pagar hoy</p>
+                  <p className="text-4xl font-black tabular-nums text-teal-700">$0</p>
+                </div>
+                <p className="border-t border-teal-700/15 px-5 py-3 text-xs leading-relaxed text-muted-foreground">
+                  Para pagar tus anuncios, Facebook y Google necesitan una tarjeta guardada.
+                </p>
+              </section>
+
+              <div className="space-y-3">
+                <div className="relative rounded-2xl border-2 border-teal-700 bg-white p-3 pt-5 shadow-sm">
+                  <span className="absolute -top-3 left-4 rounded-full bg-teal-700 px-3 py-0.5 text-xs font-bold text-white">Recomendado</span>
+                  <button type="button" onClick={() => setStep("form")}
+                    className="flex h-14 w-full items-center justify-center rounded-xl bg-teal-700 px-4 text-base font-bold text-white shadow-md transition hover:bg-teal-800 active:scale-[0.99]">
+                    Sí, quiero guardar la tarjeta ahora
+                  </button>
+                  <p className="mt-2.5 text-center text-xs leading-relaxed text-muted-foreground">
+                    Así evitas mandar fotos, dictarla por teléfono o coordinar reuniones después.
+                  </p>
+                </div>
+                {/* Quien no quiera dejar la tarjeta no pierde nada: el onboarding ya se envió */}
+                {submissionId && (
+                  <button type="button" onClick={() => setConfirmSkip(true)}
+                    className="flex h-12 w-full items-center justify-center rounded-xl border bg-white text-sm font-semibold text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground">
+                    Omitir
+                  </button>
+                )}
+              </div>
+
+              <Seals />
+
+              {/* Omitir no es un clic sin más: se avisa qué implica y se da otra oportunidad de guardar la tarjeta (Esc o tocar fuera = quedarse aquí) */}
+              <AlertDialog open={confirmSkip} onOpenChange={setConfirmSkip}>
+                <AlertDialogContent className="w-[calc(100%-2rem)] max-w-md rounded-2xl" onOpenAutoFocus={(e) => { e.preventDefault(); saveNow.current?.focus(); }}>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle className="text-xl font-black">¿Seguro que quieres omitir?</AlertDialogTitle>
+                    <AlertDialogDescription className="text-base leading-relaxed">
+                      Si no guardas la tarjeta ahora, aceptas que la agregarás por tu cuenta en Facebook o Google, o que tendrás que reunirte con Daniel si
+                      necesitas ayuda para configurar el método de pago.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter className="gap-2 sm:space-x-0">
+                    <AlertDialogCancel onClick={() => navigate(ONBOARDING_DONE_URL)} className="h-12 rounded-xl text-muted-foreground">
+                      Omitir de todos modos
+                    </AlertDialogCancel>
+                    <AlertDialogAction ref={saveNow} onClick={() => setStep("form")}
+                      className="h-12 rounded-xl bg-teal-700 font-bold text-white hover:bg-teal-800">
+                      Sí, guardar mi tarjeta ahora
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+            </>
+          ) : (
+            <>
+              <div className="space-y-3">
+                <BackButton onClick={() => setStep("intro")} disabled={busy} />
+                <h1 ref={heading} tabIndex={-1} className="text-balance text-3xl font-black tracking-tight text-foreground outline-none sm:text-4xl">
+                  Datos de tu tarjeta
+                </h1>
+                <p className="text-base text-muted-foreground">
+                  Total a pagar hoy: <strong className="font-bold text-teal-700">$0</strong>
+                </p>
+              </div>
 
               <form onSubmit={submit} noValidate className="space-y-5 rounded-3xl border bg-white p-5 shadow-sm sm:p-7" autoComplete="on">
                 {/* Trampa para bots (oculta a las personas y a los lectores de pantalla) */}
@@ -309,27 +467,10 @@ const Tarjeta = () => {
                   <p className="text-center text-xs leading-relaxed text-muted-foreground">
                     No se hará ningún cargo ahora. Al guardarla, autorizas a Acros Software a usar esta tarjeta como método de pago de tus anuncios.
                   </p>
-                  {/* Quien no quiera dejar la tarjeta sigue sin perder nada: el onboarding ya se envió */}
-                  {submissionId && (
-                    <button type="button" onClick={() => navigate(ONBOARDING_DONE_URL)} disabled={busy}
-                      className="mx-auto block h-11 rounded-xl px-6 text-sm font-semibold text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:opacity-50">
-                      Omitir
-                    </button>
-                  )}
                 </div>
               </form>
 
-              <section aria-label="Sellos de seguridad" className="space-y-4">
-                <ul className="grid grid-cols-4 divide-x overflow-hidden rounded-xl border bg-white">
-                  <TrustItem icon={Lock} title="Conexión cifrada" sub="SSL / TLS" />
-                  <TrustItem icon={ShieldCheck} title="Datos protegidos" sub="Cifrado AES-256" />
-                  <TrustItem icon={Ban} title="Sin cargos" sub="No es una compra" />
-                  <TrustItem icon={Timer} title="Borrado automático" sub={`${CARD_RETENTION_DAYS} días`} />
-                </ul>
-                <p className="mx-auto max-w-md text-center text-xs leading-relaxed text-muted-foreground">
-                  Cuando agregamos tu tarjeta a tu cuenta publicitaria, la eliminamos de nuestro sistema. Si por algo no se hace, se borra sola a los {CARD_RETENTION_DAYS} días.
-                </p>
-              </section>
+              <Seals />
             </>
           )}
 
