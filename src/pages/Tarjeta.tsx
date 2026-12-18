@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Ban, Check, ChevronRight, CircleDollarSign, Lock, Loader2, ShieldCheck, Timer, type LucideIcon } from "lucide-react";
+import { ArrowLeft, Ban, Check, ChevronRight, CircleDollarSign, CreditCard, Landmark, Lock, Loader2, ShieldCheck, Timer, type LucideIcon } from "lucide-react";
 import AcrosoftLogo from "@/components/shared/AcrosoftLogo";
 import PhoneInput from "@/components/shared/PhoneInput";
 import {
@@ -88,9 +88,12 @@ const TrustItem = ({ icon: Icon, title, sub }: { icon: LucideIcon; title: string
 );
 
 /** Una de las dos opciones de «¿cómo pagarás tus anuncios?». */
-const Choice = ({ title, onClick, children }: { title: string; onClick: () => void; children: React.ReactNode }) => (
+const Choice = ({ icon: Icon, title, onClick, children }: { icon: LucideIcon; title: string; onClick: () => void; children: React.ReactNode }) => (
   <button type="button" onClick={onClick}
     className="group flex w-full items-center gap-4 rounded-2xl border-2 bg-white p-5 text-left shadow-sm transition hover:border-teal-700 hover:shadow-md active:scale-[0.99]">
+    <span aria-hidden className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-700 ring-1 ring-teal-700/15 transition group-hover:bg-teal-700 group-hover:text-white">
+      <Icon className="h-6 w-6" strokeWidth={1.75} />
+    </span>
     <span className="min-w-0 flex-1">
       <span className="block text-base font-bold text-foreground">{title}</span>
       <span className="mt-1 block text-sm leading-snug text-muted-foreground">{children}</span>
@@ -310,10 +313,10 @@ const Tarjeta = () => {
               </div>
 
               <div className="space-y-3">
-                <Choice title="Yo pagaré los anuncios con mi tarjeta" onClick={() => setStep("intro")}>
+                <Choice icon={CreditCard} title="Yo pagaré los anuncios con mi tarjeta" onClick={() => setStep("intro")}>
                   La guardas aquí, de forma segura, y nosotros la agregamos a tu cuenta publicitaria.
                 </Choice>
-                <Choice title="Prefiero depositar a Acros Software" onClick={() => finish("deposit")}>
+                <Choice icon={Landmark} title="Prefiero depositar a Acros Software" onClick={() => finish("deposit")}>
                   Tú nos depositas el dinero de los anuncios y nosotros los pagamos con nuestra tarjeta.
                 </Choice>
               </div>
