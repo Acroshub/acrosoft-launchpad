@@ -222,7 +222,7 @@ const Tarjeta = () => {
                   </p>
                 )}
                 <h1 className="text-balance text-3xl font-black tracking-tight text-foreground sm:text-4xl">
-                  Agrega tu tarjeta para pagar tus anuncios en Facebook o Google
+                  Guarda tu tarjeta para pagar tus anuncios en Facebook o Google
                 </h1>
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2" aria-label="Facebook o Google">
                   <PlatformLogo name="Facebook"><FacebookMark /></PlatformLogo>

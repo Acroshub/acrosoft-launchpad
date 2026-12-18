@@ -47,7 +47,7 @@ const llenar = () => {
 describe("/tarjeta · contenido", () => {
   it("el título dice que es para pagar anuncios en Facebook o Google, con sus logos", () => {
     open();
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Agrega tu tarjeta para pagar tus anuncios en Facebook o Google");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Guarda tu tarjeta para pagar tus anuncios en Facebook o Google");
     const logos = screen.getByLabelText("Facebook o Google");
     expect(logos.textContent).toMatch(/Facebook/);
     expect(logos.textContent).toMatch(/Google/);
