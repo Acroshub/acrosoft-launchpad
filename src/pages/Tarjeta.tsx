@@ -19,14 +19,14 @@ import {
 // Solo se piden los datos de la tarjeta. De quién es se sabe por el contacto del onboarding: al enviarlo, /onboarding-acros lleva aquí con
 // `?s=<id del envío>`. Sin ese id (link suelto o vencido) se pide además el WhatsApp para encontrar al contacto.
 // Tres pantallas, y el formulario solo aparece al final y si la persona lo decide:
-//   1. «¿Cómo pagarás tus anuncios?» (solo desde el onboarding): «Yo pagaré con mi tarjeta» sigue; «Prefiero depositar a Acros Software» no pide
-//      tarjeta y pasa a la pantalla final del onboarding.
-//   2. Decisión: garantías, resumen «Total hoy $0» y dos botones: «Sí, quiero guardar la tarjeta ahora» (recomendado) u «Omitir». Omitir no
+//   1. «¿Cómo pagarás tus anuncios?»: «Yo pagaré con mi tarjeta» sigue; «Prefiero depositar a Acros Software» no pide tarjeta y termina.
+//   2. Decisión: garantías y dos botones: «Sí, quiero guardar la tarjeta ahora» (recomendado) u «Omitir». Omitir no
 //      sale directo: abre un aviso («¿Seguro?») que da otra oportunidad de guardarla.
 //   3. El formulario.
-// Desde el onboarding se termina guardando, omitiendo o eligiendo depositar: en los tres casos se pasa a la pantalla final del onboarding
-// (/onboarding-acros?listo=1, la de «¡Información recibida!»). Omitir y depositar no mandan ni guardan nada.
-// Con un link suelto (sin onboarding) se empieza en la pantalla 2, sin «Omitir».
+// Se termina guardando, omitiendo o eligiendo depositar. Desde el onboarding, en los tres casos se pasa a su pantalla final
+// (/onboarding-acros?listo=1, la de «¡Información recibida!»); con un link suelto, a una pantalla de cierre de esta misma página.
+// Omitir y depositar no mandan ni guardan nada. El recorrido es el mismo con o sin onboarding; solo cambia el aviso «Tu onboarding ya se
+// envió», que el WhatsApp se pide solo sin onboarding y cómo se cierra.
 // Los datos viajan por HTTPS a la Edge Function card-submit, que los cifra (AES-256-GCM) y los guarda en la cuenta del superadmin
 // (CRM › Tarjetas). Nada de la tarjeta se guarda en el navegador (ni localStorage ni cookies) ni se manda a ninguna herramienta de seguimiento.
 const PAGE_TITLE = "Método de pago para tus anuncios | Acros Software";
@@ -159,6 +159,22 @@ const inputCls = "h-11 rounded-xl";
 /** Etiqueta corta de la marca dentro del campo del número (el nombre completo no cabe en el celular). */
 const SHORT_BRAND: Record<string, string> = { visa: "Visa", mastercard: "Mastercard", amex: "Amex", discover: "Discover", other: "" };
 
+type Ending = "saved" | "skipped" | "deposit";
+const ENDINGS: Record<Ending, { title: string; body: React.ReactNode }> = {
+  saved: {
+    title: "¡Listo, guardamos tu tarjeta!",
+    body: <>Nosotros nos encargamos de agregarla a tu cuenta publicitaria. <strong className="font-semibold text-foreground">No se hizo ningún cargo.</strong></>,
+  },
+  skipped: {
+    title: "Está bien, no guardamos tu tarjeta",
+    body: <>Cuando quieras dejarla, vuelve a abrir este enlace. <strong className="font-semibold text-foreground">No se hizo ningún cargo.</strong></>,
+  },
+  deposit: {
+    title: "Perfecto, no necesitas dejar tu tarjeta",
+    body: <>Pagarás los anuncios depositando a Acros Software.</>,
+  },
+};
+
 const Tarjeta = () => {
   const navigate = useNavigate();
   // Viene del onboarding si trae el id de su envío (?s=…). Si no, o si el servidor lo rechaza, se pide el WhatsApp.
@@ -174,9 +190,10 @@ const Tarjeta = () => {
   const [trap, setTrap] = useState(""); // trampa para bots: una persona nunca lo ve ni lo llena
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [done, setDone] = useState(false);
-  // «who»: ¿cómo pagarás tus anuncios? (solo desde el onboarding). «intro»: decisión, sin formulario. «form»: el formulario, solo si la persona dice que sí.
-  const [step, setStep] = useState<"who" | "intro" | "form">(() => (submissionId ? "who" : "intro"));
+  // Cómo terminó, solo con un link suelto (desde el onboarding se pasa a su pantalla final): guardó, omitió o prefirió depositar.
+  const [ending, setEnding] = useState<Ending | null>(null);
+  // «who»: ¿cómo pagarás tus anuncios? «intro»: decisión, sin formulario. «form»: el formulario, solo si la persona dice que sí.
+  const [step, setStep] = useState<"who" | "intro" | "form">("who");
   const [confirmSkip, setConfirmSkip] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const saveNow = useRef<HTMLButtonElement>(null);
@@ -206,6 +223,13 @@ const Tarjeta = () => {
   const blur = (k: CardFormField) => setTouched((t) => ({ ...t, [k]: true }));
   const err = (k: CardFormField) => (touched[k] ? errors[k] : undefined);
 
+  /** Fin del recorrido. Desde el onboarding sigue su pantalla final; con un link suelto, la de esta página. */
+  const finish = (how: Ending) => {
+    if (submissionId) { navigate(ONBOARDING_DONE_URL); return; }
+    setEnding(how);
+    window.scrollTo?.(0, 0);
+  };
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
@@ -232,9 +256,7 @@ const Tarjeta = () => {
       }
       if (!res.ok || !json?.ok) throw new Error(json?.error ?? SEND_ERROR);
       setForm(EMPTY_CARD_FORM); // la tarjeta no se queda en pantalla ni en memoria
-      // Desde el onboarding, lo que sigue es su pantalla final; con un link suelto, la confirmación de esta página.
-      if (submissionId) navigate(ONBOARDING_DONE_URL);
-      else { setDone(true); window.scrollTo({ top: 0 }); }
+      finish("saved");
     } catch (err) {
       // Un fallo de red llega como TypeError en inglés («Failed to fetch»): se muestra el mensaje en español.
       setError(err instanceof Error && !(err instanceof TypeError) && err.message ? err.message : SEND_ERROR);
@@ -258,23 +280,23 @@ const Tarjeta = () => {
 
       <main className="container mx-auto px-4 py-8 sm:py-12">
         <div className="mx-auto max-w-xl space-y-7">
-          {done ? (
+          {ending ? (
             <section className="rounded-3xl border bg-white px-6 py-12 text-center shadow-sm" aria-live="polite">
               <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-teal-700 text-white">
                 <Check className="h-8 w-8" strokeWidth={2.5} />
               </div>
-              <h1 className="mt-6 text-2xl font-black tracking-tight text-foreground">¡Listo, guardamos tu tarjeta!</h1>
-              <p className="mx-auto mt-3 max-w-sm text-base leading-relaxed text-muted-foreground">
-                Nosotros nos encargamos de agregarla a tu cuenta publicitaria. <strong className="font-semibold text-foreground">No se hizo ningún cargo.</strong>
-              </p>
+              <h1 className="mt-6 text-2xl font-black tracking-tight text-foreground">{ENDINGS[ending].title}</h1>
+              <p className="mx-auto mt-3 max-w-sm text-base leading-relaxed text-muted-foreground">{ENDINGS[ending].body}</p>
               <p className="mt-6 text-xs text-muted-foreground">Ya puedes cerrar esta página.</p>
             </section>
           ) : step === "who" ? (
             <>
               <div className="space-y-4">
-                <p className="inline-flex items-center gap-1.5 rounded-full bg-teal-700/10 px-3 py-1 text-xs font-semibold text-teal-800">
-                  <Check className="h-3.5 w-3.5" strokeWidth={3} /> Tu onboarding ya se envió · último paso
-                </p>
+                {submissionId && (
+                  <p className="inline-flex items-center gap-1.5 rounded-full bg-teal-700/10 px-3 py-1 text-xs font-semibold text-teal-800">
+                    <Check className="h-3.5 w-3.5" strokeWidth={3} /> Tu onboarding ya se envió · último paso
+                  </p>
+                )}
                 <h1 ref={heading} tabIndex={-1} className="text-balance text-3xl font-black tracking-tight text-foreground outline-none sm:text-4xl">
                   ¿Cómo pagarás tus anuncios en Facebook o Google?
                 </h1>
@@ -291,14 +313,14 @@ const Tarjeta = () => {
                 <Choice title="Yo pagaré los anuncios con mi tarjeta" onClick={() => setStep("intro")}>
                   La guardas aquí, de forma segura, y nosotros la agregamos a tu cuenta publicitaria.
                 </Choice>
-                <Choice title="Prefiero depositar a Acros Software" onClick={() => navigate(ONBOARDING_DONE_URL)}>
+                <Choice title="Prefiero depositar a Acros Software" onClick={() => finish("deposit")}>
                   Tú nos depositas el dinero de los anuncios y nosotros los pagamos con nuestra tarjeta.
                 </Choice>
               </div>
             </>
           ) : step === "intro" ? (
             <>
-              {submissionId && <div><BackButton onClick={() => setStep("who")} /></div>}
+              <div><BackButton onClick={() => setStep("who")} /></div>
               <div className="space-y-4">
                 {submissionId && (
                   <p className="inline-flex items-center gap-1.5 rounded-full bg-teal-700/10 px-3 py-1 text-xs font-semibold text-teal-800">
@@ -329,24 +351,6 @@ const Tarjeta = () => {
                 </Assurance>
               </ul>
 
-              {/* Como el resumen de un pedido: el total de hoy es $0, para que se vea que guardar la tarjeta no cobra nada */}
-              <section aria-label="Resumen" className="overflow-hidden rounded-2xl border-2 border-teal-700/25 bg-white shadow-sm">
-                <div className="flex items-start justify-between gap-4 px-5 py-4">
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-foreground">Servicio de Acros Software</p>
-                    <p className="text-sm text-muted-foreground">Primer mes</p>
-                  </div>
-                  <p className="text-sm font-semibold tabular-nums text-foreground">$0</p>
-                </div>
-                <div className="flex items-center justify-between gap-4 border-t border-teal-700/15 bg-teal-50/70 px-5 py-4">
-                  <p className="text-base font-bold text-foreground">Total a pagar hoy</p>
-                  <p className="text-4xl font-black tabular-nums text-teal-700">$0</p>
-                </div>
-                <p className="border-t border-teal-700/15 px-5 py-3 text-xs leading-relaxed text-muted-foreground">
-                  Para pagar tus anuncios, Facebook y Google necesitan una tarjeta guardada.
-                </p>
-              </section>
-
               <div className="space-y-3">
                 <div className="relative rounded-2xl border-2 border-teal-700 bg-white p-3 pt-5 shadow-sm">
                   <span className="absolute -top-3 left-4 rounded-full bg-teal-700 px-3 py-0.5 text-xs font-bold text-white">Recomendado</span>
@@ -358,13 +362,11 @@ const Tarjeta = () => {
                     Así evitas mandar fotos, dictarla por teléfono o coordinar reuniones después.
                   </p>
                 </div>
-                {/* Quien no quiera dejar la tarjeta no pierde nada: el onboarding ya se envió */}
-                {submissionId && (
-                  <button type="button" onClick={() => setConfirmSkip(true)}
-                    className="flex h-12 w-full items-center justify-center rounded-xl border bg-white text-sm font-semibold text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground">
-                    Omitir
-                  </button>
-                )}
+                {/* Quien no quiera dejar la tarjeta no pierde nada (el onboarding, si lo hubo, ya se envió) */}
+                <button type="button" onClick={() => setConfirmSkip(true)}
+                  className="flex h-12 w-full items-center justify-center rounded-xl border bg-white text-sm font-semibold text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground">
+                  Omitir
+                </button>
               </div>
 
               <Seals />
@@ -380,7 +382,7 @@ const Tarjeta = () => {
                     </AlertDialogDescription>
                   </AlertDialogHeader>
                   <AlertDialogFooter className="gap-2 sm:space-x-0">
-                    <AlertDialogCancel onClick={() => navigate(ONBOARDING_DONE_URL)} className="h-12 rounded-xl text-muted-foreground">
+                    <AlertDialogCancel onClick={() => finish("skipped")} className="h-12 rounded-xl text-muted-foreground">
                       Omitir de todos modos
                     </AlertDialogCancel>
                     <AlertDialogAction ref={saveNow} onClick={() => setStep("form")}
@@ -398,9 +400,6 @@ const Tarjeta = () => {
                 <h1 ref={heading} tabIndex={-1} className="text-balance text-3xl font-black tracking-tight text-foreground outline-none sm:text-4xl">
                   Datos de tu tarjeta
                 </h1>
-                <p className="text-base text-muted-foreground">
-                  Total a pagar hoy: <strong className="font-bold text-teal-700">$0</strong>
-                </p>
               </div>
 
               <form onSubmit={submit} noValidate className="space-y-5 rounded-3xl border bg-white p-5 shadow-sm sm:p-7" autoComplete="on">

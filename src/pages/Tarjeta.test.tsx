@@ -154,12 +154,15 @@ describe("/tarjeta · ¿cómo pagarás tus anuncios? (primera pantalla desde el 
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("¿Cómo pagarás tus anuncios en Facebook o Google?");
   });
 
-  it("con un link suelto no se pregunta: va directo a guardar (no hay onboarding al que volver)", () => {
+  it("con un link suelto el recorrido es el mismo, solo sin el aviso del onboarding", () => {
     open("");
-    expect(screen.queryByRole("button", { name: PROPIA })).toBeNull();
-    expect(screen.queryByRole("button", { name: DEPOSITO })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Volver/ })).toBeNull();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("¿Cómo pagarás tus anuncios en Facebook o Google?");
+    expect(screen.queryByText(/Tu onboarding ya se envió/)).toBeNull();
+    expect(screen.getByRole("button", { name: PROPIA })).toBeTruthy();
+    expect(screen.getByRole("button", { name: DEPOSITO })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: PROPIA }));
     expect(screen.getByRole("button", { name: SI })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Omitir" })).toBeTruthy();
   });
 });
 
@@ -173,13 +176,15 @@ describe("/tarjeta · pantalla de decisión (antes del formulario)", () => {
     expect(screen.getByRole("button", { name: SI })).toBeTruthy();
   });
 
-  it("muestra un resumen con el total de hoy en $0 y dice que las plataformas piden una tarjeta guardada", () => {
+  it("no muestra un resumen de compra ni «Total a pagar hoy $0» (daba a entender un cobro automático del servicio)", () => {
     openIntro();
-    const resumen = screen.getByRole("region", { name: "Resumen" });
-    expect(resumen.textContent).toMatch(/Primer mes/);
-    expect(resumen.textContent).toMatch(/Total a pagar hoy/);
-    expect(resumen.textContent).toMatch(/\$0.*Total a pagar hoy.*\$0/);
-    expect(resumen.textContent).toMatch(/Facebook y Google necesitan una tarjeta guardada/);
+    expect(screen.queryByRole("region", { name: "Resumen" })).toBeNull();
+    expect(document.body.textContent).not.toMatch(/Total a pagar|Servicio de Acros Software|Primer mes/);
+  });
+
+  it("el formulario tampoco muestra «Total a pagar hoy»", () => {
+    openForm();
+    expect(document.body.textContent).not.toMatch(/Total a pagar/);
   });
 
   it("«Sí, quiero guardar la tarjeta ahora» va marcado como recomendado y dice por qué", () => {
@@ -347,10 +352,30 @@ describe("/tarjeta · Omitir", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("con un link suelto (sin onboarding) no hay «Omitir»: no hay nada a dónde volver", () => {
+  it("con un link suelto también hay «Omitir» con su aviso, y al confirmar se cierra en esta misma página sin enviar nada", () => {
+    openIntro("");
+    omitir();
+    expect(screen.getByRole("alertdialog").textContent).toMatch(/¿Seguro que quieres omitir\?/);
+    fireEvent.click(screen.getByRole("button", { name: "Omitir de todos modos" }));
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Está bien, no guardamos tu tarjeta");
+    expect(where()).toBe("/tarjeta"); // no hay pantalla final del onboarding a la que ir
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("con un link suelto, «Sí, guardar mi tarjeta ahora» del aviso abre el formulario (pide además el WhatsApp)", () => {
+    openIntro("");
+    omitir();
+    fireEvent.click(screen.getByRole("button", { name: "Sí, guardar mi tarjeta ahora" }));
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Datos de tu tarjeta");
+    expect(document.querySelector('input[type="tel"]')).not.toBeNull();
+  });
+
+  it("con un link suelto, «Prefiero depositar a Acros Software» se cierra en esta misma página sin pedir tarjeta", () => {
     open("");
-    expect(screen.getByRole("button", { name: SI })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Omitir" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: DEPOSITO }));
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Perfecto, no necesitas dejar tu tarjeta");
+    expect(document.querySelector("form")).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 
