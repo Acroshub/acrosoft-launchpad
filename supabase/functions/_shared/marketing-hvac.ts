@@ -1,12 +1,12 @@
 /**
  * Lógica pura de la landing /marketing-hvac (copia de /marketing-tree para negocios de HVAC): constantes propias (formulario del CRM, etiqueta,
- * etiquetas del split test, custom_data del Lead). La validación del pedido, los datos que se guardan y el parseo de variante/visitante son los MISMOS que los
+ * etiquetas del split test). La validación del pedido, los datos que se guardan y el parseo de variante/visitante son los MISMOS que los
  * de /marketing-tree (`marketing-tree.ts`): el formulario es idéntico. Sin red ni Supabase para poder probarla con `deno test`.
  */
 import type { MarketingTreeVariant } from "./marketing-tree.ts";
 
 export {
-  MARKETING_TREE_DEDUPE_DAYS as MARKETING_HVAC_DEDUPE_DAYS, MARKETING_TREE_PIXEL_ID as MARKETING_HVAC_PIXEL_ID, MT_FIELD,
+  MARKETING_TREE_DEDUPE_DAYS as MARKETING_HVAC_DEDUPE_DAYS, MT_FIELD,
   buildSubmissionData, parseMarketingTreeRequest as parseMarketingHvacRequest, parseVariant, parseVisitorId,
 } from "./marketing-tree.ts";
 
@@ -20,14 +20,4 @@ export const variantTag = (v: MarketingTreeVariant): string => `${VARIANT_TAG_PR
 export function withVariantTag(tags: string[], variant: MarketingTreeVariant | null): string[] {
   if (!variant || tags.some((t) => t.startsWith(VARIANT_TAG_PREFIX))) return tags;
   return [...tags, variantTag(variant)];
-}
-
-/** `custom_data` del Lead: igual a `marketingHvacEventParams` del front (un test lo verifica) para que navegador y servidor cuenten lo mismo. */
-export function marketingHvacLeadCustomData(variant: MarketingTreeVariant | null): Record<string, unknown> {
-  return {
-    content_name: "Marketing para negocios de HVAC · 1 mes gratis",
-    content_ids: [MARKETING_HVAC_SLUG],
-    content_category: "marketing",
-    ...(variant ? { ab_variant: variant } : {}),
-  };
 }

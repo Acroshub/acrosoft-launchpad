@@ -1,6 +1,5 @@
-import {
-  MARKETING_TREE_PIXEL_ID, MARKETING_TREE_WHATSAPP, buildMarketingTreeBody,
-} from "./marketingTreeConfig";
+import { MARKETING_TREE_WHATSAPP, buildMarketingTreeBody } from "./marketingTreeConfig";
+import { WEBSITE_HVAC_PIXEL_ID } from "./websiteHvacConfig";
 import type { MarketingLanding, MarketingTreeForm, MarketingTreeVariant } from "./marketingTreeConfig";
 
 // Configuración de la landing /marketing-hvac: copia de /marketing-tree para dueños de negocios de HVAC (aire acondicionado y calefacción) en
@@ -11,8 +10,13 @@ import type { MarketingLanding, MarketingTreeForm, MarketingTreeVariant } from "
 export const MARKETING_HVAC_SLUG = "marketing-hvac";
 export const MARKETING_HVAC_FN = "marketing-hvac-request";
 
-/** Pixel de Meta: el mismo que /marketing-tree (la Conversions API usa el token de ese pixel). Los eventos se distinguen por `content_ids`. */
-export const MARKETING_HVAC_PIXEL_ID: string = MARKETING_TREE_PIXEL_ID;
+/**
+ * Pixel de Meta de HVAC (4563434847244973): el mismo de /website-hvac, así todo el público de dueños de HVAC queda en un solo pixel y NO se mezcla con el de tree
+ * service / termite (el de /marketing-tree). Las dos landings de HVAC se distinguen por `content_ids` (marketing-hvac vs. website-hvac).
+ * Eventos del navegador: PageView y ViewContent al cargar, Lead al guardar el formulario (pedido nuevo) y Contact cuando la persona toca «Confirmar» por
+ * WhatsApp. SIN Conversions API por ahora (decisión de Daniel, 2026-12-18): la Edge Function no manda nada a Meta.
+ */
+export const MARKETING_HVAC_PIXEL_ID: string = WEBSITE_HVAC_PIXEL_ID;
 
 /** Filas de la tabla comparativa: las mismas que en /marketing-tree (hablan de la agencia, no del nicho). */
 export { MARKETING_TREE_COMPARISON as MARKETING_HVAC_COMPARISON } from "./marketingTreeConfig";
@@ -53,4 +57,5 @@ export const MARKETING_HVAC_LANDING: MarketingLanding = {
   businessPlaceholder: "Ej: Ramírez Heating & Air",
   eventParams: marketingHvacEventParams,
   whatsappUrl: marketingHvacWhatsappUrl,
+  contactEvent: true,
 };

@@ -1,6 +1,6 @@
 import { assert, assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import {
-  MARKETING_HVAC_SLUG, MARKETING_HVAC_TAG, buildSubmissionData, marketingHvacLeadCustomData, parseMarketingHvacRequest, parseVariant, variantTag,
+  MARKETING_HVAC_SLUG, MARKETING_HVAC_TAG, buildSubmissionData, parseMarketingHvacRequest, parseVariant, variantTag,
   withVariantTag,
 } from "./marketing-hvac.ts";
 
@@ -31,9 +31,4 @@ Deno.test("split test: etiqueta la primera versión que vio y solo acepta las do
   assertEquals(withVariantTag(["marketing-hvac"], null), ["marketing-hvac"]);
   // Una etiqueta de la versión de tree service no cuenta como la de HVAC.
   assertEquals(withVariantTag(["marketing-tree-v-normal"], "pasos"), ["marketing-tree-v-normal", "marketing-hvac-v-pasos"]);
-});
-
-Deno.test("el Lead lleva el contenido de HVAC y la versión", () => {
-  assertEquals(marketingHvacLeadCustomData(null).content_ids, ["marketing-hvac"]);
-  assertEquals(marketingHvacLeadCustomData("pasos").ab_variant, "pasos");
 });

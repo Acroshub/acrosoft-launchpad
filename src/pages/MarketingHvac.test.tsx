@@ -85,6 +85,42 @@ describe("/marketing-hvac", () => {
     expect(px.track.mock.calls.find((c) => c[0] === "ViewContent")?.[1]).toMatchObject({ content_ids: ["marketing-hvac"] });
   });
 
+  it("usa el pixel de HVAC (el de /website-hvac), nunca el de tree service, y no manda nada a la Conversions API", async () => {
+    const HVAC_PIXEL = "4563434847244973";
+    render(<MarketingHvac />);
+    expect(px.init).toHaveBeenCalledWith(HVAC_PIXEL);
+    expect(px.init).not.toHaveBeenCalledWith("1013028214851437");
+    abrir();
+    llenar();
+    fireEvent.click(enviar());
+    await screen.findByTestId("marketing-pedido-recibido");
+    await waitFor(() => expect(px.track.mock.calls.filter((c) => c[0] === "Lead")).toHaveLength(1));
+    // PageView, ViewContent y Lead: todos van SOLO a ese pixel (4.º argumento).
+    for (const nombre of ["PageView", "ViewContent", "Lead"]) {
+      expect(px.track.mock.calls.find((c) => c[0] === nombre)?.[3], nombre).toBe(HVAC_PIXEL);
+    }
+    // Sin Conversions API: el servidor recibe el pedido, no hay llamadas a Meta desde el navegador.
+    expect(fetchMock.mock.calls.every(([url]) => String(url).includes("/functions/v1/marketing-hvac-request"))).toBe(true);
+  });
+
+  it("Contact: sale una sola vez, cuando toca «Confirmar» por WhatsApp (no al guardar el formulario)", async () => {
+    render(<MarketingHvac />);
+    abrir();
+    llenar();
+    fireEvent.click(enviar());
+    await screen.findByTestId("marketing-pedido-recibido");
+    expect(px.track.mock.calls.filter((c) => c[0] === "Contact")).toHaveLength(0);
+
+    const wa = screen.getByTestId("confirmar-whatsapp");
+    wa.addEventListener("click", (e) => e.preventDefault()); // jsdom no abre pestañas
+    fireEvent.click(wa);
+    fireEvent.click(wa); // «¿No se abrió?»: otro toque no repite el evento
+    const contactos = px.track.mock.calls.filter((c) => c[0] === "Contact");
+    expect(contactos).toHaveLength(1);
+    expect(contactos[0][1]).toMatchObject({ content_ids: ["marketing-hvac"], content_category: "marketing" });
+    expect(contactos[0][3]).toBe("4563434847244973");
+  });
+
   it("un WhatsApp repetido (already) no manda Lead", async () => {
     fetchMock.mockResolvedValue({ status: 200, json: async () => ({ ok: true, already: true }) });
     render(<MarketingHvac />);

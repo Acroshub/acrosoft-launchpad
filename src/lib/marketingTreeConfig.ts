@@ -99,6 +99,8 @@ export interface MarketingLanding {
   businessPlaceholder: string;
   eventParams: (variant?: MarketingTreeVariant) => Record<string, unknown>;
   whatsappUrl: (f: MarketingTreeForm) => string;
+  /** Manda el evento Contact del pixel cuando la persona toca «Confirmar» por WhatsApp (una vez). Tree y termite no lo usan. */
+  contactEvent?: boolean;
 }
 
 export const MARKETING_TREE_LANDING: MarketingLanding = {

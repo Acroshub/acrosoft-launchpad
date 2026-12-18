@@ -56,6 +56,8 @@ const MarketingTreeLeadDialog = ({ open, onOpenChange, variant, landing = MARKET
   const newLead = useRef(false);
   /** Mismo id para el Lead del pixel y el de la Conversions API (el servidor lo recibe en `tracking`): así Meta cuenta uno solo. */
   const leadEventId = useRef(uuid());
+  /** Contact (solo en las landings con `contactEvent`): una vez por ventana, aunque la persona vuelva a tocar el botón. */
+  const contactSent = useRef(false);
 
   useEffect(() => {
     if (!done || IS_DEMO || !pixelId || leadSent.current || !newLead.current) return;
@@ -66,6 +68,13 @@ const MarketingTreeLeadDialog = ({ open, onOpenChange, variant, landing = MARKET
       trackMetaEvent("Lead", landing.eventParams(variant), leadEventId.current, pixelId);
     } catch { /* no crítico */ }
   }, [done]);
+
+  const confirmWhatsapp = () => {
+    setConfirmedWa(true);
+    if (!landing.contactEvent || IS_DEMO || !pixelId || contactSent.current) return;
+    contactSent.current = true;
+    try { trackMetaEvent("Contact", landing.eventParams(variant), uuid(), pixelId); } catch { /* no crítico */ }
+  };
 
   const set = (k: keyof MarketingTreeForm, v: string) => { setForm((f) => ({ ...f, [k]: v })); setError(""); };
   const problem = validateMarketingTreeForm(form);
@@ -120,7 +129,7 @@ const MarketingTreeLeadDialog = ({ open, onOpenChange, variant, landing = MARKET
                   <h2>¡Recibido! Solo falta confirmar</h2>
                   <div className="ct-prog" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={90} aria-label="Avance de tu pedido: 90 %"><div className="ct-prog-track"><i /></div></div>
                   <p><b>Envíanos el mensaje por WhatsApp</b> para verificar tu número y coordinar tu mes gratis. Sin este paso, tu pedido queda pendiente.</p>
-                  <a className="ct-wa" data-testid="confirmar-whatsapp" href={landing.whatsappUrl(form)} target="_blank" rel="noopener noreferrer" onClick={() => setConfirmedWa(true)}>
+                  <a className="ct-wa" data-testid="confirmar-whatsapp" href={landing.whatsappUrl(form)} target="_blank" rel="noopener noreferrer" onClick={confirmWhatsapp}>
                     <WhatsAppIcon className="ct-wa-ic" />Confirmar mi mes gratis
                   </a>
                   {confirmedWa && <p className="wt-hint" style={{ marginTop: 12 }}>¿No se abrió? Vuelve a tocar el botón.</p>}

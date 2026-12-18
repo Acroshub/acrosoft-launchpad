@@ -5,15 +5,15 @@
 // WhatsApp lo envía la propia persona desde la landing (wa.me con sus datos).
 // Split test: { action: "visit", variant, visitor_id } cuenta una visita única (tabla marketing_hvac_split_visits); el formulario acepta además `variant`
 // y el contacto queda etiquetado marketing-hvac-v-<variante> (la primera que vio).
+// Sin Conversions API: los eventos de Meta salen solo desde el navegador.
 // verify_jwt = false (visitante anónimo): se protege con límite por IP (check_rate_limit) y validando todo en marketing-tree.ts (el formulario es el mismo).
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { PUBLIC_CORS_HEADERS } from "../_shared/cors.ts";
 import { emitFormSubmitted } from "../_shared/automation-events.ts";
 import {
-  MARKETING_HVAC_DEDUPE_DAYS, MARKETING_HVAC_PIXEL_ID, MARKETING_HVAC_SLUG, MARKETING_HVAC_TAG, MT_FIELD, buildSubmissionData,
-  marketingHvacLeadCustomData, parseMarketingHvacRequest, parseVariant, parseVisitorId, withVariantTag,
+  MARKETING_HVAC_DEDUPE_DAYS, MARKETING_HVAC_SLUG, MARKETING_HVAC_TAG, MT_FIELD, buildSubmissionData,
+  parseMarketingHvacRequest, parseVariant, parseVisitorId, withVariantTag,
 } from "../_shared/marketing-hvac.ts";
-import { buildUserData, parseTracking, sendCapiEvent } from "../_shared/meta-capi.ts";
 
 const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
@@ -114,23 +114,7 @@ Deno.serve(async (req) => {
     // Avisos (push al superadmin, etc.): los maneja la automatización de este formulario en Comunicaciones.
     await emitFormSubmitted(supabase, { form, data, email: v.email || null, phone: v.whatsapp || null });
 
-    // Lead por Conversions API: solo para pedidos nuevos (el WhatsApp repetido ya salió arriba) y con el event_id del navegador, para que Meta deduplique
-    // con el Lead del pixel. El token es el del pixel del kit de estimados (el mismo pixel que usa esta landing). Sin token configurado o sin event_id (página vieja) no se manda nada. Un fallo de Meta nunca afecta al pedido.
-    const tracking = parseTracking(body);
-    const capiToken = Deno.env.get("META_CAPI_ACCESS_TOKEN_ESTIMADOS");
-    if (tracking && capiToken) {
-      const userData = await buildUserData({
-        name: v.name, whatsapp: v.whatsapp, location: v.location, email: v.email,
-        ip, userAgent: req.headers.get("user-agent") ?? "", fbp: tracking.fbp, fbc: tracking.fbc,
-      });
-      const ok = await sendCapiEvent({
-        pixelId: MARKETING_HVAC_PIXEL_ID, accessToken: capiToken, eventName: "Lead", eventId: tracking.eventId, sourceUrl: tracking.sourceUrl,
-        userData, customData: marketingHvacLeadCustomData(variant),
-      });
-      console.log(`CAPI Lead ${ok ? "enviado" : "falló"}; user_data: ${Object.keys(userData).join(",")}; fbp/fbc: ${tracking.fbp ? "sí" : "no"}/${tracking.fbc ? "sí" : "no"}`);
-    } else {
-      console.log(`CAPI Lead omitido: ${capiToken ? "sin event_id del navegador" : "sin token META_CAPI_ACCESS_TOKEN_ESTIMADOS"}`);
-    }
+    // Sin Conversions API por ahora (decisión de Daniel, 2026-12-18): el Lead lo cuenta solo el pixel del navegador (pixel de HVAC). Esta función no manda nada a Meta.
 
     return respond({ ok: true });
   } catch (e) {
