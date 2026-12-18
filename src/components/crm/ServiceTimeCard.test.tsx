@@ -1,0 +1,114 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import ServiceTimeCard from "./ServiceTimeCard";
+import { addMonthsIso, todayIso } from "@/lib/serviceTime";
+import { colorFor } from "@/lib/accountColor";
+
+let access: { contact_id: string; status: string; service_starts_at: string | null; service_ends_at: string | null }[] = [];
+const contacts = [
+  { id: "a", name: "Fermín Pérez", company: "Yobani" }, { id: "b", name: "Pedro Chavez", company: null }, { id: "c", name: "Sin fin", company: null }, { id: "d", name: "Vencido SA", company: null },
+];
+// Cuentas de los clientes (lo que ya conoce el selector de cuentas): a y b tienen; c y d aún no
+const clientAccounts = [
+  { contact_id: "a", client_user_id: "user-a", deleted_at: null },
+  { contact_id: "b", client_user_id: "user-b", deleted_at: null },
+];
+const switcherAccounts = [
+  { id: "user-a", name: "Geo tree service" }, { id: "user-b", name: "GH tree services" },
+];
+
+vi.mock("@/hooks/useCrmData", () => ({
+  useSaasServiceTimes: () => ({ data: access }),
+  useContacts: () => ({ data: contacts }),
+  useClientAccounts: () => ({ data: clientAccounts }),
+}));
+vi.mock("@/hooks/accountContext", () => ({ useAccount: () => ({ accounts: switcherAccounts }) }));
+
+const hexToRgb = (hex: string) => { const n = parseInt(hex.slice(1), 16); return `rgb(${n >> 16}, ${(n >> 8) & 255}, ${n & 255})`; };
+
+const today = todayIso();
+const shift = (days: number) => { const d = new Date(`${today}T00:00:00`); d.setDate(d.getDate() + days); return todayIso(d); };
+
+beforeEach(() => { access = []; });
+afterEach(cleanup);
+
+describe("ServiceTimeCard (Tiempo de servicio)", () => {
+  it("sin clientes SaaS no muestra nada", () => {
+    const { container } = render(<ServiceTimeCard />);
+    expect(container.textContent).toBe("");
+  });
+
+  it("muestra cuánto queda y una barra que baja con el tiempo", () => {
+    access = [{ contact_id: "a", status: "active", service_starts_at: shift(-30), service_ends_at: shift(30) }];
+    render(<ServiceTimeCard />);
+    expect(screen.getByText("Geo tree service")).toBeTruthy();
+    expect(screen.getByText("Quedan 30 días")).toBeTruthy();
+    expect(screen.getByRole("progressbar", { name: /Geo tree service/ }).getAttribute("aria-valuenow")).toBe("50");
+  });
+
+  it("ordena por lo que vence antes y deja al final a los que no tienen duración", () => {
+    access = [
+      { contact_id: "c", status: "active", service_starts_at: shift(-5), service_ends_at: null },
+      { contact_id: "b", status: "active", service_starts_at: shift(-60), service_ends_at: shift(90) },
+      { contact_id: "a", status: "active", service_starts_at: shift(-20), service_ends_at: shift(10) },
+      { contact_id: "d", status: "active", service_starts_at: shift(-90), service_ends_at: shift(-2) },
+    ];
+    render(<ServiceTimeCard />);
+    const names = screen.getAllByRole("button").map((b) => b.textContent ?? "");
+    expect(names.map((t) => ["Vencido SA", "Geo tree service", "GH tree services", "Sin fin"].find((n) => t.includes(n)))).toEqual(["Vencido SA", "Geo tree service", "GH tree services", "Sin fin"]);
+    expect(screen.getByText("Venció hace 2 días")).toBeTruthy();
+    expect(screen.getByText("Sin duración")).toBeTruthy();
+    // Sin fecha de fin no hay barra
+    expect(screen.queryByRole("progressbar", { name: /Sin fin/ })).toBeNull();
+  });
+
+  it("muestra desde cuándo y hasta cuándo, con los meses si son exactos", () => {
+    access = [{ contact_id: "a", status: "active", service_starts_at: today, service_ends_at: addMonthsIso(today, 3) }];
+    render(<ServiceTimeCard />);
+    expect(screen.getByText(/→.*· 3 meses/)).toBeTruthy();
+  });
+
+  it("al tocar un cliente abre su ficha", () => {
+    access = [{ contact_id: "a", status: "active", service_starts_at: shift(-1), service_ends_at: shift(20) }];
+    const onOpen = vi.fn();
+    render(<ServiceTimeCard onOpenContact={onOpen} />);
+    fireEvent.click(screen.getByRole("button", { name: /Geo tree service/ }));
+    expect(onOpen).toHaveBeenCalledWith("a");
+  });
+
+  it("muestra el nombre del negocio (el del selector de cuentas) y debajo el del cliente", () => {
+    access = [{ contact_id: "a", status: "active", service_starts_at: shift(-1), service_ends_at: shift(20) }];
+    render(<ServiceTimeCard />);
+    expect(screen.getByText("Geo tree service")).toBeTruthy();
+    expect(screen.getByText("Fermín Pérez")).toBeTruthy();
+    expect(screen.queryByText("Yobani")).toBeNull(); // con cuenta manda el nombre de la cuenta, no la empresa de la ficha
+  });
+
+  it("el icono es la inicial del negocio con el mismo color que en el selector de cuentas", () => {
+    access = [{ contact_id: "a", status: "active", service_starts_at: shift(-1), service_ends_at: shift(20) }];
+    render(<ServiceTimeCard />);
+    const icon = screen.getByText("G");
+    expect(icon.getAttribute("style")).toContain(hexToRgb(colorFor("user-a")));
+  });
+
+  it("sin cuenta todavía usa la empresa de la ficha, o su nombre, y el color del contacto", () => {
+    access = [{ contact_id: "c", status: "active", service_starts_at: null, service_ends_at: null }];
+    render(<ServiceTimeCard />);
+    expect(screen.getByText("Sin fin")).toBeTruthy();
+    expect(screen.queryAllByText("Sin fin")).toHaveLength(1); // no repite el nombre como «cliente»
+  });
+
+  it("un cliente SaaS sin ninguna fecha sale como «Sin duración», sin barra ni fechas", () => {
+    access = [{ contact_id: "c", status: "active", service_starts_at: null, service_ends_at: null }];
+    render(<ServiceTimeCard />);
+    expect(screen.getByText("Sin fin")).toBeTruthy();
+    expect(screen.getByText("Sin duración")).toBeTruthy();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+  });
+
+  it("ignora accesos de contactos que ya no existen", () => {
+    access = [{ contact_id: "zzz", status: "active", service_starts_at: shift(-1), service_ends_at: shift(20) }];
+    const { container } = render(<ServiceTimeCard />);
+    expect(container.textContent).toBe("");
+  });
+});

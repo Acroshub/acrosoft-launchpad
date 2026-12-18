@@ -15,6 +15,7 @@ import Papa from "papaparse";
 import OnboardingDocButton from "./OnboardingDocButton";
 import ContactAdAccounts from "./ContactAdAccounts";
 import ContactCards from "./ContactCards";
+import ContactServiceTime from "./ContactServiceTime";
 import SaasAccessPanel from "./SaasAccessPanel";
 import PushReminders from "./PushReminders";
 import ContactLocalTime from "./ContactLocalTime";
@@ -1545,6 +1546,7 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
                   isSuperAdmin={isSuperAdmin}
                   compact
                 />
+                {isSuperAdmin && <ContactServiceTime key={`service-${detail.id}`} contactId={detail.id} contactName={detail.name} canEdit={canEdit} />}
               </div>
               <div className="p-5 space-y-5">
                 {/* Se oculta solo cuando el botón no aplica (sin Acceso SaaS vigente o sin onboarding llenado) */}
@@ -1853,6 +1855,7 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
                       planServices={services}
                       isSuperAdmin={isSuperAdmin}
                     />
+                    {isSuperAdmin && <ContactServiceTime key={`service-${detail.id}`} contactId={detail.id} contactName={detail.name} canEdit={canEdit} />}
                   </div>
 
                   {/* Scrollable body */}

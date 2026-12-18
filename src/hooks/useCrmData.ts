@@ -1794,6 +1794,43 @@ export const useSaasAccess = (contactId: string | null) => {
   });
 };
 
+/** Clientes con SaaS activo (no suspendido) y su tiempo de servicio, para «Tiempo de servicio» en Inicio. Solo el superadmin. */
+export const useSaasServiceTimes = (enabled = true) => {
+  const { user } = useCurrentUser();
+  return useQuery({
+    queryKey: ["crm_saas_access", "service_times", user?.id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("crm_saas_access")
+        .select("contact_id, status, service_starts_at, service_ends_at")
+        .eq("status", "active");
+      if (error) throw error;
+      return (data ?? []) as Pick<CrmSaasAccess, "contact_id" | "status" | "service_starts_at" | "service_ends_at">[];
+    },
+    enabled: enabled && !!user,
+  });
+};
+
+/** Guarda (o quita, con null) el tiempo de servicio de un cliente. No toca el acceso SaaS. */
+export const useUpdateServiceTime = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ contact_id, service_starts_at, service_ends_at }: {
+      contact_id: string; service_starts_at: string | null; service_ends_at: string | null;
+    }) => {
+      const { data, error } = await supabase
+        .from("crm_saas_access")
+        .update({ service_starts_at, service_ends_at })
+        .eq("contact_id", contact_id)
+        .select("contact_id");
+      if (error) throw error;
+      // La política de seguridad no da error si la fila no es tuya: simplemente no actualiza nada.
+      if (!data?.length) throw new Error("No se pudo guardar el tiempo de servicio");
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["crm_saas_access"] }),
+  });
+};
+
 export const useActivateSaasClient = () => {
   const qc = useQueryClient();
   return useMutation({
@@ -1825,6 +1862,7 @@ export const useActivateSaasClient = () => {
     },
     onSuccess: (_data, variables) => {
       qc.invalidateQueries({ queryKey: ["crm_saas_access", variables.contact_id] });
+      qc.invalidateQueries({ queryKey: ["crm_saas_access", "service_times"] });
       qc.invalidateQueries({ queryKey: ["crm_client_accounts"] });
     },
   });
@@ -1869,6 +1907,7 @@ export const useUpdateSaasAccess = () => {
     },
     onSuccess: (_data, variables) => {
       qc.invalidateQueries({ queryKey: ["crm_saas_access", variables.contact_id] });
+      qc.invalidateQueries({ queryKey: ["crm_saas_access", "service_times"] });
       qc.invalidateQueries({ queryKey: ["crm_client_accounts"] });
     },
   });

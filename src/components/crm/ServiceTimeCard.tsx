@@ -1,0 +1,95 @@
+import { useMemo } from "react";
+import { useClientAccounts, useContacts, useSaasServiceTimes } from "@/hooks/useCrmData";
+import { useAccount } from "@/hooks/accountContext";
+import AccountAvatar from "@/components/crm/AccountAvatar";
+import { serviceLabel, serviceRange, serviceSortKey, serviceTime, todayIso, urgency } from "@/lib/serviceTime";
+import { SERVICE_BAR, SERVICE_TEXT } from "@/components/crm/serviceTimeStyles";
+
+/**
+ * Tiempo de servicio de cada cliente SaaS activo (solo superadmin): su negocio con el mismo icono del selector de cuentas, cuándo
+ * empezó, cuánto le queda y una barra que se va vaciando. La fecha de inicio y la duración se ponen en la ficha del cliente › Servicio
+ * (no tienen que ver con el acceso SaaS).
+ */
+const ServiceTimeCard = ({ onOpenContact, className = "" }: { onOpenContact?: (contactId: string) => void; className?: string }) => {
+  const { data: access = [] } = useSaasServiceTimes();
+  const { data: contacts = [] } = useContacts();
+  const { data: clientAccounts = [] } = useClientAccounts();
+  const accountCtx = useAccount();
+
+  const rows = useMemo(() => {
+    const today = todayIso();
+    const contactById = new Map(contacts.map((c) => [c.id, c]));
+    const clientUserByContact = new Map(clientAccounts.filter((a) => !a.deleted_at && a.client_user_id).map((a) => [a.contact_id, a.client_user_id!]));
+    const accountById = new Map((accountCtx?.accounts ?? []).map((a) => [a.id, a]));
+    return access
+      .filter((a) => contactById.has(a.contact_id))
+      .map((a) => {
+        const contact = contactById.get(a.contact_id)!;
+        const accountId = clientUserByContact.get(a.contact_id);
+        // El negocio es el nombre de su cuenta (el que sale en el selector de cuentas); si aún no tiene cuenta, su empresa o su nombre.
+        const accountName = accountId ? accountById.get(accountId)?.name : undefined;
+        const business = (accountName && !accountName.includes("@") ? accountName : "") || contact.company?.trim() || contact.name;
+        const time = serviceTime(a.service_starts_at, a.service_ends_at, today);
+        return {
+          ...a, time, urgency: urgency(time), business,
+          // Mismo id que usa el selector, para que el color del icono coincida; sin cuenta, el del contacto.
+          avatarId: accountId ?? contact.id,
+          person: contact.name.trim().toLowerCase() === business.trim().toLowerCase() ? "" : contact.name,
+        };
+      })
+      .sort((a, b) => serviceSortKey(a.time) - serviceSortKey(b.time) || a.business.localeCompare(b.business));
+  }, [access, contacts, clientAccounts, accountCtx]);
+
+  if (rows.length === 0) return null;
+
+  return (
+    <section className={`bg-card border rounded-2xl overflow-hidden ${className}`} aria-label="Tiempo de servicio">
+      <div className="px-5 py-4 border-b flex items-center justify-between">
+        <h2 className="text-sm font-semibold">Tiempo de servicio</h2>
+        <span className="text-xs font-bold bg-primary/10 text-primary px-2 py-0.5 rounded-full">{rows.length}</span>
+      </div>
+      <ul className="divide-y">
+        {rows.map((r) => {
+          const t = r.time;
+          const fraction = t.state === "running" ? t.fraction : t.state === "upcoming" ? 1 : 0;
+          const range = serviceRange(r.service_starts_at, r.service_ends_at);
+          return (
+            <li key={r.contact_id}>
+              <button
+                type="button"
+                onClick={() => onOpenContact?.(r.contact_id)}
+                className="w-full px-5 py-3.5 text-left flex items-start gap-3 hover:bg-secondary/40 transition-colors"
+              >
+                <AccountAvatar id={r.avatarId} name={r.business} className="w-9 h-9 text-sm" />
+                <span className="flex-1 min-w-0 space-y-2">
+                  <span className="flex items-baseline justify-between gap-3">
+                    <span className="min-w-0">
+                      <span className="block text-sm font-semibold truncate">{r.business}</span>
+                      {r.person && <span className="block text-[11px] text-muted-foreground truncate">{r.person}</span>}
+                    </span>
+                    <span className={`text-xs font-semibold shrink-0 tabular-nums ${t.state === "open" || t.state === "upcoming" ? "text-muted-foreground" : SERVICE_TEXT[r.urgency]}`}>
+                      {serviceLabel(t)}
+                    </span>
+                  </span>
+                  {t.state !== "open" && (
+                    <span
+                      role="progressbar"
+                      aria-label={`Tiempo restante de ${r.business}`}
+                      aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(fraction * 100)}
+                      className="block h-2 rounded-full bg-secondary overflow-hidden"
+                    >
+                      <span className={`block h-full rounded-full transition-[width] duration-500 ${SERVICE_BAR[r.urgency]}`} style={{ width: `${fraction * 100}%` }} />
+                    </span>
+                  )}
+                  {range && <span className="block text-[11px] text-muted-foreground tabular-nums">{range}</span>}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+};
+
+export default ServiceTimeCard;

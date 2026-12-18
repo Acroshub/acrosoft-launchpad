@@ -82,9 +82,6 @@ const SaasAccessPanel = ({
 
   const [modalOpen, setModalOpen]     = useState(false);
   const [planId, setPlanId]           = useState<string>("");
-  const [startsAt, setStartsAt]       = useState<string>(new Date().toISOString().split("T")[0]);
-  const [noExpiry, setNoExpiry]       = useState(true);
-  const [expiresAt, setExpiresAt]     = useState<string>("");
   const [notes, setNotes]             = useState<string>("");
   const [loginMethod, setLoginMethod] = useState<LoginMethod>("email");
   const [withCalendar, setWithCalendar] = useState(true);
@@ -96,9 +93,6 @@ const SaasAccessPanel = ({
 
   const openModal = () => {
     setPlanId(saasAccess?.plan_id ?? "");
-    setStartsAt(saasAccess?.starts_at ?? new Date().toISOString().split("T")[0]);
-    setNoExpiry(!saasAccess?.expires_at);
-    setExpiresAt(saasAccess?.expires_at ?? "");
     setNotes(saasAccess?.notes ?? "");
     setLoginMethod(canUseEmail ? "email" : "phone");
     setWithCalendar(true);
@@ -111,8 +105,8 @@ const SaasAccessPanel = ({
       const result = await activateSaas.mutateAsync({
         contact_id: contactId,
         plan_id: planId || null,
-        starts_at: startsAt,
-        expires_at: noExpiry ? null : expiresAt || null,
+        // Las fechas del acceso ya no se piden. Al editar uno existente se conservan tal cual (el servidor reescribe la fila entera).
+        ...(saasAccess ? { starts_at: saasAccess.starts_at, expires_at: saasAccess.expires_at } : {}),
         notes: notes.trim() || null,
         ...(needsMethod ? { login_method: loginMethod } : {}),
         ...(needsMethod && withCalendar ? { calendar: { timezone } } : {}),
@@ -225,14 +219,6 @@ const SaasAccessPanel = ({
           </p>
         )}
 
-        {(saasAccess.starts_at || saasAccess.expires_at) && (
-          <p className="text-[11px] text-muted-foreground">
-            {saasAccess.starts_at && <>Desde <span className="font-medium text-foreground">{saasAccess.starts_at}</span></>}
-            {saasAccess.expires_at && <> · Hasta <span className="font-medium text-foreground">{saasAccess.expires_at}</span></>}
-            {!saasAccess.expires_at && <> · <span className="text-emerald-600">Sin vencimiento</span></>}
-          </p>
-        )}
-
         {saasAccess.notes && (
           <p className="text-[11px] text-muted-foreground italic line-clamp-2">{saasAccess.notes}</p>
         )}
@@ -271,9 +257,6 @@ const SaasAccessPanel = ({
         contactName={contactName}
         planServices={planServices}
         planId={planId} setPlanId={setPlanId}
-        startsAt={startsAt} setStartsAt={setStartsAt}
-        noExpiry={noExpiry} setNoExpiry={setNoExpiry}
-        expiresAt={expiresAt} setExpiresAt={setExpiresAt}
         notes={notes} setNotes={setNotes}
         onConfirm={handleActivate}
         isPending={activateSaas.isPending}
@@ -290,8 +273,7 @@ const SaasAccessPanel = ({
 const SaasActivationModal = ({
   isEditing = false,
   open, onOpenChange, contactName, planServices,
-  planId, setPlanId, startsAt, setStartsAt,
-  noExpiry, setNoExpiry, expiresAt, setExpiresAt,
+  planId, setPlanId,
   notes, setNotes, onConfirm, isPending, access,
 }: {
   isEditing?: boolean;
@@ -300,9 +282,6 @@ const SaasActivationModal = ({
   contactName: string;
   planServices: CrmService[];
   planId: string; setPlanId: (v: string) => void;
-  startsAt: string; setStartsAt: (v: string) => void;
-  noExpiry: boolean; setNoExpiry: (v: boolean) => void;
-  expiresAt: string; setExpiresAt: (v: string) => void;
   notes: string; setNotes: (v: string) => void;
   onConfirm: () => void;
   isPending: boolean;
@@ -382,36 +361,6 @@ const SaasActivationModal = ({
               <option key={s.id} value={s.id}>{s.name}</option>
             ))}
           </select>
-        </div>
-        <div className="space-y-1.5">
-          <label className="text-xs font-medium text-muted-foreground uppercase tracking-widest">Fecha de inicio</label>
-          <input
-            type="date"
-            value={startsAt}
-            onChange={(e) => setStartsAt(e.target.value)}
-            className="w-full h-9 rounded-xl border bg-background px-3 text-base md:text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
-          />
-        </div>
-        <div className="space-y-1.5">
-          <label className="text-xs font-medium text-muted-foreground uppercase tracking-widest">Vencimiento</label>
-          <label className="flex items-center gap-2 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={noExpiry}
-              onChange={(e) => setNoExpiry(e.target.checked)}
-              className="rounded"
-            />
-            <span className="text-sm text-muted-foreground">Sin vencimiento</span>
-          </label>
-          {!noExpiry && (
-            <input
-              type="date"
-              value={expiresAt}
-              onChange={(e) => setExpiresAt(e.target.value)}
-              min={startsAt}
-              className="w-full h-9 rounded-xl border bg-background px-3 text-base md:text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
-            />
-          )}
         </div>
         <div className="space-y-1.5">
           <label className="text-xs font-medium text-muted-foreground uppercase tracking-widest">Notas internas</label>

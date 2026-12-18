@@ -136,4 +136,33 @@ describe("Ficha del contacto — Habilitar SaaS", () => {
     const { container } = renderPanel({ isSuperAdmin: false });
     expect(container).toBeEmptyDOMElement();
   });
+
+  it("al habilitar no pide fechas (el tiempo de servicio se define aparte)", async () => {
+    renderPanel();
+    open();
+    expect(screen.queryByText(/Fecha de inicio/i)).toBeNull();
+    expect(screen.queryByText(/Vencimiento/i)).toBeNull();
+    expect(document.querySelector("input[type='date']")).toBeNull();
+    fireEvent.click(confirm());
+    await waitFor(() => expect(state.activate).toHaveBeenCalled());
+    const sent = state.activate.mock.calls[0][0];
+    expect(sent).not.toHaveProperty("starts_at");
+    expect(sent).not.toHaveProperty("expires_at");
+  });
+
+  it("al editar un acceso existente no pide fechas y conserva las que tenía", async () => {
+    state.access = { status: "active", plan_id: null, notes: null, starts_at: "2026-11-23", expires_at: null };
+    renderPanel({ hasAccount: true });
+    fireEvent.click(screen.getByRole("button", { name: "Editar" }));
+    expect(document.querySelector("input[type='date']")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
+    await waitFor(() => expect(state.activate).toHaveBeenCalledWith(expect.objectContaining({ starts_at: "2026-11-23", expires_at: null })));
+  });
+
+  it("la tarjeta del acceso ya no muestra fechas", () => {
+    state.access = { status: "active", starts_at: "2026-11-23", expires_at: null };
+    renderPanel();
+    expect(screen.queryByText(/Desde/)).toBeNull();
+    expect(screen.queryByText(/Sin vencimiento/)).toBeNull();
+  });
 });

@@ -2,28 +2,11 @@ import { useState } from "react";
 import { Check, ChevronsUpDown } from "lucide-react";
 import { useAccount, type Account } from "@/hooks/accountContext";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import AccountAvatar from "@/components/crm/AccountAvatar";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
-
-const COLORS = ["#1877F2", "#0a57d0", "#00a884", "#9B59B6", "#E67E22", "#E91E63", "#3498DB", "#2ECC71"];
-
-const colorFor = (id: string) => {
-  let h = 0;
-  for (let i = 0; i < id.length; i++) h = id.charCodeAt(i) + ((h << 5) - h);
-  return COLORS[Math.abs(h) % COLORS.length];
-};
 
 /** Para buscar sin importar mayúsculas ni tildes. */
 const plain = (text: string) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-
-const Initial = ({ account, className }: { account: Account; className: string }) => (
-  <span
-    aria-hidden
-    className={`rounded-lg flex items-center justify-center text-white font-bold shrink-0 ${className}`}
-    style={{ backgroundColor: colorFor(account.id) }}
-  >
-    {account.name.trim()[0]?.toUpperCase() ?? "?"}
-  </span>
-);
 
 /** Selector de cuenta en la parte superior del menú. Solo aparece con más de una. */
 const AccountSwitcher = () => {
@@ -51,7 +34,7 @@ const AccountSwitcher = () => {
             aria-label={`Cambiar de cuenta. Cuenta actual: ${account.name}`}
             className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl border bg-card hover:bg-secondary/80 transition-colors text-left"
           >
-            <Initial account={account} className="w-8 h-8 text-xs" />
+            <AccountAvatar id={account.id} name={account.name} className="w-8 h-8 text-xs" />
             <span className="flex-1 min-w-0">
               <span className="block text-xs font-semibold text-foreground truncate leading-tight">{account.name}</span>
               <span className="block text-[11px] text-muted-foreground mt-0.5 truncate">
@@ -87,7 +70,7 @@ const AccountSwitcher = () => {
                         title={a.name}
                         className="gap-2.5 rounded-xl py-2 cursor-pointer data-[selected=true]:bg-secondary data-[selected=true]:text-foreground"
                       >
-                        <Initial account={a} className="w-7 h-7 text-[11px]" />
+                        <AccountAvatar id={a.id} name={a.name} className="w-7 h-7 text-[11px]" />
                         <span className={`flex-1 min-w-0 truncate ${active ? "font-semibold text-primary" : "text-foreground"}`}>
                           {a.name}
                         </span>

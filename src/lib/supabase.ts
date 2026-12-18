@@ -357,6 +357,9 @@ export type CrmSaasAccess = {
   status: 'active' | 'suspended' | 'expired'
   starts_at: string
   expires_at: string | null
+  /** Tiempo de servicio (no es el acceso): desde cuándo se le da el servicio y hasta cuándo. Se define en la ficha. */
+  service_starts_at?: string | null
+  service_ends_at?: string | null
   notes: string | null
   created_at: string
   updated_at: string

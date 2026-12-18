@@ -2,6 +2,7 @@ import { CalendarDays, Check, Settings2, ShieldAlert, X } from "lucide-react";
 import OnboardingWizard from "@/components/crm/OnboardingWizard";
 import { useAccount } from "@/hooks/accountContext";
 import PendingRemindersCard from "@/components/crm/PendingRemindersCard";
+import ServiceTimeCard from "@/components/crm/ServiceTimeCard";
 import { useState, useMemo, useEffect, useRef } from "react";
 import { useContacts, useAppointments, useBusinessProfile, useUpsertBusinessProfile, useAdminAlerts, useResolveAdminAlert } from "@/hooks/useCrmData";
 import type { View } from "@/pages/Crm";
@@ -51,18 +52,19 @@ const CrmOverview = ({ onNavigate, onOpenContact, isSuperAdmin }: {
     [appointments, todayKey]
   );
 
-  const weekAppointments = useMemo(() => {
+  // Superadmin: hoy y el resto de la semana. Subcuentas: hoy y todas las citas futuras, sin límite de fecha.
+  const upcomingAppointments = useMemo(() => {
     const now = new Date();
     const dayOfWeek = now.getDay(); // 0=Dom..6=Sáb
     const daysLeftInWeek = dayOfWeek === 0 ? 0 : 7 - dayOfWeek;
     const weekEndKey = toDateKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + daysLeftInWeek));
     return appointments
-      .filter(a => a.status === "confirmed" && a.date > todayKey && a.date <= weekEndKey)
+      .filter(a => a.status === "confirmed" && a.date > todayKey && (isSuperAdmin ? a.date <= weekEndKey : true))
       .sort((a, b) => {
         if (a.date !== b.date) return a.date < b.date ? -1 : 1;
         return (a.hour * 60 + (a.minute ?? 0)) - (b.hour * 60 + (b.minute ?? 0));
       });
-  }, [appointments, todayKey]);
+  }, [appointments, todayKey, isSuperAdmin]);
 
   const hour = new Date().getHours();
   const greeting = hour < 12 ? "Buenos días" : hour < 19 ? "Buenas tardes" : "Buenas noches";
@@ -160,17 +162,27 @@ const CrmOverview = ({ onNavigate, onOpenContact, isSuperAdmin }: {
         />
       )}
 
+      {/* ── Columna derecha en PC: Tiempo de servicio (solo superadmin) encima de Citas.
+            En celular el contenedor no existe (contents): la tarjeta va primero y Citas sigue el orden elegido. ── */}
+      <div className="contents lg:flex lg:flex-col lg:gap-4 lg:order-2">
+      {isSuperAdmin && (
+        <ServiceTimeCard
+          className="order-first"
+          onOpenContact={(id) => (onOpenContact ? onOpenContact(id) : onNavigate?.("contacts"))}
+        />
+      )}
+
       {/* ── Grupo Citas ── */}
-      <div className={`bg-card border rounded-2xl overflow-hidden ${mobileOrder === "citas" ? "order-1" : "order-2"} lg:order-2`}>
+      <div className={`bg-card border rounded-2xl overflow-hidden ${mobileOrder === "citas" ? "order-1" : "order-2"} lg:order-none`}>
         <div className="px-5 py-4 border-b flex items-center justify-between">
           <h2 className="text-sm font-semibold">Citas</h2>
-          {(todayAppointments.length + weekAppointments.length) > 0 && (
+          {(todayAppointments.length + upcomingAppointments.length) > 0 && (
             <span className="text-xs font-bold bg-primary/10 text-primary px-2 py-0.5 rounded-full">
-              {todayAppointments.length + weekAppointments.length}
+              {todayAppointments.length + upcomingAppointments.length}
             </span>
           )}
         </div>
-        {todayAppointments.length === 0 && weekAppointments.length === 0 ? (
+        {todayAppointments.length === 0 && upcomingAppointments.length === 0 ? (
           <div className="px-5 py-10 flex flex-col items-center gap-2 text-center">
             <div className="w-10 h-10 rounded-2xl bg-secondary flex items-center justify-center">
               <CalendarDays size={18} className="text-muted-foreground/50" />
@@ -208,12 +220,12 @@ const CrmOverview = ({ onNavigate, onOpenContact, isSuperAdmin }: {
               </div>
             )}
 
-            <p className="px-5 pt-4 pb-1.5 text-[10px] font-bold uppercase tracking-widest text-muted-foreground/50 border-t">Esta semana</p>
-            {weekAppointments.length === 0 ? (
-              <p className="px-5 pb-4 text-xs text-muted-foreground/60">Sin más citas esta semana.</p>
+            <p className="px-5 pt-4 pb-1.5 text-[10px] font-bold uppercase tracking-widest text-muted-foreground/50 border-t">{isSuperAdmin ? "Esta semana" : "Próximas"}</p>
+            {upcomingAppointments.length === 0 ? (
+              <p className="px-5 pb-4 text-xs text-muted-foreground/60">{isSuperAdmin ? "Sin más citas esta semana." : "Sin citas próximas."}</p>
             ) : (
               <div className="divide-y pb-1">
-                {weekAppointments.map((a) => {
+                {upcomingAppointments.map((a) => {
                   const contact = contacts.find(c => c.id === a.contact_id);
                   const d = new Date(`${a.date}T00:00:00`);
                   return (
@@ -229,7 +241,7 @@ const CrmOverview = ({ onNavigate, onOpenContact, isSuperAdmin }: {
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-semibold truncate">{contact?.name ?? "Sin contacto"}</p>
                         <p className="text-xs text-muted-foreground truncate">
-                          {String(a.hour).padStart(2, "0")}:{String(a.minute ?? 0).padStart(2, "0")}{a.service ? ` · ${a.service}` : ""}
+                          {isSuperAdmin ? "" : `${d.toLocaleDateString("es-ES", { day: "numeric", month: "short" })} · `}{String(a.hour).padStart(2, "0")}:{String(a.minute ?? 0).padStart(2, "0")}{a.service ? ` · ${a.service}` : ""}
                         </p>
                       </div>
                     </div>
@@ -239,6 +251,7 @@ const CrmOverview = ({ onNavigate, onOpenContact, isSuperAdmin }: {
             )}
           </>
         )}
+      </div>
       </div>
 
       </div>
