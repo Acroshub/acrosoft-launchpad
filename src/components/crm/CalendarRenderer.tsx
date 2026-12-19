@@ -1013,25 +1013,32 @@ const CalendarRenderer = ({ calendarId, lang: langProp, hideTitle = false, hideS
                     key={day}
                     onClick={() => { if (avbl) { setSelectedDate(key); setSelectedSlot(null); setSuggestedDate(null); } }}
                     disabled={!avbl}
+                    aria-current={isToday ? "date" : undefined}
                     style={
                       lit
                         ? { backgroundColor: primaryColor, boxShadow: `0 4px 12px ${primaryColor}50` }
-                        : isToday && avbl
-                        ? { boxShadow: `inset 0 0 0 1.5px ${primaryColor}`, color: primaryColor }
                         : avbl
                         ? { backgroundColor: `${primaryColor}15` }
                         : undefined
                     }
                     className={[
-                      "w-9 h-9 flex items-center justify-center text-xs rounded-xl transition-all",
+                      "relative w-9 h-9 flex items-center justify-center text-xs rounded-xl transition-all",
                       lit                      ? "text-white font-bold cursor-pointer"                       : "",
-                      !lit && avbl && !isToday ? "text-gray-800 hover:opacity-80 cursor-pointer font-medium" : "",
-                      !lit && avbl && isToday  ? "font-bold cursor-pointer hover:opacity-80"                 : "",
+                      !lit && avbl             ? "text-gray-800 hover:opacity-80 cursor-pointer font-medium" : "",
                       isPast                   ? "text-gray-200 cursor-not-allowed"                          : "",
                       !avbl && !isPast         ? "text-gray-200 cursor-not-allowed"                          : "",
                     ].join(" ")}
                   >
                     {day}
+                    {/* Hoy no tiene diseño propio: solo este punto lo distingue. Del color del calendario si hay lugar, blanco sobre la fecha marcada y gris apagado si no se puede agendar. */}
+                    {isToday && (
+                      <span
+                        aria-hidden="true"
+                        data-testid="today-dot"
+                        className="absolute left-1/2 bottom-[5px] -translate-x-1/2 w-1 h-1 rounded-full"
+                        style={{ backgroundColor: lit ? "#FFFFFF" : avbl ? primaryColor : "#D1D5DB" }}
+                      />
+                    )}
                   </button>
                 );
               })}

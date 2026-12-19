@@ -138,3 +138,60 @@ describe("CalendarRenderer — resumen de la cita y zona horaria", () => {
     }
   });
 });
+
+describe("CalendarRenderer — punto en el día de hoy", () => {
+  // Los colores en línea se normalizan al leerlos: se comparan contra un elemento al que se le pone el mismo hex.
+  const rgb = (hex: string) => {
+    const el = document.createElement("div");
+    el.style.backgroundColor = hex;
+    return el.style.backgroundColor;
+  };
+  const dots = () => screen.queryAllByTestId("today-dot");
+
+  it("hoy se ve igual que cualquier otro día con lugar: lo único distinto es el punto, del color del calendario", () => {
+    render(<CalendarRenderer calendarId={CALENDAR_ID} lang="es" />);
+    fireEvent.click(screen.getAllByRole("button", { name: "12" })[0]); // se aparta la fecha marcada de hoy
+    const today = screen.getAllByRole("button", { name: "10" })[0];
+    const other = screen.getAllByRole("button", { name: "13" })[0];
+    expect(today.getAttribute("aria-current")).toBe("date");
+    expect(other.getAttribute("aria-current")).toBeNull();
+    // Mismo fondo, mismo texto y mismo peso: sin aro, sin negrita y sin color propio.
+    expect(today.className).toBe(other.className);
+    expect(today.getAttribute("style")).toBe(other.getAttribute("style"));
+    expect(today.getAttribute("style")).not.toMatch(/box-shadow/);
+    expect(today.className).not.toMatch(/font-bold/);
+    // Un solo punto en todo el calendario, dentro de hoy y con el color primario del calendario (por defecto #1877F2).
+    expect(dots()).toHaveLength(1);
+    expect(today.contains(dots()[0])).toBe(true);
+    expect((dots()[0] as HTMLElement).style.backgroundColor).toBe(rgb("#1877F2"));
+  });
+
+  it("si hoy es la fecha marcada al abrir, el punto va en blanco sobre el relleno", () => {
+    render(<CalendarRenderer calendarId={CALENDAR_ID} lang="es" />);
+    const today = screen.getAllByRole("button", { name: "10" })[0];
+    expect(today.className).toMatch(/text-white/);
+    expect(dots()).toHaveLength(1);
+    expect((dots()[0] as HTMLElement).style.backgroundColor).toBe(rgb("#FFFFFF"));
+  });
+
+  it("si hoy ya no tiene horarios, sigue cerrado pero con el punto gris apagado para saber cuál es hoy", () => {
+    vi.setSystemTime(new Date(2026, 10, 10, 23, 0, 0)); // 10 nov, 23:00: ya no queda horario hoy (hasta 10 PM)
+    render(<CalendarRenderer calendarId={CALENDAR_ID} lang="es" />);
+    const today = screen.getAllByRole("button", { name: "10" })[0] as HTMLButtonElement;
+    expect(today.disabled).toBe(true);
+    expect(today.className).toMatch(/text-gray-200/);
+    expect(today.getAttribute("style")).toBeNull();
+    expect(today.getAttribute("aria-current")).toBe("date");
+    expect(dots()).toHaveLength(1);
+    expect(today.contains(dots()[0])).toBe(true);
+    expect((dots()[0] as HTMLElement).style.backgroundColor).toBe(rgb("#D1D5DB"));
+  });
+
+  it("el punto solo está en el mes de hoy: al pasar a otro mes no aparece", () => {
+    render(<CalendarRenderer calendarId={CALENDAR_ID} lang="es" />);
+    expect(dots()).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Mes siguiente" }));
+    expect(screen.getByText("Diciembre 2026")).toBeTruthy();
+    expect(dots()).toHaveLength(0);
+  });
+});
