@@ -96,7 +96,7 @@ describe("chips sobre cada anuncio", () => {
     expect(a.dataset.tone).toBe("");
     expect(b.textContent).toBe("120 días");
     expect(b.dataset.tone).toBe("long");
-    expect(c.textContent).toBe("Terminado · 30 días");
+    expect(c.textContent).toBe("30 días");
     expect(c.dataset.tone).toBe("ended");
     expect(d.hidden).toBe(true);
   });
@@ -184,5 +184,23 @@ describe("mantener al día lo guardado", () => {
     expect(refreshes[0].favorite).toBeUndefined();
     // Los que no estaban guardados nunca se guardan solos
     expect(sent.some((m) => m.action === "save" && ["333333333333", "444444444444"].includes(m.ad?.ad_library_id ?? ""))).toBe(false);
+  });
+});
+
+describe("extensión actualizada con la página vieja abierta", () => {
+  it("guardar no da un error confuso: todos los botones pasan a «Recargar» y el punto se pone rojo", async () => {
+    const rt = (g.chrome as { runtime: Record<string, unknown> }).runtime;
+    // Así queda chrome.runtime en una copia desconectada: sin id y con lastError en cada mensaje.
+    rt.id = undefined;
+    rt.sendMessage = (_msg: Msg, cb: (r: unknown) => void) => setTimeout(() => {
+      rt.lastError = { message: "Extension context invalidated." };
+      cb(undefined);
+      rt.lastError = undefined;
+    }, 5);
+    q<HTMLButtonElement>(hosts()[3], ".save").click();
+    await wait(50);
+    expect(hosts().map((h) => q(h, ".save").textContent)).toEqual(["Recargar", "Recargar", "Recargar", "Recargar"]);
+    expect(hosts().every((h) => q<HTMLElement>(h, ".panel").hidden)).toBe(true);
+    expect((dock().querySelector(".status") as HTMLElement).dataset.s).toBe("offline");
   });
 });

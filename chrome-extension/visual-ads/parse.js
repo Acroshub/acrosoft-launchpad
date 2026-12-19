@@ -240,7 +240,7 @@
     const ended = meta.is_active === false || (meta.is_active == null && endDay !== null);
     const days = Math.max(0, (ended && endDay !== null ? endDay : today) - start);
     const span = days === 0 ? "hoy" : plural(days);
-    return { days, long: days > LONG_RUNNING_DAYS, ended, text: ended ? `Terminado · ${span}` : span };
+    return { days, long: days > LONG_RUNNING_DAYS, ended, text: span }; // «terminado» lo dice el icono y el color, no el texto
   }
 
   return { extractLibraryId, findDates, parseMeta, decodeLandingUrl, platformsFromLabels, parseTagInput, normalizeTag, searchTag, suggestTags, versionsCount, needsRefresh, REFRESH_AFTER_MS, durationChip, LONG_RUNNING_DAYS, ID_RE };

@@ -27,18 +27,36 @@
   let recentTags = [];
   let onlyWinners = false;
   let connection = "unknown";         // ok | no-key | bad-key | offline | unknown
+  let stale = false;                  // la extensión se recargó y esta copia quedó desconectada: hay que recargar la página
 
+  const STALE = { ok: false, code: "reload", error: "La extensión se actualizó: recarga la página." };
   const send = (msg) =>
     new Promise((resolve) => {
       try {
         chrome.runtime.sendMessage({ type: "va", ...msg }, (res) => {
-          if (chrome.runtime.lastError) return resolve({ ok: false, code: "reload", error: "La extensión se actualizó: recarga la página." });
+          if (chrome.runtime.lastError) {
+            // Con la extensión viva, un error aquí es pasajero (el service worker estaba despertando): no es «recarga».
+            if (chrome.runtime && chrome.runtime.id) return resolve({ ok: false, error: "La extensión no respondió: vuelve a intentar." });
+            markStale();
+            return resolve(STALE);
+          }
           resolve(res || { ok: false, error: "La extensión no respondió." });
         });
       } catch {
-        resolve({ ok: false, code: "reload", error: "La extensión se actualizó: recarga la página." });
+        markStale();
+        resolve(STALE);
       }
     });
+
+  /** Todos los botones pasan a «Recargar»: un clic recarga la página y vuelve a cargar la extensión nueva. */
+  function markStale() {
+    if (stale) return;
+    stale = true;
+    setTimeout(() => {
+      for (const e of entries) { e.state = "reload"; e.open = false; e.render(); }
+      renderDock();
+    }, 0);
+  }
 
   const store = {
     get: (keys) => new Promise((r) => { try { chrome.storage.local.get(keys, (v) => r(v || {})); } catch { r({}); } }),
@@ -68,6 +86,7 @@
     x: ["M18 6 6 18", "M6 6l12 12"],
     plus: ["M12 5v14", "M5 12h14"],
     clock: ["M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z", "M12 6v6l4 2"],
+    ended: ["M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z", "M9 9h6v6H9z"],
     flame: ["M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"],
     layers: ["M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z", "M22 17.65l-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65", "M22 12.65l-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"],
     info: ["M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z", "M12 16v-4", "M12 8h.01"],
@@ -105,18 +124,23 @@
     :host { all: initial; }
     [hidden] { display: none !important; }
     * { box-sizing: border-box; }
+    /* El reinicio va en una regla propia y primero: si fuera dentro de una clase posterior (p. ej. .save),
+       borraría la forma que le da .pill (alto, relleno, esquinas, sombra). */
+    button { all: unset; box-sizing: border-box; cursor: pointer; }
     .wrap { font: 600 12px/1 ${FONT}; color: #fff; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
     .bar { display: flex; align-items: center; gap: 4px; }
-    .pill { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border-radius: 999px; white-space: nowrap;
+    .pill { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px 0 9px; border-radius: 999px; white-space: nowrap;
       box-shadow: 0 1px 2px rgba(0,0,0,.2), 0 4px 12px rgba(0,0,0,.18); }
     .chip { background: rgba(17,24,39,.86); }
     .chip[data-tone="ended"] { background: rgba(75,85,99,.92); }
     .chip[data-tone="long"] { background: #f59e0b; color: #1c1200; }
-    .save { all: unset; box-sizing: border-box; cursor: pointer; font: 600 12px/1 ${FONT}; background: #0f766e; color: #fff; }
+    .save { font: 600 12px/1 ${FONT}; background: #0f766e; color: #fff; }
+    .save:focus-visible { outline: 2px solid #5eead4; outline-offset: 2px; }
     .save:hover { background: #0d9488; }
     .save[data-state="saved"] { background: #fff; color: #0f766e; }
     .save[data-state="saved"]:hover { background: #f0fdfa; }
     .save[data-state="error"] { background: #dc2626; }
+    .save[data-state="reload"] { background: #f59e0b; color: #1c1200; }
     .save[data-state="saving"] { cursor: progress; opacity: .85; }
     .save .mini-star { color: #f59e0b; display: none; }
     .save[data-fav="true"] .mini-star { display: inline-flex; }
@@ -188,7 +212,7 @@
     const info = { ...(savedInfo.get(id) || { tags: [], is_favorite: false }), ...patch };
     savedInfo.set(id, info);
     for (const e of entriesOf(id)) {
-      if (e.state !== "saving") e.state = "saved";
+      if (e.state !== "saving" && !stale) e.state = "saved";
       e.tags = info.tags || [];
       e.favorite = !!info.is_favorite;
       e.render();
@@ -240,7 +264,7 @@
     const info = savedInfo.get(id);
     const entry = {
       id, card, host: null, born: Date.now(), dur: null, versions: null, meta: null, dimmed: false,
-      state: info ? "saved" : "idle", tags: info ? info.tags || [] : [], favorite: !!(info && info.is_favorite),
+      state: stale ? "reload" : info ? "saved" : "idle", tags: info ? info.tags || [] : [], favorite: !!(info && info.is_favorite),
       open: false, msg: "", err: false, code: "", confirmRemove: false, flash: "", render: () => {},
     };
 
@@ -276,16 +300,18 @@
       }
       days.hidden = !entry.dur;
       if (entry.dur) {
-        days.replaceChildren(icon(entry.dur.long ? "flame" : "clock", 13), entry.dur.text);
+        days.replaceChildren(icon(entry.dur.ended ? "ended" : entry.dur.long ? "flame" : "clock", 13), entry.dur.text);
         days.dataset.tone = entry.dur.long ? "long" : entry.dur.ended ? "ended" : "";
-        days.title = entry.dur.long ? `Más de ${P.LONG_RUNNING_DAYS} días corriendo` : entry.dur.ended ? "Ya no está activo" : "Días corriendo";
+        days.title = entry.dur.ended ? `Ya no está activo · corrió ${entry.dur.text}` : entry.dur.long ? `Más de ${P.LONG_RUNNING_DAYS} días corriendo` : "Días corriendo";
       }
 
       save.dataset.state = entry.state;
       save.dataset.fav = String(saved && entry.favorite);
-      save.title = saved ? "Etiquetas y opciones" : "Guardar en el CRM";
+      save.title = entry.state === "reload" ? "La extensión se actualizó: recarga la página"
+        : saved ? "Etiquetas y opciones" : "Guardar en el CRM";
       if (entry.state === "saving") save.replaceChildren(h("span", { class: "spin" }), "Guardando");
       else if (saved) save.replaceChildren(icon("check", 14), "Guardado", h("span", { class: "mini-star" }, icon("star", 12)));
+      else if (entry.state === "reload") save.replaceChildren(icon("refresh", 13), "Recargar");
       else if (entry.state === "error") save.replaceChildren(icon("refresh", 13), "Reintentar");
       else save.replaceChildren(icon("bookmark", 13), "Guardar");
 
@@ -326,6 +352,7 @@
     save.addEventListener("click", async (e) => {
       e.preventDefault();
       if (entry.state === "saving") return;
+      if (stale || entry.state === "reload") { location.reload(); return; }
       if (entry.state === "saved") { entry.open = !entry.open; entry.confirmRemove = false; setMsg(""); entry.render(); return; }
       entry.state = "saving"; entry.open = false; setMsg(""); entry.render();
       const search = P.searchTag(location.href); // lo que buscaste queda como etiqueta
@@ -335,6 +362,8 @@
         if (ad.media.length === 0) setMsg("No se leyó la imagen del anuncio.", true);
         else if (r.thumb === false) setMsg("Guardado sin miniatura.", true);
         loadCrmTags().then(() => entry.render());
+      } else if (r.code === "reload") {
+        entry.state = "reload"; // markStale ya pasó todas las tarjetas a «Recargar»
       } else {
         entry.state = "error"; fail(r);
       }
@@ -502,8 +531,9 @@
     const needsKey = connection === "no-key" || connection === "bad-key";
     connectBtn.hidden = !needsKey;
     status.hidden = needsKey;
-    status.dataset.s = connection;
-    status.title = { ok: "Conectado al CRM", offline: "Sin conexión con el CRM", unknown: "Conectando…" }[connection] || "";
+    status.dataset.s = stale ? "offline" : connection;
+    status.title = stale ? "La extensión se actualizó: recarga la página"
+      : { ok: "Conectado al CRM", offline: "Sin conexión con el CRM", unknown: "Conectando…" }[connection] || "";
     connectBtn.title = connection === "bad-key" ? "La llave ya no sirve: crea otra en el CRM" : "Pega tu llave del CRM";
   }
 

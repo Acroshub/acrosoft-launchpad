@@ -175,7 +175,7 @@ describe("días corriendo en la tarjeta", () => {
 
   it("anuncio terminado: del inicio al fin", () => {
     const two = cards()[1]; // «Dec 1, 2026 - Dec 5, 2026», Inactive
-    expect(X.readDuration(two.card!, now)).toEqual({ days: 4, long: false, ended: true, text: "Terminado · 4 días" });
+    expect(X.readDuration(two.card!, now)).toEqual({ days: 4, long: false, ended: true, text: "4 días" });
   });
 
   it("un anuncio que lleva más de 90 días queda remarcado", () => {

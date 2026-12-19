@@ -121,3 +121,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 });
 
 chrome.action.onClicked.addListener(() => chrome.runtime.openOptionsPage());
+
+// Al instalar o recargar la extensión, las pestañas de la Biblioteca que ya estaban abiertas se quedan con la copia
+// anterior, desconectada (guardar falla sin llegar al CRM). Se recargan solas para tomar la versión nueva.
+chrome.runtime.onInstalled.addListener(async () => {
+  try {
+    const tabs = await chrome.tabs.query({ url: "https://*.facebook.com/ads/library/*" });
+    for (const t of tabs) if (t.id != null) chrome.tabs.reload(t.id).catch(() => {});
+  } catch { /* sin pestañas o sin permiso: queda el botón «Recargar» en la página */ }
+});

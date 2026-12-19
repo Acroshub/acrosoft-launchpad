@@ -1,12 +1,13 @@
 {
   "manifest_version": 3,
   "name": "Visual Ads — Acros",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Guarda anuncios de la Biblioteca de Anuncios de Meta en el tablero Visual Ads de tu CRM, de uno en uno.",
   "permissions": [
     "storage"
   ],
   "host_permissions": [
+    "https://*.facebook.com/ads/library/*",
     "https://*.fbcdn.net/*",
     "https://rhlnjtrbydwzzuvqayfo.supabase.co/*"
   ],

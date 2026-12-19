@@ -138,7 +138,7 @@ describe("durationChip (días corriendo)", () => {
 
   it("anuncio terminado: cuenta del inicio al fin, no hasta hoy", () => {
     const c = P.durationChip({ is_active: false, started_at: "2026-12-01", ended_at: "2026-12-05" }, now);
-    expect(c).toEqual({ days: 4, long: false, ended: true, text: "Terminado · 4 días" });
+    expect(c).toEqual({ days: 4, long: false, ended: true, text: "4 días" });
   });
 
   it("un anuncio terminado que corrió más de 90 días también se remarca", () => {
