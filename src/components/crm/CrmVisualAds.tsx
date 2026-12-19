@@ -1,9 +1,9 @@
 // Visual Ads (solo superadmin en su cuenta principal): tablero tipo Pinterest con los anuncios que se guardan desde la
 // Biblioteca de Anuncios de Meta con la extensión de Chrome. Se guardan referencias (las URLs de Meta caducan) y una miniatura
 // chica propia; si el original ya no carga, se ve la miniatura. «Copiar link» da el link público del anuncio en la Biblioteca.
-import { memo, useCallback, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ChevronLeft, ChevronRight, Copy, ExternalLink, ImageOff, Images, KeyRound, Layers, Loader2, Play, Plus, Search, Star, Trash2, X,
+  Check, ChevronLeft, ChevronRight, Copy, ExternalLink, ImageOff, Images, KeyRound, Layers, Loader2, Play, Plus, RefreshCw, Search, Star, Trash2, X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -17,6 +17,7 @@ import {
   countByFilter, durationLabel, hostOf, initials, libraryUrl, normalizeTag, relativeTime, selectAds, tagCounts,
   type AdFilter, type AdSort,
 } from "@/lib/visualAds";
+import { copyAdImage, imageSources } from "@/lib/copyImage";
 
 const FILTERS: { id: AdFilter; label: string }[] = [
   { id: "all", label: "Todos" }, { id: "favorites", label: "Favoritos" }, { id: "active", label: "Activos" }, { id: "ended", label: "Terminados" },
@@ -64,6 +65,49 @@ const FormatBadge = ({ format }: { format: VisualAd["format"] }) => {
   );
 };
 
+/** «Copiar imagen»: la original de Meta si todavía carga, si no la miniatura. Gira mientras baja y marca ✓ al terminar. */
+const CopyImageButton = ({ ad, thumbUrl, variant }: { ad: VisualAd; thumbUrl: string | undefined; variant: "overlay" | "outline" }) => {
+  const [state, setState] = useState<"idle" | "busy" | "done">("idle");
+  const timer = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const sources = imageSources(ad.media, thumbUrl);
+  if (sources.length === 0) return null;
+
+  const onCopy = async () => {
+    if (state === "busy") return;
+    setState("busy");
+    try {
+      const kind = await copyAdImage(sources);
+      toast.success(kind === "thumb" ? "Miniatura copiada" : "Imagen copiada");
+      setState("done");
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => setState("idle"), 1500);
+    } catch (e) {
+      toast.error(e instanceof Error && e.message === "Este navegador no copia imágenes" ? e.message : "No se pudo copiar la imagen");
+      setState("idle");
+    }
+  };
+  const Icon = state === "busy" ? Loader2 : state === "done" ? Check : Copy;
+  const icon = <Icon size={variant === "overlay" ? 15 : 14} className={cn(state === "busy" && "animate-spin")} />;
+
+  if (variant === "outline") {
+    return (
+      <Button type="button" variant="outline" className="gap-1.5" onClick={onCopy} aria-busy={state === "busy"}>
+        {icon} Copiar imagen
+      </Button>
+    );
+  }
+  return (
+    <button type="button" onClick={onCopy} aria-label="Copiar imagen" title="Copiar imagen" aria-busy={state === "busy"}
+      className={cn(
+        "absolute right-11 top-2 h-8 w-8 rounded-full flex items-center justify-center bg-black/55 text-white backdrop-blur-sm transition-opacity hover:bg-black/75",
+        state === "idle" ? "md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100" : "opacity-100",
+      )}>
+      {icon}
+    </button>
+  );
+};
+
 // ─── Tarjeta del tablero ──────────────────────────────────────────────────────
 
 const AdCard = memo(function AdCard({ ad, thumbUrl, onOpen, onToggleFavorite }: {
@@ -97,6 +141,7 @@ const AdCard = memo(function AdCard({ ad, thumbUrl, onOpen, onToggleFavorite }: 
           )}>
           <Star size={15} className={cn(ad.is_favorite && "fill-amber-400 text-amber-400")} />
         </button>
+        <CopyImageButton ad={ad} thumbUrl={thumbUrl} variant="overlay" />
         <div className="flex items-center gap-2 px-3 py-2.5">
           <Avatar name={name} />
           <p className="min-w-0 flex-1 truncate text-sm font-medium">{name}</p>
@@ -252,6 +297,7 @@ const AdDetail = ({ ad, thumbUrl, allTags, onClose }: { ad: VisualAd; thumbUrl: 
           <Button type="button" variant="outline" className="gap-1.5" onClick={() => copyText(link, "Link copiado")}>
             <Copy size={14} /> Copiar link
           </Button>
+          <CopyImageButton ad={ad} thumbUrl={thumbUrl} variant="outline" />
           <Button type="button" variant="outline" size="icon" aria-pressed={ad.is_favorite}
             aria-label={ad.is_favorite ? "Quitar de favoritos" : "Marcar como favorito"}
             onClick={() => update.mutate({ id: ad.id, is_favorite: !ad.is_favorite })}>
@@ -358,7 +404,7 @@ const KeysDialog = ({ open, onOpenChange }: { open: boolean; onOpenChange: (open
 // ─── Pantalla ─────────────────────────────────────────────────────────────────
 
 const CrmVisualAds = () => {
-  const { data: ads = [], isLoading } = useVisualAds();
+  const { data: ads = [], isLoading, isFetching, refetch } = useVisualAds();
   const { data: thumbs } = useVisualAdThumbs(ads);
   const { update } = useVisualAdMutations();
   const [search, setSearch] = useState("");
@@ -376,6 +422,15 @@ const CrmVisualAds = () => {
   const opened = openId ? ads.find((a) => a.id === openId) ?? null : null;
 
   const onOpen = useCallback((id: string) => setOpenId(id), []);
+
+  /** Trae lo guardado desde la extensión sin recargar la página; avisa cuántos anuncios llegaron. */
+  const onRefresh = async () => {
+    const before = new Set(ads.map((a) => a.id));
+    const r = await refetch();
+    if (r.error) { toast.error("No se pudo actualizar"); return; }
+    const fresh = (r.data ?? []).filter((a) => !before.has(a.id)).length;
+    toast.success(fresh === 0 ? "Todo al día" : fresh === 1 ? "1 anuncio nuevo" : `${fresh} anuncios nuevos`);
+  };
   const onToggleFavorite = useCallback(
     (ad: VisualAd) => update.mutate({ id: ad.id, is_favorite: !ad.is_favorite }, { onError: () => toast.error("No se pudo guardar") }),
     [update],
@@ -385,7 +440,12 @@ const CrmVisualAds = () => {
     <div className="space-y-5 max-w-[1600px]">
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-xl font-semibold">Visual Ads</h1>
-        <Button variant="outline" className="gap-1.5" onClick={() => setKeysOpen(true)}><KeyRound size={15} /> Extensión</Button>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="icon" aria-label="Actualizar" title="Actualizar" onClick={onRefresh} disabled={isFetching}>
+            <RefreshCw size={15} className={cn(isFetching && "animate-spin")} />
+          </Button>
+          <Button variant="outline" className="gap-1.5" onClick={() => setKeysOpen(true)}><KeyRound size={15} /> Extensión</Button>
+        </div>
       </div>
 
       {isLoading ? (

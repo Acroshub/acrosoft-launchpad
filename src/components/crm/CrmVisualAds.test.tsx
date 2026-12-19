@@ -12,10 +12,15 @@ const removeMutate = vi.fn();
 const createMutate = vi.fn();
 const revokeMutate = vi.fn();
 const writeText = vi.fn(async (_: string) => {});
+let fetched: Row[] = []; // lo que trae el botón Actualizar
+const refetch = vi.fn(async () => ({ data: fetched, error: null }));
+const toastSuccess = vi.fn();
 
-vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: (m: string) => toastSuccess(m) } }));
+const copyAdImage = vi.fn(async (_s: unknown) => "original");
+vi.mock("@/lib/copyImage", async (orig) => ({ ...(await orig<typeof import("@/lib/copyImage")>()), copyAdImage: (s: unknown) => copyAdImage(s) }));
 vi.mock("@/hooks/useVisualAds", () => ({
-  useVisualAds: () => ({ data: ads, isLoading: false }),
+  useVisualAds: () => ({ data: ads, isLoading: false, isFetching: false, refetch }),
   useVisualAdThumbs: () => ({ data: { "u/1.jpg": "https://thumbs.test/1.jpg" } }),
   useVisualAdMutations: () => ({ update: { mutate: updateMutate }, remove: { mutate: removeMutate, isPending: false } }),
   useExtensionKeys: () => ({ data: keys, isLoading: false }),
@@ -36,11 +41,27 @@ const ad = (p: Record<string, unknown> = {}) => ({
 
 beforeEach(() => {
   ads = []; keys = [];
-  [updateMutate, removeMutate, createMutate, revokeMutate, writeText].forEach((f) => f.mockClear());
+  [updateMutate, removeMutate, createMutate, revokeMutate, writeText, refetch, toastSuccess, copyAdImage].forEach((f) => f.mockClear());
   Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
 });
 
 describe("CrmVisualAds", () => {
+  it("Actualizar trae lo nuevo y avisa cuántos anuncios llegaron", async () => {
+    ads = [ad()];
+    fetched = [ad(), ad({ id: "r2" }), ad({ id: "r3" })];
+    render(<CrmVisualAds />);
+    fireEvent.click(screen.getByRole("button", { name: "Actualizar" }));
+    await vi.waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("2 anuncios nuevos"));
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("Actualizar sin novedades dice que está al día, también con el tablero vacío", async () => {
+    fetched = [];
+    render(<CrmVisualAds />);
+    fireEvent.click(screen.getByRole("button", { name: "Actualizar" }));
+    await vi.waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("Todo al día"));
+  });
+
   it("sin anuncios invita a conectar la extensión", () => {
     render(<CrmVisualAds />);
     expect(screen.getByText(/aparecerán aquí/i)).toBeTruthy();
@@ -94,6 +115,27 @@ describe("CrmVisualAds", () => {
     render(<CrmVisualAds />);
     fireEvent.click(screen.getByRole("button", { name: /marcar como favorito/i }));
     expect(updateMutate).toHaveBeenCalledWith({ id: "r1", is_favorite: true }, expect.anything());
+  });
+
+  it("Copiar imagen en la tarjeta y en el detalle copia la original y luego la miniatura como respaldo", async () => {
+    ads = [ad({ media: [{ type: "image", url: "https://scontent.test/ad.jpg" }] })];
+    render(<CrmVisualAds />);
+    fireEvent.click(screen.getByRole("button", { name: "Copiar imagen" }));
+    await vi.waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("Imagen copiada"));
+    expect(copyAdImage).toHaveBeenCalledWith([
+      { url: "https://scontent.test/ad.jpg", kind: "original" }, { url: "https://thumbs.test/1.jpg", kind: "thumb" },
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: /abrir anuncio de gray brothers/i }));
+    const dialog = screen.getByRole("dialog");
+    copyAdImage.mockResolvedValueOnce("thumb");
+    fireEvent.click(within(dialog).getByRole("button", { name: /copiar imagen/i }));
+    await vi.waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("Miniatura copiada"));
+  });
+
+  it("sin imagen ni miniatura no aparece Copiar imagen", () => {
+    ads = [ad({ thumb_path: null })];
+    render(<CrmVisualAds />);
+    expect(screen.queryByRole("button", { name: "Copiar imagen" })).toBeNull();
   });
 
   it("el detalle abre el link público de la Biblioteca y lo copia", () => {
