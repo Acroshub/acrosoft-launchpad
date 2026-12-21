@@ -55,6 +55,13 @@ export interface CommThreadExtra {
 export const COMM_THREAD_PREFIX = "comm:";
 
 /**
+ * Número de SMS de Acros Software LLC (toll-free de Twilio): por él salen los SMS y a él llegan las respuestas.
+ * Es el mismo que usan por defecto las Edge Functions (TWILIO_FROM_NUMBER en run-automations y comm-send-sms).
+ */
+export const SMS_NUMBER = "+18334826013";
+export const SMS_NUMBER_LABEL = "+1 (833) 482-6013";
+
+/**
  * Solo dígitos con código de país; 10 dígitos = EE. UU./Canadá sin el 1. Null si no parece un teléfono
  * (con letras = BSUID de WhatsApp, p. ej. «PE.8902…»: no es un número).
  */

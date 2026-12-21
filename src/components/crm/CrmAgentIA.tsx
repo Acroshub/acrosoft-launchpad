@@ -1,15 +1,16 @@
 import { useState, useEffect, useRef, useMemo, lazy, Suspense } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  Bot, Settings, Send, Wifi, WifiOff, MessageSquare, Loader2,
+  Settings, Send, Wifi, WifiOff, MessageSquare, Loader2,
   CheckCircle2, AlertTriangle, Copy, Trash2, X, Eye, EyeOff,
   Check, ChevronRight, ChevronLeft, ChevronDown, ChevronUp, MoreVertical, Zap, Clock, Calendar, Phone, Sparkles, Lock,
   User, Upload, Bell, Tag, Plus, Pencil, UserPlus, Search, Paperclip, CreditCard, BadgeCheck, XCircle, CheckCheck,
   GitBranch, ArrowLeft, Smile, StickyNote, Star, Archive, LayoutGrid, ExternalLink, Reply,
-  Image as ImageIcon, FileVideo, Globe,
+  Image as ImageIcon, FileVideo, Globe, MessageSquareText,
   type LucideIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import WhatsAppIcon from "@/components/shared/WhatsAppIcon";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { usePushSubscriptionStatus, useSubscribeToPush, isPushSupported } from "@/hooks/usePushNotifications";
@@ -61,7 +62,7 @@ import { AccountBadges, ChannelTabs, CommBubble, EmailComposer, SmsComposer, Sms
 import CommThreadPanel from "@/components/crm/comms/CommThreadPanel";
 import { useCommMessages, useCommPeople, useCommRealtime, useCommThreadsExtra, useSmsOptOuts } from "@/hooks/useComms";
 import CommThreadRow from "@/components/crm/comms/CommThreadRow";
-import { COMM_THREAD_PREFIX, commPhoneKey, commThreadTitle, mergeTimeline, personName, smsBlockReason, type CommPerson, type CommThreadExtra } from "@/lib/comms";
+import { COMM_THREAD_PREFIX, SMS_NUMBER_LABEL, commPhoneKey, commThreadTitle, mergeTimeline, personName, smsBlockReason, type CommPerson, type CommThreadExtra } from "@/lib/comms";
 // ─── Emoji Picker inline (B19-8) ─────────────────────────────────────────────
 // ─── Emoji Picker (B19-8) — carga dinámica para evitar crash del bundle ───────
 const EmojiPickerLazy = lazy(() => import("@emoji-mart/react"));
@@ -161,7 +162,7 @@ const ProximamenteScreen = () => (
       </p>
     </div>
     <div className="flex items-center gap-2 text-xs text-muted-foreground">
-      <Bot size={13} />
+      <Sparkles size={13} />
       <span>Powered by Claude · Meta WhatsApp API</span>
     </div>
   </div>
@@ -425,7 +426,7 @@ const SetupWizard = ({ onComplete }: { onComplete: () => void }) => {
         {/* Header */}
         <div className="text-center space-y-2">
           <div className="w-12 h-12 rounded-2xl bg-primary/10 flex items-center justify-center mx-auto">
-            <Bot size={24} className="text-primary" />
+            <Sparkles size={24} className="text-primary" />
           </div>
           <h1 className="text-lg font-semibold">Configura tu Agente IA</h1>
           <p className="text-sm text-muted-foreground">{STEP_LABELS[step - 1]} — Paso {step} de {STEP_LABELS.length}</p>
@@ -833,7 +834,7 @@ const SetupWizard = ({ onComplete }: { onComplete: () => void }) => {
                 disabled={saving}
                 className="flex-1 h-11 gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm"
               >
-                {saving ? <Loader2 size={15} className="animate-spin" /> : <Bot size={15} />}
+                {saving ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />}
                 Activar Asistente IA · {testResult?.phone ?? existingConfig?.phone_number_id ?? "WhatsApp"}
               </Button>
             </div>
@@ -911,10 +912,10 @@ const FLOW_FINAL_ACTION_DESCRIPTIONS: Record<CrmWaFlowFinalAction, string> = {
   human_handoff: "La conversación pasa a tu equipo y el agente deja de responder",
 } as const;
 
-// El ícono es lo que hace distinguibles las 2 opciones de un vistazo, sin leerlas: el mismo robot
+// El ícono es lo que hace distinguibles las 2 opciones de un vistazo, sin leerlas: el mismo destello
 // que identifica al agente en el resto del panel, y una persona para el traspaso a tu equipo.
 const FLOW_FINAL_ACTION_ICONS: Record<CrmWaFlowFinalAction, LucideIcon> = {
-  nothing:       Bot,
+  nothing:       Sparkles,
   human_handoff: UserPlus,
 } as const;
 
@@ -1792,7 +1793,7 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId }: { onClose: () =>
               <X size={16} className="text-muted-foreground" />
             </button>
             <div className="flex items-center gap-3">
-              <span className="text-[11px] font-medium text-muted-foreground">{defaultMode === "AI" ? "Bot" : "Humano"}</span>
+              <span className="text-[11px] font-medium text-muted-foreground">{defaultMode === "AI" ? "Bot" : "Manual"}</span>
               <button
                 onClick={handleToggleMode}
                 title={defaultMode === "AI" ? "Los chats nuevos los responde el bot. Toca para responderlos tú." : "Los chats nuevos los respondes tú. Toca para que responda el bot."}
@@ -1821,11 +1822,11 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId }: { onClose: () =>
                       <img src={config.profile_picture_url} alt={agentName || "Agente"} className="w-full h-full object-cover"
                         onError={e => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
                     ) : (
-                      <Bot size={40} />
+                      <Sparkles size={40} />
                     )}
                   </div>
                   <div className="absolute -bottom-1 -right-1 flex items-center gap-1 bg-[#00a884] rounded-full px-2 py-1 border-2 border-background">
-                    <Bot size={13} className="text-white" />
+                    <Sparkles size={13} className="text-white" />
                     <span className="text-[11px] font-bold text-white leading-none">IA</span>
                   </div>
                 </div>
@@ -1838,7 +1839,7 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId }: { onClose: () =>
                   </p>
                   <div className="flex items-center justify-center gap-1.5 mt-0.5">
                     <div className={`w-1.5 h-1.5 rounded-full shrink-0 ${config?.default_chat_mode !== "HUMAN" ? "bg-emerald-500" : "bg-muted-foreground/40"}`} />
-                    <p className="text-[11px] text-muted-foreground">{config?.default_chat_mode !== "HUMAN" ? "Chats nuevos: bot" : "Chats nuevos: humano"}</p>
+                    <p className="text-[11px] text-muted-foreground">{config?.default_chat_mode !== "HUMAN" ? "Chats nuevos: bot" : "Chats nuevos: manual"}</p>
                   </div>
                 </div>
               </div>
@@ -3993,7 +3994,7 @@ const ChatPanel = ({
                 ? "bg-[#00a884]/12 text-[#00a884]"
                 : "bg-blue-500/12 text-blue-600 dark:text-blue-400"
             }`}>
-              {conv.mode === "AI" ? <Bot size={10} /> : <User size={10} />}
+              {conv.mode === "AI" ? <Sparkles size={10} /> : <User size={10} />}
               {conv.mode === "AI" ? "Responde la IA" : "Respondes tú"}
             </span>
             {comms?.optedOutAt && <SmsStopBadge since={comms.optedOutAt} />}
@@ -4561,7 +4562,7 @@ const ChatPanel = ({
                 {isInternalMode
                   ? <StickyNote size={13} className="text-amber-500/50 shrink-0" />
                   : conv.mode === "AI"
-                    ? <Bot size={13} className="text-[#00a884]/50 shrink-0" />
+                    ? <Sparkles size={13} className="text-[#00a884]/50 shrink-0" />
                     : <Pencil size={13} className="text-blue-500/50 shrink-0" />
                 }
                 <span className="text-sm text-muted-foreground/55 truncate">
@@ -4585,7 +4586,7 @@ const ChatPanel = ({
                 {/* Antes el botón se etiquetaba con el estado actual ("Modo IA") mientras su tooltip
                     decía la acción contraria ("Tomar control manual") — una de las dos mentía. Ahora
                     el estado vive en la cabecera y el botón dice solo qué pasa si lo tocas. */}
-                {conv.mode === "AI" ? <User size={13} /> : <Bot size={13} />}
+                {conv.mode === "AI" ? <User size={13} /> : <Sparkles size={13} />}
                 {conv.mode === "AI" ? "Tomar el control" : "Devolver a la IA"}
               </button>
               <div className="w-px h-3.5 bg-border/60 mx-1" />
@@ -5159,7 +5160,7 @@ const CrmAgentIA = ({
     return (
       <div className="flex flex-col items-center justify-center h-full gap-4 text-center px-8">
         <div className="w-12 h-12 rounded-2xl bg-secondary flex items-center justify-center">
-          <Bot size={22} className="text-muted-foreground" />
+          <Sparkles size={22} className="text-muted-foreground" />
         </div>
         <div className="space-y-1">
           <p className="text-sm font-semibold">Agente IA no configurado</p>
@@ -5211,18 +5212,18 @@ const CrmAgentIA = ({
         {/* Top bar — oculto en mobile cuando el chat está abierto */}
         <div className={`px-4 sm:px-5 border-b flex items-center gap-3 shrink-0 bg-card ${mobileShowChat ? "hidden lg:flex" : "flex"}`} style={{ paddingTop: "max(0.75rem, env(safe-area-inset-top))", paddingBottom: "0.75rem" }}>
           <div className="flex items-center gap-3 flex-1 min-w-0">
-            {/* Agent avatar — WA profile photo or Bot icon fallback, with IA badge */}
+            {/* Agent avatar — WA profile photo or Sparkles icon fallback, with IA badge */}
             <div className="relative shrink-0">
               <div className="w-9 h-9 rounded-xl overflow-hidden bg-[#1877F2] flex items-center justify-center text-white">
                 {config?.profile_picture_url ? (
                   <img src={config.profile_picture_url} alt={config.agent_name ?? "Agente"} className="w-full h-full object-cover"
                     onError={e => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
                 ) : (
-                  <Bot size={17} />
+                  <Sparkles size={17} />
                 )}
               </div>
               <div className="absolute -bottom-1 -right-1 flex items-center gap-0.5 bg-[#00a884] rounded-full px-1 py-0.5 border border-background">
-                <Bot size={7} className="text-white" />
+                <Sparkles size={7} className="text-white" />
                 <span className="text-[7px] font-bold text-white leading-none">IA</span>
               </div>
             </div>
@@ -5235,7 +5236,9 @@ const CrmAgentIA = ({
               </p>
               <div className="flex items-center gap-2 flex-wrap">
                 {config?.verified_phone && (
-                  <span className="text-[11px] text-muted-foreground truncate">{config.verified_phone}</span>
+                  <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground truncate">
+                    <WhatsAppIcon size={11} className="shrink-0 text-[#00a884]" /> {config.verified_phone}
+                  </span>
                 )}
                 {config?.verified_phone
                   ? <span title="Conectado a la API de Meta" className="shrink-0 inline-flex"><Wifi size={13} className="text-[#00a884]" /></span>
@@ -5243,9 +5246,14 @@ const CrmAgentIA = ({
                 }
                 <span className="flex items-center gap-1 shrink-0">
                   <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${config?.default_chat_mode !== "HUMAN" ? "bg-[#00a884]" : "bg-muted-foreground/40"}`} />
-                  <span className="text-[11px] text-muted-foreground">{config?.default_chat_mode !== "HUMAN" ? "Bot" : "Humano"}</span>
+                  <span className="text-[11px] text-muted-foreground">{config?.default_chat_mode !== "HUMAN" ? "Bot" : "Manual"}</span>
                 </span>
               </div>
+              {commsEnabled && (
+                <p title="Número de SMS de Acros Software (Twilio)" className="flex items-center gap-1 text-[11px] text-muted-foreground truncate">
+                  <MessageSquareText size={11} className="shrink-0" /> {SMS_NUMBER_LABEL}
+                </p>
+              )}
             </div>
           </div>
           {(!isStaff || can("agente_ia", "edit")) && (
@@ -5607,7 +5615,7 @@ const CrmAgentIA = ({
                               conv.mode === "AI" ? "bg-[#00a884]" : "bg-blue-500"
                             }`}
                           >
-                            {conv.mode === "AI" ? <Bot size={9} className="text-white" /> : <User size={9} className="text-white" />}
+                            {conv.mode === "AI" ? <Sparkles size={9} className="text-white" /> : <User size={9} className="text-white" />}
                           </span>
                         </div>
 
