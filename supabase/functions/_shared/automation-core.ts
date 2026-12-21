@@ -740,13 +740,15 @@ export const SMS_TRIGGERS: TriggerType[] = [
 ];
 export const SMS_OPT_OUT_TEXT = "Reply STOP to opt out.";
 export const SMS_FOOTER = "— Reminders by Acros Software";
+/** Pie de los SMS escritos a mano desde Comunicaciones (no son recordatorios). */
+export const SMS_MANUAL_FOOTER = "— Acros Software";
 
 /** Texto final del SMS: pie con el remitente (Twilio pide que se identifique) y, solo en el primer SMS a cada
  *  número, cómo darse de baja. No se repite lo que el mensaje ya dice. */
-export function smsBody(text: string, firstToThisNumber: boolean): string {
+export function smsBody(text: string, firstToThisNumber: boolean, footerText: string = SMS_FOOTER): string {
   const body = text.trim();
   if (!body) return "";
-  const footer = /acros software/i.test(body) ? "" : SMS_FOOTER;
+  const footer = /acros software/i.test(body) ? "" : footerText;
   const optOut = firstToThisNumber && !/\bstop\b/i.test(body) ? SMS_OPT_OUT_TEXT : "";
   const tail = [footer, optOut].filter(Boolean).join(". ");
   return tail ? `${body}\n\n${tail}` : body;

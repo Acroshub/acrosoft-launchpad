@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import WhatsAppIcon from "@/components/shared/WhatsAppIcon";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { useSendCommEmail } from "@/hooks/useComms";
+import { useSendCommEmail, useSendCommSms } from "@/hooks/useComms";
 import { accountBadges, CHANNEL_LABEL, personEmail, type CommChannel, type CommMessage, type CommPerson } from "@/lib/comms";
 
 const EMAIL_RE = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
@@ -110,16 +110,16 @@ export function SmsStopBadge({ since }: { since: string }) {
   );
 }
 
-// Sin SMS: el número toll-free solo está aprobado para avisos de citas, que salen desde Automatizaciones.
-export type ComposerChannel = "whatsapp" | "email";
+export type ComposerChannel = "whatsapp" | "email" | "sms";
 
-/** WhatsApp | Correo encima del cuadro de texto. */
-export function ChannelTabs({ value, onChange, whatsappDisabled }: {
-  value: ComposerChannel; onChange: (c: ComposerChannel) => void; whatsappDisabled?: string;
+/** WhatsApp | Correo | SMS encima del cuadro de texto. Un canal con motivo queda apagado y el motivo sale al pasar el mouse. */
+export function ChannelTabs({ value, onChange, whatsappDisabled, smsDisabled }: {
+  value: ComposerChannel; onChange: (c: ComposerChannel) => void; whatsappDisabled?: string; smsDisabled?: string | null;
 }) {
-  const tabs: { id: ComposerChannel; label: string; disabled?: string }[] = [
+  const tabs: { id: ComposerChannel; label: string; disabled?: string | null }[] = [
     { id: "whatsapp", label: "WhatsApp", disabled: whatsappDisabled },
     { id: "email", label: "Correo" },
+    { id: "sms", label: "SMS", disabled: smsDisabled },
   ];
   return (
     <div className="flex items-center gap-1 mb-2">
@@ -128,7 +128,7 @@ export function ChannelTabs({ value, onChange, whatsappDisabled }: {
           key={t.id}
           type="button"
           disabled={!!t.disabled}
-          title={t.disabled}
+          title={t.disabled ?? undefined}
           onClick={() => onChange(t.id)}
           className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[12px] font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
             value === t.id ? "bg-foreground text-background" : "text-muted-foreground hover:bg-secondary hover:text-foreground"
@@ -137,6 +137,56 @@ export function ChannelTabs({ value, onChange, whatsappDisabled }: {
           <ChannelIcon channel={t.id} size={12} /> {t.label}
         </button>
       ))}
+    </div>
+  );
+}
+
+/**
+ * SMS a mano: sale por el toll-free de Acros Software LLC y queda en el hilo. El servidor pone el pie y, la primera
+ * vez, «Reply STOP»; si no hay base para escribirle (no aceptó ni ha escrito antes) responde con el motivo.
+ */
+export function SmsComposer({ people, phoneKey, blockedReason }: {
+  people: CommPerson[]; phoneKey: string | null; blockedReason?: string | null;
+}) {
+  const send = useSendCommSms();
+  const [body, setBody] = useState("");
+  const valid = !!phoneKey && !blockedReason && !!body.trim();
+
+  const submit = async () => {
+    if (!valid || send.isPending || !phoneKey) return;
+    const contact = people.find((p) => p.kind === "contact");
+    try {
+      await send.mutateAsync({
+        phone: phoneKey, body: body.trim(),
+        account_id: contact?.account_id ?? null, contact_id: contact?.contact_id ?? null,
+      });
+      setBody("");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "No se pudo enviar el SMS");
+    }
+  };
+
+  return (
+    <div className="flex items-end gap-2">
+      <Textarea
+        value={body}
+        onChange={(e) => setBody(e.target.value)}
+        placeholder={blockedReason ?? "Mensaje SMS"}
+        disabled={!!blockedReason}
+        maxLength={1000}
+        rows={2}
+        className="flex-1 min-h-[52px] max-h-40 resize-none"
+        onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); } }}
+      />
+      <button
+        type="button"
+        onClick={submit}
+        disabled={!valid || send.isPending}
+        title="Enviar SMS"
+        className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-white bg-[#1877F2] transition-all shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
+      >
+        {send.isPending ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} />}
+      </button>
     </div>
   );
 }

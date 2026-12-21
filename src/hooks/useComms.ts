@@ -106,19 +106,43 @@ export interface SendCommEmailInput {
   phone?: string | null;
 }
 
+/** Llama a una Edge Function de envío y, si falla, deja el motivo que trae el cuerpo del error. */
+async function invokeSend(fn: string, body: unknown): Promise<{ id: string | null }> {
+  const { data, error } = await supabase.functions.invoke(fn, { body });
+  if (error) {
+    // El cuerpo del error trae el motivo (correo inválido, número dado de baja, Resend o Twilio caídos…).
+    const ctx = (error as { context?: Response }).context;
+    const detail = ctx ? await ctx.json().catch(() => null) : null;
+    throw new Error(detail?.error ?? error.message);
+  }
+  return data as { id: string | null };
+}
+
+export interface SendCommSmsInput {
+  /** Clave del hilo: teléfono con código de país. */
+  phone: string;
+  body: string;
+  account_id?: string | null;
+  contact_id?: string | null;
+}
+
+export function useSendCommSms() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: SendCommSmsInput) => invokeSend("comm-send-sms", input),
+    onSettled: (_d, _e, input) => {
+      qc.invalidateQueries({ queryKey: ["comm_messages", input.phone] });
+      qc.invalidateQueries({ queryKey: EXTRA_KEY });
+      qc.invalidateQueries({ queryKey: PEOPLE_KEY });
+      qc.invalidateQueries({ queryKey: OPTOUT_KEY });
+    },
+  });
+}
+
 export function useSendCommEmail() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (input: SendCommEmailInput) => {
-      const { data, error } = await supabase.functions.invoke("comm-send-email", { body: input });
-      if (error) {
-        // El cuerpo del error trae el motivo (correo inválido, Resend caído…).
-        const ctx = (error as { context?: Response }).context;
-        const detail = ctx ? await ctx.json().catch(() => null) : null;
-        throw new Error(detail?.error ?? error.message);
-      }
-      return data as { id: string | null };
-    },
+    mutationFn: (input: SendCommEmailInput) => invokeSend("comm-send-email", input),
     onSettled: (_d, _e, input) => {
       const key = input.phone ?? `email:${input.to.toLowerCase()}`;
       qc.invalidateQueries({ queryKey: ["comm_messages", key] });

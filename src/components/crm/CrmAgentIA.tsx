@@ -57,11 +57,11 @@ import { CharCounter } from "@/components/ui/char-counter";
 import { AGENT_PROMPT_MAX_CHARS } from "@/lib/limits";
 import { formatWaIdentifier, normalizeWaIdentifier } from "@/lib/wa-recipient";
 import { formatTime, getDateLabel, getAvatarColor } from "@/components/crm/comms/format";
-import { AccountBadges, ChannelTabs, CommBubble, EmailComposer, SmsStopBadge, type ComposerChannel } from "@/components/crm/comms/CommParts";
+import { AccountBadges, ChannelTabs, CommBubble, EmailComposer, SmsComposer, SmsStopBadge, type ComposerChannel } from "@/components/crm/comms/CommParts";
 import CommThreadPanel from "@/components/crm/comms/CommThreadPanel";
 import { useCommMessages, useCommPeople, useCommRealtime, useCommThreadsExtra, useSmsOptOuts } from "@/hooks/useComms";
 import CommThreadRow from "@/components/crm/comms/CommThreadRow";
-import { COMM_THREAD_PREFIX, commPhoneKey, commThreadTitle, mergeTimeline, personName, type CommPerson, type CommThreadExtra } from "@/lib/comms";
+import { COMM_THREAD_PREFIX, commPhoneKey, commThreadTitle, mergeTimeline, personName, smsBlockReason, type CommPerson, type CommThreadExtra } from "@/lib/comms";
 // ─── Emoji Picker inline (B19-8) ─────────────────────────────────────────────
 // ─── Emoji Picker (B19-8) — carga dinámica para evitar crash del bundle ───────
 const EmojiPickerLazy = lazy(() => import("@emoji-mart/react"));
@@ -3640,6 +3640,9 @@ const ChatPanel = ({
   const { data: commMessages = [] }        = useCommMessages(comms?.key ?? null, !!comms);
   const timeline = useMemo(() => mergeTimeline(messages, comms ? commMessages : []), [messages, commMessages, comms]);
   const [composerChannel, setComposerChannel] = useState<ComposerChannel>("whatsapp");
+  const smsBlocked = comms ? smsBlockReason(comms.key, comms.optedOutAt) : null;
+  // Si a esta persona ya no se le puede escribir un SMS (respondió STOP), se vuelve a WhatsApp.
+  useEffect(() => { if (composerChannel === "sms" && smsBlocked) setComposerChannel("whatsapp"); }, [composerChannel, smsBlocked]);
   const { data: allLabels = [] }           = useWaLabels();
   const { data: convLabels = [] }          = useConversationLabels(conv.id);
   const { data: allQuickReplies = [] }     = useQuickReplies();
@@ -4406,8 +4409,10 @@ const ChatPanel = ({
 
       {/* Input */}
       {!showMediaGallery && <div className="px-3 pt-2 pb-4 lg:pb-3 border-t bg-card shrink-0" style={{ paddingBottom: "max(1.75rem, env(safe-area-inset-bottom))" }}>
-        {comms && <ChannelTabs value={composerChannel} onChange={setComposerChannel} />}
-        {comms && composerChannel === "email" ? (
+        {comms && <ChannelTabs value={composerChannel} onChange={setComposerChannel} smsDisabled={smsBlocked} />}
+        {comms && composerChannel === "sms" ? (
+          <SmsComposer people={comms.people} phoneKey={comms.key} blockedReason={smsBlocked} />
+        ) : comms && composerChannel === "email" ? (
           <EmailComposer people={comms.people} phoneKey={comms.key} />
         ) : <>
         {/* Reply preview bar */}

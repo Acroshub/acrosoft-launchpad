@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { formatWhen } from "../../supabase/functions/_shared/booking-meta";
 import {
   renderTemplate, templateVariables, stepAt, nextPath, branchPath, flattenSteps, evaluateCondition,
-  wallClockToUtc, localDate, nextTimeOccurrence, waitUntil, nextMonthDayOccurrence, scheduleSlotDue, appointmentOffsetMinutes, noReplyMinutes, defaultTriggerConfig, smsBody, usPhoneE164,
+  wallClockToUtc, localDate, nextTimeOccurrence, waitUntil, nextMonthDayOccurrence, scheduleSlotDue, appointmentOffsetMinutes, noReplyMinutes, defaultTriggerConfig, smsBody, SMS_MANUAL_FOOTER, usPhoneE164,
   validateAutomation, variablesFor, triggerMatchesEvent, agendaDetail, renderTemplate as render, type Step,
   appointmentAddress, agendaWhatsApp, agendaWhatsAppResumen, keycapNumber, appointmentSendAt, relativeDayVars, wallClockToUtc, waTemplateParam, fitWaTemplateParams, splitPhones, displayPhone, exampleVars, appointmentWhenVars, VARIABLES,
 } from "../../supabase/functions/_shared/automation-core";
@@ -245,6 +245,9 @@ describe("SMS", () => {
   it("no repite lo que el mensaje ya dice", () => {
     expect(smsBody("Acros Software: your call is tomorrow. Reply STOP to opt out.", true)).toBe("Acros Software: your call is tomorrow. Reply STOP to opt out.");
     expect(smsBody("   ", true)).toBe("");
+    // A mano desde Comunicaciones: pie propio, no «Reminders by».
+    expect(smsBody("Hi Ana, got your message.", true, SMS_MANUAL_FOOTER)).toBe("Hi Ana, got your message.\n\n— Acros Software. Reply STOP to opt out.");
+    expect(smsBody("Hi Ana, got your message.", false, SMS_MANUAL_FOOTER)).toBe("Hi Ana, got your message.\n\n— Acros Software");
   });
   it("solo números +1", () => {
     expect(usPhoneE164("(305) 555-1234")).toBe("+13055551234");

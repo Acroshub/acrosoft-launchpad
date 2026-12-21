@@ -67,6 +67,17 @@ export function commPhoneKey(raw: string | null | undefined): string | null {
 
 export const isEmailKey = (key: string) => key.startsWith("email:");
 
+/**
+ * ¿Por qué no se le puede escribir un SMS a este hilo? Null si se puede. El toll-free solo entrega a números +1
+ * (clave de 11 dígitos que empieza en 1) y a quien respondió STOP no se le envía.
+ */
+export function smsBlockReason(key: string | null | undefined, optedOutAt?: string | null): string | null {
+  if (!key || isEmailKey(key)) return "Esta persona no tiene teléfono";
+  if (!/^1\d{10}$/.test(key)) return "El número toll-free solo entrega a EE. UU. y Canadá (+1)";
+  if (optedOutAt) return "Respondió STOP: ya no recibe SMS";
+  return null;
+}
+
 /** Una fila por cuenta: si la persona es contacto y además dueña, se ve como dueña. */
 export function accountBadges(people: CommPerson[]): { account_id: string; label: string; owner: boolean; is_main: boolean }[] {
   const byAccount = new Map<string, { account_id: string; label: string; owner: boolean; is_main: boolean }>();

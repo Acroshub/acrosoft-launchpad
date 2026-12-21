@@ -2,15 +2,15 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, Loader2, Mail, MessageSquare } from "lucide-react";
 import { useCommMessages } from "@/hooks/useComms";
 import { formatWaIdentifier } from "@/lib/wa-recipient";
-import { isEmailKey, personName, type CommPerson } from "@/lib/comms";
-import { AccountBadges, ChannelTabs, CommBubble, EmailComposer, SmsStopBadge, type ComposerChannel } from "./CommParts";
+import { isEmailKey, personName, smsBlockReason, type CommPerson } from "@/lib/comms";
+import { AccountBadges, ChannelTabs, CommBubble, EmailComposer, SmsComposer, SmsStopBadge, type ComposerChannel } from "./CommParts";
 import { getAvatarColor, getDateLabel } from "./format";
 
 const NO_WA_CHAT = "Esta persona no tiene chat de WhatsApp: para escribirle primero hace falta una plantilla aprobada (Automatizaciones).";
 
 /**
  * Hilo de una persona que solo tiene SMS, correos o WhatsApp de automatizaciones (sin chat de WhatsApp).
- * Mismo aspecto que el chat; abajo se le puede escribir un correo.
+ * Mismo aspecto que el chat; abajo se le puede escribir un correo o un SMS.
  */
 export default function CommThreadPanel({ threadKey, people, optedOutAt, onBack }: {
   threadKey: string;
@@ -23,11 +23,15 @@ export default function CommThreadPanel({ threadKey, people, optedOutAt, onBack 
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const emailOnly = isEmailKey(threadKey);
+  const phoneKey = emailOnly ? null : threadKey;
+  const smsBlocked = smsBlockReason(phoneKey, optedOutAt);
   const fallbackEmail = emailOnly ? threadKey.slice("email:".length) : [...messages].reverse().find((m) => m.email)?.email ?? null;
   const title = personName(people) ?? (emailOnly ? fallbackEmail ?? "" : formatWaIdentifier(threadKey));
   const subtitle = emailOnly ? (personName(people) ? fallbackEmail : null) : (personName(people) ? formatWaIdentifier(threadKey) : null);
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ block: "end" }); }, [messages.length, threadKey]);
+  // Si a esta persona ya no se le puede escribir un SMS (otro hilo, o respondió STOP), se vuelve al correo.
+  useEffect(() => { if (channel === "sms" && smsBlocked) setChannel("email"); }, [channel, smsBlocked]);
 
   return (
     <div className="flex flex-col h-full">
@@ -81,8 +85,10 @@ export default function CommThreadPanel({ threadKey, people, optedOutAt, onBack 
       </div>
 
       <div className="px-3 pt-2 border-t bg-card shrink-0" style={{ paddingBottom: "max(1.75rem, env(safe-area-inset-bottom))" }}>
-        <ChannelTabs value={channel} onChange={setChannel} whatsappDisabled={NO_WA_CHAT} />
-        <EmailComposer people={people} phoneKey={emailOnly ? null : threadKey} fallbackEmail={fallbackEmail} />
+        <ChannelTabs value={channel} onChange={setChannel} whatsappDisabled={NO_WA_CHAT} smsDisabled={smsBlocked} />
+        {channel === "sms"
+          ? <SmsComposer people={people} phoneKey={phoneKey} blockedReason={smsBlocked} />
+          : <EmailComposer people={people} phoneKey={phoneKey} fallbackEmail={fallbackEmail} />}
       </div>
     </div>
   );

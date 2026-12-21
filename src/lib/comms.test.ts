@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CrmWaMessage } from "@/lib/supabase";
-import { accountBadges, commPhoneKey, commPreview, groupPeople, mergeTimeline, personEmail, personName, type CommMessage, type CommPerson } from "./comms";
+import { accountBadges, commPhoneKey, commPreview, groupPeople, mergeTimeline, personEmail, personName, smsBlockReason, type CommMessage, type CommPerson } from "./comms";
 
 const person = (p: Partial<CommPerson>): CommPerson => ({
   key: "14154249613", kind: "contact", account_id: "a1", account_name: "Geo tree service", is_main: false,
@@ -67,5 +67,23 @@ describe("commPreview", () => {
     expect(commPreview({ last_channel: "sms", last_direction: "in", last_subject: null, last_body: "STOP" })).toBe("SMS recibido: STOP");
     expect(commPreview({ last_channel: "email", last_direction: "out", last_subject: "Tu estimado", last_body: "Hola" })).toBe("Correo: Tu estimado");
     expect(commPreview({ last_channel: "whatsapp", last_direction: "out", last_subject: null, last_body: "Hola\n\nqué tal" })).toBe("WhatsApp: Hola qué tal");
+  });
+});
+
+describe("smsBlockReason", () => {
+  it("se puede escribir a un número +1 que no se dio de baja", () => {
+    expect(smsBlockReason("14154249613")).toBeNull();
+    expect(smsBlockReason("14154249613", null)).toBeNull();
+  });
+  it("sin teléfono (hilo de correo o sin clave) no hay SMS", () => {
+    expect(smsBlockReason(null)).toMatch(/no tiene teléfono/);
+    expect(smsBlockReason("email:ana@example.com")).toMatch(/no tiene teléfono/);
+  });
+  it("el toll-free solo entrega a EE. UU. y Canadá", () => {
+    expect(smsBlockReason("59168484191")).toMatch(/EE\. UU\./);
+    expect(smsBlockReason("34653056234")).toMatch(/EE\. UU\./);
+  });
+  it("quien respondió STOP queda bloqueado", () => {
+    expect(smsBlockReason("14154249613", "2026-12-12T10:00:00Z")).toMatch(/STOP/);
   });
 });
