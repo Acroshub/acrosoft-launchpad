@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { formatWhen } from "../../supabase/functions/_shared/booking-meta";
 import {
   renderTemplate, templateVariables, stepAt, nextPath, branchPath, flattenSteps, evaluateCondition,
-  wallClockToUtc, localDate, nextTimeOccurrence, waitUntil, nextMonthDayOccurrence, scheduleSlotDue, appointmentOffsetMinutes, noReplyMinutes, defaultTriggerConfig, smsBody, SMS_MANUAL_FOOTER, usPhoneE164,
+  wallClockToUtc, localDate, nextTimeOccurrence, waitUntil, nextMonthDayOccurrence, scheduleSlotDue, appointmentOffsetMinutes, noReplyMinutes, defaultTriggerConfig, smsBody, SMS_MANUAL_FOOTER, usPhoneE164, triggerDef, TRIGGER_GROUPS,
   validateAutomation, variablesFor, triggerMatchesEvent, agendaDetail, renderTemplate as render, type Step,
   appointmentAddress, agendaWhatsApp, agendaWhatsAppResumen, keycapNumber, appointmentSendAt, relativeDayVars, wallClockToUtc, waTemplateParam, fitWaTemplateParams, splitPhones, displayPhone, exampleVars, appointmentWhenVars, VARIABLES,
 } from "../../supabase/functions/_shared/automation-core";
@@ -253,6 +253,28 @@ describe("SMS", () => {
     expect(usPhoneE164("(305) 555-1234")).toBe("+13055551234");
     expect(usPhoneE164("+1 305 555 1234")).toBe("+13055551234");
     expect(usPhoneE164("+591 68484191")).toBeNull();
+  });
+});
+
+describe("SMS recibido", () => {
+  const trigger = { id: "t1", type: "sms_received" as const, config: {} };
+  const push: Step = { id: "s1", type: "push", to: ["superadmin"], title: "💬 SMS · {{mensaje.remitente}}", body: "{{mensaje.texto}}", url: "/crm" };
+  it("es un disparador de la cuenta principal, en su propio grupo", () => {
+    expect(triggerDef("sms_received")).toMatchObject({ group: "SMS", mainOnly: true });
+    expect(TRIGGER_GROUPS).toContain("SMS");
+  });
+  it("trae quién escribe y el texto, igual que WhatsApp", () => {
+    const keys = variablesFor(["sms_received"]).map((v) => v.key);
+    expect(keys).toEqual(expect.arrayContaining(["mensaje.remitente", "mensaje.texto", "contacto.nombre", "cuenta.nombre"]));
+  });
+  it("coincide con su evento y no con otro", () => {
+    expect(triggerMatchesEvent(trigger, "sms_received", { mensaje_texto: "Yes" })).toBe(true);
+    expect(triggerMatchesEvent(trigger, "wa_message_received", {})).toBe(false);
+  });
+  it("se puede avisar con un push, pero no contestar por SMS automático (el número es solo para citas)", () => {
+    expect(validateAutomation({ triggers: [trigger], steps: [push] })).toEqual([]);
+    expect(validateAutomation({ triggers: [trigger], steps: [{ id: "s2", type: "sms", to: "contact", text: "Thanks!" }] }))
+      .toContain("Los SMS solo se pueden usar con disparadores de citas.");
   });
 });
 

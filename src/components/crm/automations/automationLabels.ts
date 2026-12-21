@@ -26,6 +26,7 @@ export const GROUP_ICON: Record<TriggerGroup, React.ElementType> = {
   Contactos: Users,
   Ventas: DollarSign,
   "WhatsApp IA": WhatsAppIcon,
+  SMS: MessageSquare,
   Programado: Repeat,
 };
 
@@ -34,7 +35,7 @@ export const VAR_GROUP_LABEL: Record<VarGroup, string> = {
   formulario: "Formulario",
   cita: "Cita",
   venta: "Venta",
-  mensaje: "Mensaje de WhatsApp",
+  mensaje: "Mensaje recibido",
   aviso: "Aviso del agente IA",
   etiqueta: "Etiqueta",
   agenda: "Agenda del día",

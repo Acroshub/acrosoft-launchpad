@@ -3,12 +3,16 @@
  * Twilio llama aquí cuando alguien responde un SMS al número toll-free.
  *   - Todo SMS recibido queda en crm_comm_messages: se ve en el hilo de la persona en Comunicaciones.
  *   - STOP (y sus sinónimos) marca el número como dado de baja en crm_sms_recipients; START lo vuelve a habilitar.
+ *   - Cualquier otro mensaje emite el evento «sms_received» para las Automatizaciones: la automatización de partida
+ *     «SMS nuevo en Comunicaciones» lo convierte en push al superadmin (se puede pausar o editar desde ahí).
  * Twilio ya contesta por su cuenta a STOP/START/HELP, así que respondemos un TwiML vacío.
  *
  * Seguridad: se exige la firma X-Twilio-Signature (HMAC-SHA1 con el Auth Token sobre la URL + parámetros),
  * así nadie más puede dar de baja o de alta números.
  */
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { displayPhone } from "../_shared/automation-core.ts";
+import { emitAutomationEvent } from "../_shared/automation-events.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const supabase = createClient(SUPABASE_URL, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
@@ -44,6 +48,34 @@ function usPhone(raw: string): string | null {
   return null;
 }
 
+/**
+ * SMS recibido → evento para las Automatizaciones, a nombre de la cuenta principal (el número es de Acros Software).
+ * Nunca lanza: un fallo aquí no puede hacer que Twilio reintente ni perder el SMS, que ya quedó guardado.
+ */
+async function notifySmsReceived(phone: string, text: string): Promise<void> {
+  try {
+    const { data: adminId } = await supabase.rpc("get_admin_user_id");
+    if (!adminId) return;
+    // Quién es: ficha de contacto (de cualquiera de sus cuentas) o dueño de subcuenta; si no, solo el teléfono.
+    const { data } = await supabase.rpc("comm_sms_sender", { p_key: phone.slice(1) });
+    const who = (Array.isArray(data) ? data[0] : data) as { contact_id?: string | null; name?: string | null } | null;
+    const label = displayPhone(phone);
+    await emitAutomationEvent(supabase, {
+      user_id: adminId,
+      type: "sms_received",
+      contact_id: who?.contact_id ?? null,
+      payload: {
+        mensaje_texto: text.slice(0, 300),
+        remitente: who?.name ? `${who.name} (${label})` : label,
+        contact_phone: phone,
+        contact_name: who?.name ?? null,
+      },
+    });
+  } catch (e) {
+    console.error("[twilio-sms-webhook] aviso", e instanceof Error ? e.message : e);
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method !== "POST") return new Response("method not allowed", { status: 405 });
   const params = new URLSearchParams(await req.text());
@@ -66,12 +98,18 @@ Deno.serve(async (req) => {
   });
   if (logError) console.error("[twilio-sms-webhook] historial", logError.message);
 
-  if (type === "STOP" || (!type && OPT_OUT.has(word))) {
+  const isStop = type === "STOP" || (!type && OPT_OUT.has(word));
+  const isStart = type === "START" || (!type && OPT_IN.has(word));
+  // Las bajas y altas (STOP, START…) no avisan. Un «YES» sí: Twilio lo cuenta como alta, pero casi siempre es
+  // alguien contestando a un recordatorio de cita.
+  if (!isStop && (!isStart || word === "YES")) await notifySmsReceived(phone, params.get("Body") ?? "");
+
+  if (isStop) {
     const { error } = await supabase.from("crm_sms_recipients").upsert(
       { phone, opted_out_at: now, opt_out_source: "stop", updated_at: now }, { onConflict: "phone" },
     );
     if (error) console.error("[twilio-sms-webhook] baja", error.message);
-  } else if (type === "START" || (!type && OPT_IN.has(word))) {
+  } else if (isStart) {
     const { error } = await supabase.from("crm_sms_recipients").upsert(
       { phone, opted_out_at: null, opt_out_source: null, opted_in_at: now, updated_at: now }, { onConflict: "phone" },
     );

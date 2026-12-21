@@ -22,6 +22,7 @@ export type TriggerType =
   | "contact_tag_added"
   | "sale_created"
   | "wa_message_received"
+  | "sms_received"
   | "wa_no_reply"
   | "wa_human_handoff"
   | "wa_payment_received"
@@ -60,7 +61,7 @@ export interface Trigger {
   config: TriggerConfig;
 }
 
-export type TriggerGroup = "Formularios" | "Calendario" | "Contactos" | "Ventas" | "WhatsApp IA" | "Programado";
+export type TriggerGroup = "Formularios" | "Calendario" | "Contactos" | "Ventas" | "WhatsApp IA" | "SMS" | "Programado";
 
 export interface TriggerDef {
   type: TriggerType;
@@ -94,9 +95,10 @@ export const TRIGGERS: TriggerDef[] = [
   { type: "wa_sale_registered", group: "WhatsApp IA", label: "Venta del agente IA", description: "El agente registra una venta (confirmada o por revisar).", vars: ["contacto", "aviso", "cuenta"], mainOnly: true },
   { type: "wa_sale_failed", group: "WhatsApp IA", label: "Venta no registrada", description: "El cliente pagó pero la venta no se pudo guardar.", vars: ["contacto", "aviso", "cuenta"], mainOnly: true },
   { type: "wa_delivery_failed", group: "WhatsApp IA", label: "Entrega fallida", description: "Un archivo o entregable no le llegó al cliente.", vars: ["contacto", "aviso", "cuenta"], mainOnly: true },
+  { type: "sms_received", group: "SMS", label: "SMS recibido", description: "Alguien responde por SMS al número de Acros Software.", vars: ["contacto", "mensaje", "cuenta"], mainOnly: true },
 ];
 
-export const TRIGGER_GROUPS: TriggerGroup[] = ["Formularios", "Calendario", "Contactos", "Ventas", "WhatsApp IA", "Programado"];
+export const TRIGGER_GROUPS: TriggerGroup[] = ["Formularios", "Calendario", "Contactos", "Ventas", "WhatsApp IA", "SMS", "Programado"];
 
 export const triggerDef = (t: TriggerType | string | null | undefined): TriggerDef | undefined =>
   TRIGGERS.find((x) => x.type === t);

@@ -257,6 +257,9 @@ export const TriggerSettings = ({
       {def?.group === "WhatsApp IA" && (
         <Note>Lo dispara el agente de WhatsApp IA de la cuenta principal. Las variables «Aviso» traen el texto que arma el agente.</Note>
       )}
+      {def?.group === "SMS" && (
+        <Note>Lo dispara un SMS que alguien manda al número de Acros Software. «Mensaje» trae quién escribe y el texto. Quien responde STOP o START no lo dispara.</Note>
+      )}
     </div>
   );
 };
