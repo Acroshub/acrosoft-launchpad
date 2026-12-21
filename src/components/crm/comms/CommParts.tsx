@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Ban, Bell, Loader2, Mail, MessageSquareText, Send, Workflow } from "lucide-react";
+import { AlertTriangle, ArrowRight, Ban, Bell, ChevronLeft, Loader2, Mail, MessageSquareText, Send, Workflow } from "lucide-react";
 import { toast } from "sonner";
 import WhatsAppIcon from "@/components/shared/WhatsAppIcon";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { useSendCommEmail, useSendCommSms } from "@/hooks/useComms";
 import { accountBadges, CHANNEL_LABEL, personEmail, type CommChannel, type CommMessage, type CommPerson } from "@/lib/comms";
 
@@ -191,10 +192,18 @@ export function SmsComposer({ people, phoneKey, blockedReason }: {
   );
 }
 
-/** Correo a mano: sale a nombre de la cuenta elegida y queda en el hilo. Las respuestas no vuelven al CRM. */
+type EmailStep = "from" | "to" | "subject";
+
+/**
+ * Correo a mano: sale a nombre de la cuenta elegida y queda en el hilo. Las respuestas no vuelven al CRM.
+ * En PC se ven De / Para / Asunto y el mensaje a la vez. En teléfono ocupaba media pantalla, así que va por pasos:
+ * De (solo si la persona está en varias cuentas; con una sola ya queda elegida) → Para → Asunto → mensaje. Lo ya
+ * elegido se resume en una línea con un botón «Atrás».
+ */
 export function EmailComposer({ people, phoneKey, fallbackEmail }: {
   people: CommPerson[]; phoneKey: string | null; fallbackEmail?: string | null;
 }) {
+  const isMobile = useIsMobile();
   const send = useSendCommEmail();
   const badges = useMemo(() => accountBadges(people), [people]);
   const [to, setTo] = useState(() => personEmail(people, fallbackEmail) ?? "");
@@ -206,7 +215,20 @@ export function EmailComposer({ people, phoneKey, fallbackEmail }: {
   useEffect(() => { setTo(personEmail(people, fallbackEmail) ?? ""); }, [people, fallbackEmail]);
   useEffect(() => { if (!badges.some((b) => b.account_id === accountId)) setAccountId(badges[0]?.account_id ?? ""); }, [badges, accountId]);
 
-  const valid = EMAIL_RE.test(to.trim()) && subject.trim() && body.trim();
+  // Pasos del teléfono. `null` = todavía no se tocó nada (arranca en el primer paso).
+  const steps = useMemo<EmailStep[]>(() => (badges.length > 1 ? ["from", "to", "subject"] : ["to", "subject"]), [badges.length]);
+  const [stepState, setStepState] = useState<EmailStep | "body" | null>(null);
+  const step: EmailStep | "body" = stepState && (stepState === "body" || steps.includes(stepState)) ? stepState : steps[0];
+  const stepIndex = step === "body" ? steps.length : steps.indexOf(step);
+  const threadId = phoneKey ?? fallbackEmail ?? "";
+  useEffect(() => { setStepState(null); }, [threadId]);
+
+  const toValid = EMAIL_RE.test(to.trim());
+  const valid = toValid && subject.trim() && body.trim();
+  const stepValid = step === "from" ? !!accountId : step === "to" ? toValid : step === "subject" ? !!subject.trim() : true;
+  const advance = () => { if (stepValid && step !== "body") setStepState(steps[stepIndex + 1] ?? "body"); };
+  const back = () => { if (stepIndex > 0) setStepState(steps[stepIndex - 1]); };
+
   const submit = async () => {
     if (!valid || send.isPending) return;
     const contact = people.find((p) => p.account_id === accountId && p.kind === "contact");
@@ -216,6 +238,7 @@ export function EmailComposer({ people, phoneKey, fallbackEmail }: {
         account_id: accountId || null, contact_id: contact?.contact_id ?? null, phone: phoneKey,
       });
       setSubject(""); setBody("");
+      setStepState("subject"); // el siguiente correo a la misma persona solo pide un asunto nuevo
       toast.success("Correo enviado");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "No se pudo enviar el correo");
@@ -224,49 +247,124 @@ export function EmailComposer({ people, phoneKey, fallbackEmail }: {
 
   const fromName = badges.find((b) => b.account_id === accountId)?.label.replace(/^Dueño · /, "") ?? "Acros Software";
   const field = "h-9 flex-1 min-w-0 border-0 bg-transparent px-0 shadow-none focus-visible:ring-0 focus-visible:ring-offset-0";
+  const onEnter = (e: React.KeyboardEvent) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); advance(); } };
+
+  const bodyRow = (
+    <div className="flex items-end gap-2">
+      <Textarea
+        value={body}
+        onChange={(e) => setBody(e.target.value)}
+        placeholder="Mensaje"
+        rows={3}
+        autoFocus={isMobile}
+        className="flex-1 min-h-[72px] max-h-48 resize-none"
+        onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); submit(); } }}
+      />
+      <button
+        type="button"
+        onClick={submit}
+        disabled={!valid || send.isPending}
+        title="Enviar correo"
+        className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-white bg-[#1877F2] transition-all shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
+      >
+        {send.isPending ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} />}
+      </button>
+    </div>
+  );
+
+  if (!isMobile) {
+    return (
+      <div className="space-y-2">
+        <div className="rounded-lg border border-input divide-y divide-border">
+          <ComposerRow label="De">
+            {badges.length > 1 ? (
+              <select
+                value={accountId}
+                onChange={(e) => setAccountId(e.target.value)}
+                className="h-9 flex-1 min-w-0 bg-transparent text-base md:text-sm font-medium outline-none truncate"
+              >
+                {badges.map((b) => <option key={b.account_id} value={b.account_id}>{b.label.replace(/^Dueño · /, "")}</option>)}
+              </select>
+            ) : (
+              <span className="h-9 flex items-center text-sm font-medium truncate">{fromName}</span>
+            )}
+          </ComposerRow>
+          <ComposerRow label="Para">
+            <Input value={to} onChange={(e) => setTo(e.target.value)} placeholder="correo@ejemplo.com" type="email" className={field} />
+          </ComposerRow>
+          <ComposerRow label="Asunto">
+            <Input value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={200} className={field} />
+          </ComposerRow>
+        </div>
+        {bodyRow}
+      </div>
+    );
+  }
+
+  // Lo ya elegido, resumido. Con una sola cuenta «De» ya viene elegido y no es un paso.
+  const summary: { label: string; value: string }[] = [];
+  if (!steps.includes("from") || stepIndex > steps.indexOf("from")) summary.push({ label: "De", value: fromName });
+  if (stepIndex > steps.indexOf("to")) summary.push({ label: "Para", value: to.trim() });
+  if (stepIndex > steps.indexOf("subject")) summary.push({ label: "Asunto", value: subject.trim() });
 
   return (
     <div className="space-y-2">
-      <div className="rounded-lg border border-input divide-y divide-border">
-        <ComposerRow label="De">
-          {badges.length > 1 ? (
+      <div className="flex flex-wrap items-center gap-1">
+        {summary.map((c) => (
+          <span key={c.label} className="inline-flex items-center gap-1 min-w-0 max-w-full rounded-full bg-secondary px-2.5 py-1 text-xs">
+            <span className="text-muted-foreground shrink-0">{c.label}</span>
+            <span className="font-medium truncate">{c.value}</span>
+          </span>
+        ))}
+        {stepIndex > 0 && (
+          <button
+            type="button"
+            onClick={back}
+            className="ml-auto inline-flex items-center gap-0.5 rounded-full px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
+          >
+            <ChevronLeft size={14} /> Atrás
+          </button>
+        )}
+      </div>
+
+      {step === "body" ? bodyRow : (
+        <div className="flex items-center gap-2 rounded-lg border border-input pl-3 pr-1 py-1">
+          <span className="w-12 shrink-0 text-xs text-muted-foreground">{step === "from" ? "De" : step === "to" ? "Para" : "Asunto"}</span>
+          {step === "from" && (
             <select
               value={accountId}
               onChange={(e) => setAccountId(e.target.value)}
-              className="h-9 flex-1 min-w-0 bg-transparent text-base md:text-sm font-medium outline-none truncate"
+              aria-label="De"
+              className="h-9 flex-1 min-w-0 bg-transparent text-base font-medium outline-none truncate"
             >
               {badges.map((b) => <option key={b.account_id} value={b.account_id}>{b.label.replace(/^Dueño · /, "")}</option>)}
             </select>
-          ) : (
-            <span className="h-9 flex items-center text-sm font-medium truncate">{fromName}</span>
           )}
-        </ComposerRow>
-        <ComposerRow label="Para">
-          <Input value={to} onChange={(e) => setTo(e.target.value)} placeholder="correo@ejemplo.com" type="email" className={field} />
-        </ComposerRow>
-        <ComposerRow label="Asunto">
-          <Input value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={200} className={field} />
-        </ComposerRow>
-      </div>
-      <div className="flex items-end gap-2">
-        <Textarea
-          value={body}
-          onChange={(e) => setBody(e.target.value)}
-          placeholder="Mensaje"
-          rows={3}
-          className="flex-1 min-h-[72px] max-h-48 resize-none"
-          onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); submit(); } }}
-        />
-        <button
-          type="button"
-          onClick={submit}
-          disabled={!valid || send.isPending}
-          title="Enviar correo"
-          className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-white bg-[#1877F2] transition-all shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
-        >
-          {send.isPending ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} />}
-        </button>
-      </div>
+          {step === "to" && (
+            <Input
+              value={to} onChange={(e) => setTo(e.target.value)} onKeyDown={onEnter}
+              placeholder="correo@ejemplo.com" type="email" inputMode="email" autoCapitalize="none" aria-label="Para"
+              autoFocus={stepState !== null} className={field}
+            />
+          )}
+          {step === "subject" && (
+            <Input
+              value={subject} onChange={(e) => setSubject(e.target.value)} onKeyDown={onEnter}
+              maxLength={200} aria-label="Asunto" autoFocus={stepState !== null} className={field}
+            />
+          )}
+          <button
+            type="button"
+            onClick={advance}
+            disabled={!stepValid}
+            aria-label="Siguiente"
+            title="Siguiente"
+            className="w-9 h-9 flex items-center justify-center rounded-full text-white bg-[#1877F2] transition-all shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            <ArrowRight size={16} />
+          </button>
+        </div>
+      )}
     </div>
   );
 }
