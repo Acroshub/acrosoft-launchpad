@@ -659,6 +659,9 @@ async function upsertConversation(userId: string, phone: string, contactName: st
       .eq("user_id", userId)
       .maybeSingle();
     newConvMode = modeCfg?.default_chat_mode === "HUMAN" ? "HUMAN" : "AI";
+    // El chat de un dueño de subcuenta nace en IA: lo atiende su asistente (owner-assistant). El superadmin
+    // lo puede pasar a Humano para tomarlo él, y eso se respeta.
+    if (newConvMode === "HUMAN" && await ownerAccountFor(userId, phone)) newConvMode = "AI";
   }
 
   const { data, error } = await supabase
@@ -923,6 +926,19 @@ async function maybeInvokeAgent(
     .catch((err) => console.error("[webhook] error notificando nuevo mensaje:", err));
   if (waitUntilFn) waitUntilFn(notifyPromise);
 
+  // Dueño de una subcuenta (le llegan los avisos de sus citas por este número): lo atiende el asistente de SU
+  // cuenta, nunca el agente de ventas ni los flujos. En modo Humano no responde nadie automáticamente.
+  if (await ownerAccountFor(tenantUserId, phone)) {
+    if (mode === "AI") {
+      const debounced = !extra.media_base64;
+      dispatchInternal("owner-assistant", {
+        conversation_id: conv.id, tenant_user_id: tenantUserId, phone, debounced,
+        media_base64: extra.media_base64 ?? null, media_mime_type: extra.media_mime_type ?? null, media_type: extra.media_type ?? null,
+      }, debounced);
+    }
+    return;
+  }
+
   // En modo Humano la IA no responde, pero los flujos sí siguen funcionando: se continúa
   // el que esté en curso y se dispara el de "Conversación nueva". ai-agent recibe
   // flows_only para no tocar nada más (ni respuesta de IA, ni mensaje fuera de horario).
@@ -953,6 +969,28 @@ async function maybeInvokeAgent(
     flowsOnly = true;
   }
 
+  // Solo se agrupa el texto: un adjunto o un botón son acciones puntuales que el
+  // cliente espera ver atendidas de inmediato.
+  const debounced = !extra.media_base64 && !extra.button_reply_id;
+  dispatchInternal("ai-agent", { conversation_id: conv.id, tenant_user_id: tenantUserId, phone, debounced, ...(flowsOnly ? { flows_only: true } : {}), ...extra }, debounced);
+}
+
+/**
+ * ¿El número es el dueño de una subcuenta activa de este superadmin? Devuelve la cuenta o null. Si la consulta falla
+ * se sigue como un chat normal (el mensaje nunca se pierde por esto).
+ */
+async function ownerAccountFor(tenantUserId: string, phone: string): Promise<string | null> {
+  if (isBsuid(phone)) return null;
+  const { data, error } = await supabase.rpc("wa_owner_account", { p_tenant: tenantUserId, p_phone: phone });
+  if (error) {
+    console.error("[webhook] wa_owner_account:", error.message);
+    return null;
+  }
+  return (data as string | null) ?? null;
+}
+
+/** Invoca una función interna (ai-agent u owner-assistant), al momento o tras la ventana de agrupación. */
+function dispatchInternal(fn: "ai-agent" | "owner-assistant", payload: Record<string, unknown>, debounced: boolean) {
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
   const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
   const headers = {
@@ -960,12 +998,8 @@ async function maybeInvokeAgent(
     "Authorization": `Bearer ${serviceKey}`,
     "apikey": serviceKey,
   };
-
-  // Solo se agrupa el texto: un adjunto o un botón son acciones puntuales que el
-  // cliente espera ver atendidas de inmediato.
-  const debounced = !extra.media_base64 && !extra.button_reply_id;
-  const body = JSON.stringify({ conversation_id: conv.id, tenant_user_id: tenantUserId, phone, debounced, ...(flowsOnly ? { flows_only: true } : {}), ...extra });
-  const url = `${supabaseUrl}/functions/v1/ai-agent`;
+  const body = JSON.stringify(payload);
+  const url = `${supabaseUrl}/functions/v1/${fn}`;
 
   if (!debounced) {
     invokeAgentWithRetry(url, body, headers)

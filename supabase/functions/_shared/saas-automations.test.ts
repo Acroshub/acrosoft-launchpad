@@ -6,10 +6,11 @@ const templates = { newAppointment: "tpl-new", dailyAgenda: "tpl-daily" };
 const smsTexts = (list: ReturnType<typeof saasDefaultAutomations>) =>
   list.flatMap((a) => flattenSteps(a.steps)).flatMap((s) => (s.type === "sms" ? [s.text] : []));
 
-Deno.test("las 3 automatizaciones quedan completas y listas para activarse", () => {
+Deno.test("las 5 automatizaciones quedan completas y listas para activarse", () => {
   const list = saasDefaultAutomations({ businessName: "Geo tree service", templates });
   assertEquals(list.map((a) => a.name), [
-    "Aviso de nueva cita al superadmin", "Recordatorio SMS 4 horas antes del estimado", "Recordatorio diario de citas (6 am)",
+    "Aviso de nueva cita al superadmin", "Recordatorio SMS 4 horas antes del estimado",
+    "SMS al contacto: cita reprogramada", "SMS al contacto: cita cancelada", "Recordatorio diario de citas (6 am)",
   ]);
   for (const a of list) assertEquals(validateAutomation(a), [], a.name);
 });
@@ -39,7 +40,7 @@ Deno.test("el recordatorio SMS sale 4 horas antes, nunca de madrugada, y dice To
 });
 
 Deno.test("el resumen de las 6 am no manda nada si no hay citas", () => {
-  const daily = saasDefaultAutomations({ businessName: "X", templates })[2];
+  const daily = saasDefaultAutomations({ businessName: "X", templates }).find((a) => a.triggers[0].type === "schedule")!;
   const cond = daily.steps[0];
   assert(cond.type === "condition");
   assertEquals(cond.rules, [{ field: "agenda.total", op: "gt", value: "0" }]);
@@ -69,10 +70,22 @@ function fakeDb(existing: string[]) {
 Deno.test("crea las que faltan, activas, sin duplicar", async () => {
   const { client, inserted } = fakeDb(["Recordatorio SMS 4 horas antes del estimado"]);
   const n = await createSaasAutomations(client, { userId: "u1", adminUserId: "admin", businessName: "Geo tree service" });
-  assertEquals(n, 2);
-  assertEquals(inserted.map((r) => [r.user_id, r.status]), [["u1", "active"], ["u1", "active"]]);
+  assertEquals(n, 4);
+  assertEquals(inserted.map((r) => [r.user_id, r.status]), Array(4).fill(["u1", "active"]));
   assert(inserted.every((r) => typeof r.activated_at === "string"));
   assertEquals((await createSaasAutomations(fakeDb([
     "Aviso de nueva cita al superadmin", "Recordatorio SMS 4 horas antes del estimado", "Recordatorio diario de citas (6 am)",
+    "SMS al contacto: cita reprogramada", "SMS al contacto: cita cancelada",
   ]).client, { userId: "u1", adminUserId: "admin", businessName: "X" })), 0);
+});
+
+Deno.test("reprogramar o cancelar una cita le avisa al contacto por SMS con la hora de la cita", () => {
+  const list = saasDefaultAutomations({ businessName: "Elyer Home Services LLC" });
+  const byTrigger = (t: string) => list.find((a) => a.triggers[0].type === t)!;
+  const text = (t: string) => flattenSteps(byTrigger(t).steps).map((s) => (s.type === "sms" ? s.text : "")).join("");
+  assert(text("appointment_rescheduled").includes("has been rescheduled to {{cita.fecha_hora_en}}"));
+  assert(text("appointment_cancelled").includes("scheduled for {{cita.fecha_hora_en}} has been cancelled"));
+  for (const t of ["appointment_rescheduled", "appointment_cancelled"]) {
+    assertEquals(flattenSteps(byTrigger(t).steps).map((s) => s.type === "sms" && s.to), ["contact"]);
+  }
 });

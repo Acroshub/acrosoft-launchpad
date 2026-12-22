@@ -144,3 +144,8 @@ verify_jwt = false
 [functions.visual-ads-ingest]
 # La autentica su propia llave de extensión (Bearer vad_…), de la que solo se guarda el hash
 verify_jwt = false
+
+[functions.owner-assistant]
+# verify_jwt false — asistente IA de los dueños de subcuenta; solo lo invoca whatsapp-webhook con la service key
+# (requireInternal adentro). Gasta tokens de Anthropic.
+verify_jwt = false

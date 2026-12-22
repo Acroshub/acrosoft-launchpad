@@ -4,6 +4,8 @@
  *   2. Recordatorio SMS al contacto 4 h antes de la cita; si eso cae antes de las 8:00, a las 20:00 del día anterior.
  *   3. Resumen de las citas del día a las 6 am (zona de Mi Negocio): email al superadmin y WhatsApp al dueño, solo si
  *      ese día hay citas.
+ *   4. SMS al contacto cuando su cita se reprograma.
+ *   5. SMS al contacto cuando su cita se cancela (o el asistente del dueño la borra).
  * Los WhatsApp usan las plantillas aprobadas del superadmin; si una no existe o no está aprobada, ese paso no se crea.
  * Los SMS dicen «Free Estimate for Tree Services» solo si el negocio es de árboles; si no, «Free Estimate».
  */
@@ -16,6 +18,8 @@ export const NEW_APPOINTMENT_TEMPLATE = "nuevo_estimado_confirmado";
 export const DAILY_AGENDA_TEMPLATE = "recordatorio_citas_de_hoy";
 
 export const SMS_REMINDER_NAME = "Recordatorio SMS 4 horas antes del estimado";
+export const SMS_RESCHEDULED_NAME = "SMS al contacto: cita reprogramada";
+export const SMS_CANCELLED_NAME = "SMS al contacto: cita cancelada";
 
 export type SaasAutomation = { name: string; triggers: Trigger[]; steps: Step[] };
 
@@ -79,6 +83,22 @@ export function saasDefaultAutomations(
       steps: [{
         id: "s1", type: "sms", to: "contact",
         text: `Hi {{contacto.nombre}}, we want to remind you that your ${estimate} with {{cuenta.nombre}} is scheduled for {{cita.dia_en}}, {{cita.fecha_hora_en}}.\n\n${contactLine}`,
+      }],
+    },
+    {
+      name: SMS_RESCHEDULED_NAME,
+      triggers: [{ id: "t1", type: "appointment_rescheduled", config: {} }],
+      steps: [{
+        id: "s1", type: "sms", to: "contact",
+        text: `Hi {{contacto.nombre}}, your ${estimate} with {{cuenta.nombre}} has been rescheduled to {{cita.fecha_hora_en}}.\n\n${contactLine}`,
+      }],
+    },
+    {
+      name: SMS_CANCELLED_NAME,
+      triggers: [{ id: "t1", type: "appointment_cancelled", config: {} }],
+      steps: [{
+        id: "s1", type: "sms", to: "contact",
+        text: `Hi {{contacto.nombre}}, your ${estimate} with {{cuenta.nombre}} scheduled for {{cita.fecha_hora_en}} has been cancelled.\n\n${contactLine}`,
       }],
     },
     {

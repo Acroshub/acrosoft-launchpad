@@ -139,8 +139,12 @@ async function buildVars(run: RunRow): Promise<{ vars: Vars; contact: Record<str
 
   // Cita (se lee de nuevo: pudo cambiar de hora o cancelarse mientras se esperaba)
   if (p.appointment_id) {
-    const { data: appt } = await supabase.from("crm_appointments")
+    const { data: row } = await supabase.from("crm_appointments")
       .select("id, date, hour, minute, status, calendar_id, form_answers").eq("id", p.appointment_id).maybeSingle();
+    // Cita que ya no existe: el asistente del dueño cancela borrándola y deja sus datos en el evento (appointment_snapshot).
+    type ApptRow = { id: string; date: string; hour: number; minute: number | null; status: string; calendar_id: string | null; form_answers: unknown };
+    const snapshot = p.appointment_snapshot && typeof p.appointment_snapshot === "object" ? p.appointment_snapshot as Omit<ApptRow, "id" | "status"> : null;
+    const appt: ApptRow | null = row ?? (snapshot ? { ...snapshot, id: String(p.appointment_id), status: "cancelled" } : null);
     if (appt) {
       const { data: cal } = appt.calendar_id
         ? await supabase.from("crm_calendar_config").select("name, timezone, public_view_token, public_view_code, linked_form_id").eq("id", appt.calendar_id).maybeSingle()
