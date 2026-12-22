@@ -82,8 +82,13 @@ export const AccountProvider = ({ children }: { children: ReactNode }) => {
     setState({ ...state, account, accounts: state.accounts.map((a) => (a.id === account.id ? account : a)) });
   };
 
+  const patchSuspended = (accountId: string, suspended: boolean) => {
+    const patch = (a: Account) => (a.id === accountId ? { ...a, suspended } : a);
+    setState((prev) => (prev.status === "ready" ? { ...prev, account: patch(prev.account), accounts: prev.accounts.map(patch) } : prev));
+  };
+
   return (
-    <AccountContext.Provider value={{ account: state.account, accounts: state.accounts, switchAccount, patchStaff }}>
+    <AccountContext.Provider value={{ account: state.account, accounts: state.accounts, switchAccount, patchStaff, patchSuspended }}>
       {children}
     </AccountContext.Provider>
   );

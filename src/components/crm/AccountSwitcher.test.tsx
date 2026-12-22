@@ -14,7 +14,7 @@ const accounts = [main, account("geo", "Geo Tree Service"), account("jardin", "J
 const open = (list = accounts) => {
   const switchAccount = vi.fn();
   render(
-    <AccountContext.Provider value={{ account: main, accounts: list, switchAccount, patchStaff: vi.fn() }}>
+    <AccountContext.Provider value={{ account: main, accounts: list, switchAccount, patchStaff: vi.fn(), patchSuspended: vi.fn() }}>
       <AccountSwitcher />
     </AccountContext.Provider>,
   );
@@ -40,6 +40,19 @@ describe("AccountSwitcher", () => {
     expect(screen.queryByText("Geo Tree Service")).not.toBeInTheDocument();
     fireEvent.click(screen.getByText("Jardinería Pérez"));
     expect(switchAccount).toHaveBeenCalledWith("jardin");
+  });
+
+  it("las pausadas van en su propio grupo, debajo de las activas", () => {
+    open([main, { ...account("ana", "Ana Trees"), suspended: true }, account("geo", "Geo Tree Service")]);
+    expect(screen.getByRole("group", { name: "Subcuentas" })).not.toHaveTextContent("Ana Trees");
+    expect(screen.getByRole("group", { name: "Pausadas" })).toHaveTextContent("Ana Trees");
+    const names = screen.getAllByRole("option").map((o) => o.getAttribute("title"));
+    expect(names).toEqual(["Acros Software LLC", "Geo Tree Service", "Ana Trees"]);
+  });
+
+  it("sin pausadas no aparece el grupo", () => {
+    open();
+    expect(screen.queryByText("Pausadas")).toBeNull();
   });
 
   it("elegir la cuenta actual solo cierra la lista", () => {

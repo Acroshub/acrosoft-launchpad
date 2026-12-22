@@ -51,6 +51,7 @@ import type {
   WaCampaignStatus,
   CrmQuickReply,
 } from "@/lib/supabase";
+import { useAccount } from "./accountContext";
 import { useAccountId, useCurrentUser, useIsMainAdmin, useStaffPermissions } from "./useAuth";
 
 // ─── CONTACTS ──────────────────────────────────────────────────
@@ -1803,12 +1804,17 @@ export const useActivateSaasClient = () => {
  */
 export const useSetSaasPaused = () => {
   const qc = useQueryClient();
+  const accountCtx = useAccount();
   return useMutation({
     mutationFn: async ({ contact_id, paused }: { contact_id: string; paused: boolean }) => {
       const { error } = await supabase.rpc("set_saas_paused", { p_contact_id: contact_id, p_paused: paused });
       if (error) throw error;
+      // Solo para mover la cuenta de grupo en el selector: si falla, se verá al recargar.
+      const { data } = await supabase.from("crm_client_accounts").select("client_user_id").eq("contact_id", contact_id).maybeSingle();
+      return (data?.client_user_id as string | null | undefined) ?? null;
     },
-    onSuccess: () => {
+    onSuccess: (accountId, { paused }) => {
+      if (accountId) accountCtx?.patchSuspended(accountId, paused);
       qc.invalidateQueries({ queryKey: ["crm_saas_access"] });
       qc.invalidateQueries({ queryKey: ["crm_client_accounts"] });
     },

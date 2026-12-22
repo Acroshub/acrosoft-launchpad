@@ -17,7 +17,8 @@ const AccountSwitcher = () => {
   const { account, accounts, switchAccount } = ctx;
   const groups = [
     { heading: "Cuenta principal", items: accounts.filter((a) => a.isMain) },
-    { heading: "Subcuentas", items: accounts.filter((a) => !a.isMain) },
+    { heading: "Subcuentas", items: accounts.filter((a) => !a.isMain && !a.suspended) },
+    { heading: "Pausadas", items: accounts.filter((a) => !a.isMain && a.suspended) },
   ].filter((g) => g.items.length > 0);
 
   const choose = (id: string) => {
@@ -38,7 +39,7 @@ const AccountSwitcher = () => {
             <span className="flex-1 min-w-0">
               <span className="block text-xs font-semibold text-foreground truncate leading-tight">{account.name}</span>
               <span className="block text-[11px] text-muted-foreground mt-0.5 truncate">
-                {account.isMain ? "Cuenta principal" : "Subcuenta"}
+                {account.isMain ? "Cuenta principal" : account.suspended ? "Subcuenta pausada" : "Subcuenta"}
               </span>
             </span>
             <ChevronsUpDown size={14} className="text-muted-foreground shrink-0" />
@@ -70,11 +71,10 @@ const AccountSwitcher = () => {
                         title={a.name}
                         className="gap-2.5 rounded-xl py-2 cursor-pointer data-[selected=true]:bg-secondary data-[selected=true]:text-foreground"
                       >
-                        <AccountAvatar id={a.id} name={a.name} className="w-7 h-7 text-[11px]" />
-                        <span className={`flex-1 min-w-0 truncate ${active ? "font-semibold text-primary" : "text-foreground"}`}>
+                        <AccountAvatar id={a.id} name={a.name} className={`w-7 h-7 text-[11px] ${a.suspended ? "opacity-50" : ""}`} />
+                        <span className={`flex-1 min-w-0 truncate ${active ? "font-semibold text-primary" : a.suspended ? "text-muted-foreground" : "text-foreground"}`}>
                           {a.name}
                         </span>
-                        {a.suspended && <span className="text-[10px] text-orange-600 shrink-0">Pausada</span>}
                         {active && <Check size={14} className="text-primary shrink-0" />}
                       </CommandItem>
                     );

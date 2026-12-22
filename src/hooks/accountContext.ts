@@ -21,6 +21,8 @@ export type AccountContextValue = {
   switchAccount: (accountId: string, opts?: { view?: string; openAutomationId?: string }) => void;
   /** Refleja en pantalla un cambio de la propia ficha de staff sin recargar. */
   patchStaff: (updates: Partial<CrmStaff>) => void;
+  /** Refleja en el selector que una subcuenta se pausó o reactivó, sin recargar. */
+  patchSuspended: (accountId: string, suspended: boolean) => void;
 };
 
 export const AccountContext = createContext<AccountContextValue | null>(null);
