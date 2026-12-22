@@ -929,7 +929,7 @@ const LABEL_COLORS = [
   "#eab308","#22c55e","#14b8a6","#3b82f6","#64748b",
 ];
 
-const SettingsPanel = ({ onClose, onDisconnect, targetUserId }: { onClose: () => void; onDisconnect: () => void; targetUserId?: string }) => {
+const SettingsPanel = ({ onClose, onDisconnect, targetUserId, showSmsNumber = false }: { onClose: () => void; onDisconnect: () => void; targetUserId?: string; showSmsNumber?: boolean }) => {
   // targetUserId: cuando un staff con perm_agente_ia.edit abre este panel, es el
   // user_id del dueño para el que trabaja — la config a leer/escribir es la suya,
   // no la del staff logueado.
@@ -1793,10 +1793,10 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId }: { onClose: () =>
               <X size={16} className="text-muted-foreground" />
             </button>
             <div className="flex items-center gap-3">
-              <span className="text-[11px] font-medium text-muted-foreground">{defaultMode === "AI" ? "Bot" : "Manual"}</span>
+              <span className="text-[11px] font-medium text-muted-foreground">{defaultMode === "AI" ? "Modo IA" : "Manual"}</span>
               <button
                 onClick={handleToggleMode}
-                title={defaultMode === "AI" ? "Los chats nuevos los responde el bot. Toca para responderlos tú." : "Los chats nuevos los respondes tú. Toca para que responda el bot."}
+                title={defaultMode === "AI" ? "Los chats nuevos los responde la IA. Toca para responderlos tú." : "Los chats nuevos los respondes tú. Toca para que responda la IA."}
                 className="relative shrink-0 rounded-full" style={{ width: 40, height: 22 }}
               >
                 <span className={`absolute inset-0 rounded-full ${switchesReady ? "transition-colors" : ""} ${defaultMode === "AI" ? "bg-emerald-500" : "bg-secondary border"}`} />
@@ -1825,10 +1825,6 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId }: { onClose: () =>
                       <Sparkles size={40} />
                     )}
                   </div>
-                  <div className="absolute -bottom-1 -right-1 flex items-center gap-1 bg-[#00a884] rounded-full px-2 py-1 border-2 border-background">
-                    <Sparkles size={13} className="text-white" />
-                    <span className="text-[11px] font-bold text-white leading-none">IA</span>
-                  </div>
                 </div>
                 <div className="text-center min-w-0">
                   <p className="text-sm truncate">
@@ -1837,9 +1833,19 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId }: { onClose: () =>
                       <span className="text-[11px] font-normal text-muted-foreground"> de {config.verified_business_name}</span>
                     )}
                   </p>
+                  {config?.verified_phone && (
+                    <p title="Número de WhatsApp" className="flex items-center justify-center gap-1 text-[11px] text-muted-foreground mt-0.5">
+                      <WhatsAppIcon size={11} className="shrink-0 text-[#00a884]" /> {config.verified_phone}
+                    </p>
+                  )}
+                  {showSmsNumber && (
+                    <p title="Número de SMS de Acros Software (Twilio)" className="flex items-center justify-center gap-1 text-[11px] text-muted-foreground">
+                      <MessageSquareText size={11} className="shrink-0" /> {SMS_NUMBER_LABEL}
+                    </p>
+                  )}
                   <div className="flex items-center justify-center gap-1.5 mt-0.5">
                     <div className={`w-1.5 h-1.5 rounded-full shrink-0 ${config?.default_chat_mode !== "HUMAN" ? "bg-emerald-500" : "bg-muted-foreground/40"}`} />
-                    <p className="text-[11px] text-muted-foreground">{config?.default_chat_mode !== "HUMAN" ? "Chats nuevos: bot" : "Chats nuevos: manual"}</p>
+                    <p className="text-[11px] text-muted-foreground">{config?.default_chat_mode !== "HUMAN" ? "Chats nuevos: IA" : "Chats nuevos: manual"}</p>
                   </div>
                 </div>
               </div>
@@ -5172,7 +5178,7 @@ const CrmAgentIA = ({
 
   return (
     <>
-      {showSettings && <SettingsPanel onClose={() => setShowSettings(false)} onDisconnect={handleDisconnect} targetUserId={principalId} />}
+      {showSettings && <SettingsPanel onClose={() => setShowSettings(false)} onDisconnect={handleDisconnect} targetUserId={principalId} showSmsNumber={commsEnabled} />}
 
       {/* Modal de confirmación para eliminar */}
       {deleteModalId && (
