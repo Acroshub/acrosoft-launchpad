@@ -31,8 +31,8 @@ const REFUSAL_FALLBACK_MODEL = "claude-sonnet-5-5";
 const MAX_TOKENS = 1024;
 const THINKING_HEADROOM = 2048;
 const MAX_TOOL_ROUNDS = 8;
-// Por debajo de la ventana de agrupación del webhook (25 s), como en ai-agent.
-const DEBOUNCE_GUARD_MS = 20_000;
+// Por debajo de la ventana de agrupación del webhook (8 s), como en ai-agent.
+const DEBOUNCE_GUARD_MS = 6_000;
 const HISTORY_LIMIT = 20;
 const TOOL_RESULT_MAX = 6000;
 

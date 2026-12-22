@@ -30,11 +30,11 @@ class ClaudeRefusalError extends Error {
   constructor() { super("Claude declinó responder (stop_reason: refusal)"); }
 }
 
-// Margen bajo la ventana de agrupación del webhook (25s): si el último mensaje
+// Margen bajo la ventana de agrupación del webhook (8s): si el último mensaje
 // del cliente es más reciente que esto, otra invocación viene en camino con el
 // contexto completo y esta se descarta. Va por debajo de la ventana para
 // absorber la latencia entre el webhook y esta función.
-const DEBOUNCE_GUARD_MS = 20_000;
+const DEBOUNCE_GUARD_MS = 6_000;
 
 const GRAPH_VERSION = "v21.0";
 

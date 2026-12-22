@@ -798,7 +798,7 @@ async function invokeAgentWithRetry(
  * Esperamos esta ventana y el agente descarta la invocación si mientras tanto
  * llegó otro mensaje, de modo que solo la última responde — a todos a la vez.
  */
-const DEBOUNCE_MS = 25_000;
+const DEBOUNCE_MS = 8_000;
 
 const waitUntilFn = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime?.waitUntil;
 
