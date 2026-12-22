@@ -1,4 +1,5 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { useClientAccounts, useContacts, useSaasServiceTimes } from "@/hooks/useCrmData";
 import { useAccount } from "@/hooks/accountContext";
 import AccountAvatar from "@/components/crm/AccountAvatar";
@@ -8,7 +9,7 @@ import { SERVICE_BAR, SERVICE_TEXT } from "@/components/crm/serviceTimeStyles";
 /**
  * Tiempo de servicio de cada cliente SaaS activo (solo superadmin): su negocio con el mismo icono del selector de cuentas, cuándo
  * empezó, cuánto le queda y una barra que se va vaciando. La fecha de inicio y la duración se ponen en la ficha del cliente › Servicio
- * (no tienen que ver con el acceso SaaS).
+ * (no tienen que ver con el acceso SaaS). Los pausados no cuentan: van aparte, en una lista cerrada al final.
  */
 const ServiceTimeCard = ({ onOpenContact, className = "" }: { onOpenContact?: (contactId: string) => void; className?: string }) => {
   const { data: access = [] } = useSaasServiceTimes();
@@ -16,7 +17,9 @@ const ServiceTimeCard = ({ onOpenContact, className = "" }: { onOpenContact?: (c
   const { data: clientAccounts = [] } = useClientAccounts();
   const accountCtx = useAccount();
 
-  const rows = useMemo(() => {
+  const [showPaused, setShowPaused] = useState(false);
+
+  const allRows = useMemo(() => {
     const today = todayIso();
     const contactById = new Map(contacts.map((c) => [c.id, c]));
     const clientUserByContact = new Map(clientAccounts.filter((a) => !a.deleted_at && a.client_user_id).map((a) => [a.contact_id, a.client_user_id!]));
@@ -40,7 +43,10 @@ const ServiceTimeCard = ({ onOpenContact, className = "" }: { onOpenContact?: (c
       .sort((a, b) => serviceSortKey(a.time) - serviceSortKey(b.time) || a.business.localeCompare(b.business));
   }, [access, contacts, clientAccounts, accountCtx]);
 
-  if (rows.length === 0) return null;
+  const rows = allRows.filter((r) => r.status === "active");
+  const paused = allRows.filter((r) => r.status !== "active").sort((a, b) => a.business.localeCompare(b.business));
+
+  if (allRows.length === 0) return null;
 
   return (
     <section className={`bg-card border rounded-2xl overflow-hidden ${className}`} aria-label="Tiempo de servicio">
@@ -88,6 +94,38 @@ const ServiceTimeCard = ({ onOpenContact, className = "" }: { onOpenContact?: (c
           );
         })}
       </ul>
+      {paused.length > 0 && (
+        <div className={rows.length > 0 ? "border-t" : ""}>
+          <button
+            type="button"
+            aria-expanded={showPaused}
+            onClick={() => setShowPaused((v) => !v)}
+            className="w-full px-5 py-2.5 flex items-center gap-1.5 text-xs text-muted-foreground hover:bg-secondary/40 transition-colors"
+          >
+            <ChevronDown size={13} className={`shrink-0 transition-transform ${showPaused ? "" : "-rotate-90"}`} />
+            Pausados ({paused.length})
+          </button>
+          {showPaused && (
+            <ul className="divide-y border-t">
+              {paused.map((r) => (
+                <li key={r.contact_id}>
+                  <button
+                    type="button"
+                    onClick={() => onOpenContact?.(r.contact_id)}
+                    className="w-full px-5 py-2.5 text-left flex items-center gap-3 hover:bg-secondary/40 transition-colors"
+                  >
+                    <AccountAvatar id={r.avatarId} name={r.business} className="w-7 h-7 text-[11px] opacity-50" />
+                    <span className="min-w-0 text-muted-foreground">
+                      <span className="block text-sm truncate">{r.business}</span>
+                      {r.person && <span className="block text-[11px] truncate">{r.person}</span>}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
     </section>
   );
 };

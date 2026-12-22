@@ -353,17 +353,15 @@ export type CrmSaasAccess = {
   id: string
   contact_id: string
   activated_by: string
-  plan_id: string | null
-  status: 'active' | 'suspended' | 'expired'
+  /** 'suspended' = pausada. Solo cambia a mano desde la ficha (RPC set_saas_paused). */
+  status: 'active' | 'suspended'
   starts_at: string
-  expires_at: string | null
   /** Tiempo de servicio (no es el acceso): desde cuándo se le da el servicio y hasta cuándo. Se define en la ficha. */
   service_starts_at?: string | null
   service_ends_at?: string | null
   notes: string | null
   created_at: string
   updated_at: string
-  plan?: { id: string; name: string; price: number; currency: string } | null
 }
 
 export type StaffPermission = {

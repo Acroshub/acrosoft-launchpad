@@ -138,9 +138,9 @@ const CrmApp = () => {
             <ShieldOff size={28} className="text-destructive" />
           </div>
           <div className="space-y-1">
-            <h1 className="text-lg font-semibold">Cuenta suspendida</h1>
+            <h1 className="text-lg font-semibold">Cuenta pausada</h1>
             <p className="text-sm text-muted-foreground">
-              El servicio de esta cuenta está suspendido, por lo que el acceso al CRM no está disponible.
+              El servicio de esta cuenta está pausado, por lo que el acceso al CRM no está disponible.
               Contacta a Acros Software para reactivarlo.
             </p>
           </div>

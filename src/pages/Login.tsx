@@ -26,7 +26,7 @@ const Login = () => {
       const banned = (authError as { code?: string }).code === "user_banned" || /banned/i.test(authError.message);
       const code = (authError as { code?: string }).code;
       setError(banned || code === "user_banned"
-        ? "El servicio de esta cuenta está suspendido. Contacta a Acros Software para reactivarlo."
+        ? "El servicio de esta cuenta está pausado. Contacta a Acros Software para reactivarlo."
         : code === "rate_limited"
           ? "Demasiados intentos. Espera unos minutos e intenta de nuevo."
           : "Email, número o contraseña incorrectos.");

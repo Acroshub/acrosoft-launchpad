@@ -57,11 +57,8 @@ export const onboardingLocation = <T extends OnboardingContact>(contact: T, cont
   return values ? { state: values["ob-state"], zip: values["ob-zip"], zone: values["ob-zone"] } : null;
 };
 
-/** Acceso SaaS vigente: activo y sin vencer (el mismo «Activo» que muestra la ficha). `today` en formato AAAA-MM-DD. */
-export const hasActiveSaasAccess = (
-  access: { status: string; expires_at?: string | null } | null | undefined,
-  today = new Date().toISOString().split("T")[0],
-): boolean => access?.status === "active" && !(access.expires_at && access.expires_at < today);
+/** Acceso SaaS activo (no pausado): el mismo «Activo» que muestra la ficha. */
+export const hasActiveSaasAccess = (access: { status: string } | null | undefined): boolean => access?.status === "active";
 
 /** Respaldo para envíos anteriores al campo «Nombre» del formulario: sale de la ficha, salvo que la ficha se llame como el negocio. */
 export const personName = (businessName: string, ...contacts: OnboardingContact[]): string => {

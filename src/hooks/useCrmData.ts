@@ -978,73 +978,6 @@ export const useClientAccounts = () => {
   });
 };
 
-export const useCreateSaasClient = () => {
-  const qc = useQueryClient();
-  const { user } = useCurrentUser();
-  return useMutation({
-    mutationFn: async (contactId: string) => {
-      const { data, error } = await supabase.functions.invoke("create-saas-client", {
-        body: { contact_id: contactId, admin_user_id: user!.id },
-      });
-      // data contains the actual JSON body even on non-2xx; check it first for a real message
-      if (data?.error) {
-        const err = new Error(data.error) as Error & { alreadyExists?: boolean };
-        if (data.error === "Client account already exists") err.alreadyExists = true;
-        throw err;
-      }
-      if (error) throw error;
-      return data as { account_id: string; client_user_id: string; email: string; reactivated?: boolean };
-    },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["crm_client_accounts"] });
-    },
-    onError: (err: Error & { alreadyExists?: boolean }) => {
-      // Account existed before cache knew about it — refresh so UI reflects real state
-      if (err.alreadyExists) {
-        qc.invalidateQueries({ queryKey: ["crm_client_accounts"] });
-      }
-    },
-  });
-};
-
-export const useDisableSaasClient = () => {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (accountId: string) => {
-      const { data, error } = await supabase
-        .from("crm_client_accounts")
-        .update({ status: "disabled", disabled_at: new Date().toISOString() })
-        .eq("id", accountId)
-        .select()
-        .single();
-      if (error) throw error;
-      return data as CrmClientAccount;
-    },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["crm_client_accounts"] });
-    },
-  });
-};
-
-export const useEnableSaasClient = () => {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (accountId: string) => {
-      const { data, error } = await supabase
-        .from("crm_client_accounts")
-        .update({ status: "active", disabled_at: null })
-        .eq("id", accountId)
-        .select()
-        .single();
-      if (error) throw error;
-      return data as CrmClientAccount;
-    },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["crm_client_accounts"] });
-    },
-  });
-};
-
 export const useAllContactTags = () =>
   useQuery({
     queryKey: ["crm_contact_tags"],
@@ -1784,7 +1717,7 @@ export const useSaasAccess = (contactId: string | null) => {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("crm_saas_access")
-        .select("*, plan:crm_services(id, name, price, currency)")
+        .select("*")
         .eq("contact_id", contactId!)
         .maybeSingle();
       if (error) throw error;
@@ -1794,7 +1727,7 @@ export const useSaasAccess = (contactId: string | null) => {
   });
 };
 
-/** Clientes con SaaS activo (no suspendido) y su tiempo de servicio, para «Tiempo de servicio» en Inicio. Solo el superadmin. */
+/** Clientes con SaaS (activos y pausados) y su tiempo de servicio, para «Tiempo de servicio» en Inicio. Solo el superadmin. */
 export const useSaasServiceTimes = (enabled = true) => {
   const { user } = useCurrentUser();
   return useQuery({
@@ -1802,8 +1735,7 @@ export const useSaasServiceTimes = (enabled = true) => {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("crm_saas_access")
-        .select("contact_id, status, service_starts_at, service_ends_at")
-        .eq("status", "active");
+        .select("contact_id, status, service_starts_at, service_ends_at");
       if (error) throw error;
       return (data ?? []) as Pick<CrmSaasAccess, "contact_id" | "status" | "service_starts_at" | "service_ends_at">[];
     },
@@ -1836,9 +1768,6 @@ export const useActivateSaasClient = () => {
   return useMutation({
     mutationFn: async (payload: {
       contact_id: string;
-      plan_id?: string | null;
-      starts_at?: string;
-      expires_at?: string | null;
       notes?: string | null;
       /** Solo al crear la cuenta: "phone" = con su número y sin invitación. Default: invitación por email. */
       login_method?: "email" | "phone";
@@ -1868,48 +1797,38 @@ export const useActivateSaasClient = () => {
   });
 };
 
-export const useUpdateSaasAccess = () => {
+/**
+ * Pausa o reactiva la cuenta SaaS de un contacto. Es el ÚNICO camino para hacerlo: siempre a mano, sin depender de planes,
+ * fechas ni ventas. El RPC cambia el acceso y la cuenta juntos (o ninguno); de la cuenta cuelga el bloqueo real.
+ */
+export const useSetSaasPaused = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (payload: {
-      contact_id: string;
-      status?: 'active' | 'suspended';
-      plan_id?: string | null;
-      starts_at?: string;
-      expires_at?: string | null;
-      notes?: string | null;
-    }) => {
-      const { contact_id, ...fields } = payload;
-
-      // 1. Actualizar crm_saas_access
-      const { data, error } = await supabase
-        .from("crm_saas_access")
-        .update({ ...fields, updated_at: new Date().toISOString() })
-        .eq("contact_id", contact_id)
-        .select()
-        .single();
+    mutationFn: async ({ contact_id, paused }: { contact_id: string; paused: boolean }) => {
+      const { error } = await supabase.rpc("set_saas_paused", { p_contact_id: contact_id, p_paused: paused });
       if (error) throw error;
-
-      // 2. Sincronizar crm_client_accounts — esto controla el acceso real al CRM
-      if (payload.status === 'suspended') {
-        await supabase
-          .from("crm_client_accounts")
-          .update({ status: "disabled", disabled_at: new Date().toISOString() })
-          .eq("contact_id", contact_id);
-      } else if (payload.status === 'active') {
-        await supabase
-          .from("crm_client_accounts")
-          .update({ status: "active", disabled_at: null })
-          .eq("contact_id", contact_id);
-      }
-
-      return data as CrmSaasAccess;
     },
-    onSuccess: (_data, variables) => {
-      qc.invalidateQueries({ queryKey: ["crm_saas_access", variables.contact_id] });
-      qc.invalidateQueries({ queryKey: ["crm_saas_access", "service_times"] });
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["crm_saas_access"] });
       qc.invalidateQueries({ queryKey: ["crm_client_accounts"] });
     },
+  });
+};
+
+/** Notas internas del acceso SaaS. No cambia si está activo o pausado. */
+export const useUpdateSaasNotes = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ contact_id, notes }: { contact_id: string; notes: string | null }) => {
+      const { data, error } = await supabase
+        .from("crm_saas_access")
+        .update({ notes, updated_at: new Date().toISOString() })
+        .eq("contact_id", contact_id)
+        .select("contact_id");
+      if (error) throw error;
+      if (!data?.length) throw new Error("No se pudieron guardar las notas");
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["crm_saas_access"] }),
   });
 };
 

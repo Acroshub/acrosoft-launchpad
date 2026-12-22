@@ -84,13 +84,10 @@ describe("findOnboardingSource", () => {
 });
 
 describe("hasActiveSaasAccess", () => {
-  it("solo con acceso activo y sin vencer", () => {
-    const today = "2026-11-25";
-    expect(hasActiveSaasAccess({ status: "active", expires_at: null }, today)).toBe(true);
-    expect(hasActiveSaasAccess({ status: "active", expires_at: today }, today)).toBe(true);
-    expect(hasActiveSaasAccess({ status: "active", expires_at: "2026-11-24" }, today)).toBe(false);
-    expect(hasActiveSaasAccess({ status: "suspended" }, today)).toBe(false);
-    expect(hasActiveSaasAccess(null, today)).toBe(false);
+  it("solo con acceso activo, no pausado", () => {
+    expect(hasActiveSaasAccess({ status: "active" })).toBe(true);
+    expect(hasActiveSaasAccess({ status: "suspended" })).toBe(false);
+    expect(hasActiveSaasAccess(null)).toBe(false);
   });
 });
 

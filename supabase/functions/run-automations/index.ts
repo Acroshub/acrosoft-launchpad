@@ -10,10 +10,14 @@
  *
  * Una acción que falla no detiene el flujo: se anota en la automatización (errors_count / last_error) y se sigue.
  * Las ejecuciones y los eventos se borran al terminar: de ellos no queda historial.
+ *
+ * Cuenta pausada (tenant-access.ts): no se dispara ni se envía nada en su nombre. Lo que tenía en curso se descarta, para
+ * que al reactivarla no salgan de golpe avisos viejos; los disparadores por tiempo vuelven solos con las citas futuras.
  */
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { requireInternal } from "../_shared/internal-auth.ts";
 import { sendPushToUsers } from "../_shared/push.ts";
+import { getSuspendedTenantIds } from "../_shared/tenant-access.ts";
 import { isBsuid, normalizeWaIdentifier, recipientField } from "../_shared/wa-recipient.ts";
 import { appointmentAnswers } from "../_shared/appointment-answers.ts";
 import { formatWhen } from "../_shared/booking-meta.ts";
@@ -61,6 +65,8 @@ const getAdminId = () => cached("admin", async () => {
   const { data } = await supabase.rpc("get_admin_user_id");
   return (data as string | null) ?? null;
 });
+
+const isPaused = async (userId: string) => (await cached("paused", () => getSuspendedTenantIds(supabase))).has(userId);
 
 const getUserEmail = (userId: string) => cached(`email:${userId}`, async () => {
   const { data } = await supabase.auth.admin.getUserById(userId);
@@ -547,7 +553,7 @@ async function recordError(automationId: string, e: unknown) {
 }
 
 async function advanceRun(run: RunRow): Promise<void> {
-  if ((await getAutomationStatus(run.automation_id)) !== "active") {
+  if (await isPaused(run.user_id) || (await getAutomationStatus(run.automation_id)) !== "active") {
     await supabase.from("crm_automation_runs").delete().eq("id", run.id);
     return;
   }
@@ -605,6 +611,10 @@ async function processEvents(stats: Record<string, number>): Promise<void> {
   if (error) throw error;
   for (const ev of (data ?? []) as EventRow[]) {
     try {
+      if (await isPaused(ev.user_id)) {
+        await supabase.from("crm_automation_events").delete().eq("id", ev.id);
+        continue;
+      }
       const { data: autos, error: autosError } = await supabase.from("crm_automations")
         .select("id, user_id, status, triggers, activated_at")
         .eq("user_id", ev.user_id).eq("status", "active");
@@ -632,6 +642,7 @@ async function processScheduled(stats: Record<string, number>): Promise<void> {
   if (listError) throw listError;
   const now = Date.now();
   for (const a of (data ?? []) as Automation[]) {
+    if (await isPaused(a.user_id)) continue;
     const since = a.activated_at ? Date.parse(a.activated_at) : now;
     for (const t of triggersOf(a).filter((x) => SCHEDULED.includes(x.type))) {
       const cfg = t.config ?? {};

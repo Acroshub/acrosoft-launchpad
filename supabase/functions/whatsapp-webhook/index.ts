@@ -939,6 +939,10 @@ async function maybeInvokeAgent(
     return;
   }
 
+  // Dueño con la cuenta pausada: su asistente está apagado y tampoco es un lead, así que no le contesta el agente de
+  // ventas ni los flujos. El mensaje queda en la bandeja y el aviso al superadmin ya salió arriba.
+  if (await isPausedOwner(tenantUserId, phone)) return;
+
   // En modo Humano la IA no responde, pero los flujos sí siguen funcionando: se continúa
   // el que esté en curso y se dispara el de "Conversación nueva". ai-agent recibe
   // flows_only para no tocar nada más (ni respuesta de IA, ni mensaje fuera de horario).
@@ -987,6 +991,14 @@ async function ownerAccountFor(tenantUserId: string, phone: string): Promise<str
     return null;
   }
   return (data as string | null) ?? null;
+}
+
+/** ¿El número es el dueño de una subcuenta pausada? Si la consulta falla se sigue como un chat normal. */
+async function isPausedOwner(tenantUserId: string, phone: string): Promise<boolean> {
+  if (isBsuid(phone)) return false;
+  const { data, error } = await supabase.rpc("wa_is_paused_owner", { p_tenant: tenantUserId, p_phone: phone });
+  if (error) console.error("[webhook] wa_is_paused_owner:", error.message);
+  return data === true;
 }
 
 /** Invoca una función interna (ai-agent u owner-assistant), al momento o tras la ventana de agrupación. */

@@ -74,7 +74,7 @@ const AccountSwitcher = () => {
                         <span className={`flex-1 min-w-0 truncate ${active ? "font-semibold text-primary" : "text-foreground"}`}>
                           {a.name}
                         </span>
-                        {a.suspended && <span className="text-[10px] text-destructive shrink-0">Suspendida</span>}
+                        {a.suspended && <span className="text-[10px] text-orange-600 shrink-0">Pausada</span>}
                         {active && <Check size={14} className="text-primary shrink-0" />}
                       </CommandItem>
                     );

@@ -82,16 +82,7 @@ Deno.serve(async (req) => {
       .maybeSingle();
 
     if (existing) {
-      // If disabled, re-enable it instead of creating a new one
-      if (existing.status === "disabled") {
-        const { error: reactivateErr } = await supabase
-          .from("crm_client_accounts")
-          .update({ status: "active", disabled_at: null })
-          .eq("id", existing.id);
-
-        if (reactivateErr) throw reactivateErr;
-        return respond({ account_id: existing.id, reactivated: true });
-      }
+      // Una cuenta pausada no se reactiva por aquí: solo con «Reactivar acceso» en la ficha (set_saas_paused).
       return respond({ error: "Client account already exists", account_id: existing.id }, 409);
     }
 

@@ -22,7 +22,7 @@ import ContactLocalTime from "./ContactLocalTime";
 import { contactTimezone } from "@/lib/contactTimezone";
 import { hasOnboardingSchedule, onboardingLocation } from "@/lib/onboardingDoc";
 import { guessUsTimezone } from "@/lib/usTimezone";
-import { useContacts, useCreateContact, useUpdateContact, useDeleteContact, useForms, useContactNotes, useCreateContactNote, useUpdateContactNote, useDeleteContactNote, useClientAccounts, useCreateSaasClient, useDisableSaasClient, useEnableSaasClient, useSales, useServices, useSaasAccess } from "@/hooks/useCrmData";
+import { useContacts, useCreateContact, useUpdateContact, useDeleteContact, useForms, useContactNotes, useCreateContactNote, useUpdateContactNote, useDeleteContactNote, useClientAccounts, useSales, useServices, useSaasAccess } from "@/hooks/useCrmData";
 import type { CrmContact, CrmForm, Json } from "@/lib/supabase";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
@@ -1146,9 +1146,6 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
   const createContact = useCreateContact();
   const updateContact = useUpdateContact();
   const deleteContact = useDeleteContact();
-  const createSaasClient = useCreateSaasClient();
-  const disableClient    = useDisableSaasClient();
-  const enableClient     = useEnableSaasClient();
 
   // Map contact_id → client account for O(1) lookup
   const accountByContact = Object.fromEntries(
@@ -1162,7 +1159,6 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
   const [tagInputId, setTagInputId] = useState<string | null>(null);
   const [tagValue, setTagValue]     = useState("");
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
-  const [disableSaasTarget, setDisableSaasTarget] = useState<{ id: string; name: string } | null>(null);
   const [mobileShowDetail, setMobileShowDetail] = useState(!!initialContactId);
   const [mergeOpen, setMergeOpen] = useState(false);
   const [editingName, setEditingName] = useState(false);
@@ -1187,7 +1183,7 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
   // Import wizard
   const [showImport, setShowImport] = useState(false);
 
-  // Contactos que tienen (o tuvieron suspendida) una cuenta SaaS
+  // Contactos que tienen (o tienen pausada) una cuenta SaaS
   const saasContactIds = useMemo(
     () => new Set(clientAccounts.filter((a) => !a.deleted_at).map((a) => a.contact_id)),
     [clientAccounts]
@@ -1362,39 +1358,6 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
       />
     )}
 
-    {disableSaasTarget && (
-      <Dialog open onOpenChange={(open) => { if (!open) setDisableSaasTarget(null); }}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Deshabilitar cuenta SaaS</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4 pt-1">
-            <p className="text-sm text-muted-foreground">
-              El cliente <span className="font-semibold text-foreground">{disableSaasTarget.name}</span> perderá acceso a su CRM.
-              Podrás reactivar la cuenta más adelante.
-            </p>
-            <div className="flex gap-3 justify-end">
-              <Button variant="ghost" onClick={() => setDisableSaasTarget(null)}>Cancelar</Button>
-              <Button
-                variant="destructive"
-                disabled={disableClient.isPending}
-                onClick={async () => {
-                  try {
-                    await disableClient.mutateAsync(disableSaasTarget.id);
-                    toast.success("Cuenta SaaS deshabilitada");
-                    setDisableSaasTarget(null);
-                  } catch { toast.error("Error al deshabilitar"); }
-                }}
-              >
-                {disableClient.isPending && <Loader2 size={14} className="animate-spin mr-2" />}
-                Deshabilitar
-              </Button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
-    )}
-
 
     <ImportWizard
       open={showImport}
@@ -1542,7 +1505,6 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
                   hasAccount={!!accountByContact[detail.id]}
                   hasOnboardingSchedule={hasOnboardingSchedule(detail, contacts)}
                   timezoneGuess={guessUsTimezone(onboardingLocation(detail, contacts))}
-                  planServices={services}
                   isSuperAdmin={isSuperAdmin}
                   compact
                 />
@@ -1716,7 +1678,7 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
                     const account      = accountByContact[c.id];
                     const isSaasActive = account?.status === "active";
                     const isSaasPending  = account?.status === "pending";
-                    const isSaasDisabled = account?.status === "disabled";
+                    const isSaasPaused   = account?.status === "disabled";
                     const avatarColor  = getContactColor(c.id);
                     const isSelected   = selected === c.id;
 
@@ -1738,7 +1700,7 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
                             <p className={`text-sm font-semibold truncate ${isSelected ? "text-primary" : ""}`}>{c.name}</p>
                             {isSaasActive   && <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">SaaS</span>}
                             {isSaasPending  && <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-yellow-50 text-yellow-700 border border-yellow-200 shrink-0">Invitado</span>}
-                            {isSaasDisabled && <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-destructive/10 text-destructive border border-destructive/20 shrink-0">Deshabilitado</span>}
+                            {isSaasPaused   && <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-orange-50 text-orange-700 border border-orange-200 shrink-0">Pausado</span>}
                           </div>
                           <p className="text-xs text-muted-foreground truncate mt-0.5">{c.email ?? "Sin email"}</p>
                           {(contactServices.get(c.id) ?? []).length > 0 && (
@@ -1852,7 +1814,6 @@ const CrmContacts = ({ isSuperAdmin = false, initialContactId }: { isSuperAdmin?
                       hasAccount={!!accountByContact[detail.id]}
                       hasOnboardingSchedule={hasOnboardingSchedule(detail, contacts)}
                       timezoneGuess={guessUsTimezone(onboardingLocation(detail, contacts))}
-                      planServices={services}
                       isSuperAdmin={isSuperAdmin}
                     />
                     {isSuperAdmin && <ContactServiceTime key={`service-${detail.id}`} contactId={detail.id} contactName={detail.name} canEdit={canEdit} />}

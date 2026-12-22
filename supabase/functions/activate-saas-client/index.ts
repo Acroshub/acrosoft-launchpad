@@ -18,9 +18,6 @@ const supabase = createClient(
  *
  * Body:
  *   contact_id  string   — ID del contacto en crm_contacts
- *   plan_id     string?  — ID del servicio que se le asigna como plan (crm_services)
- *   starts_at   string?  — Fecha inicio YYYY-MM-DD (default: hoy)
- *   expires_at  string?  — Fecha vencimiento YYYY-MM-DD (null = sin vencimiento)
  *   notes       string?  — Notas internas
  *   login_method "email" | "phone"?  — Solo al crear la cuenta (default "email").
  *                  "email": invitación por correo para crear la contraseña.
@@ -29,6 +26,9 @@ const supabase = createClient(
  *
  * Solo el superadmin puede llamar esta función.
  *
+ * Solo habilita por primera vez: con un acceso ya creado (activo o pausado) responde 409. Una cuenta pausada se reactiva
+ * únicamente con «Reactivar acceso» en la ficha (RPC set_saas_paused).
+ *
  * Flujo:
  *   1. Verificar que caller es superadmin
  *   2. Cargar contacto
@@ -36,8 +36,8 @@ const supabase = createClient(
  *      a. Si ya hay crm_client_accounts → reutilizar client_user_id (no pide email ni número)
  *      b. Si no, con "phone" → crear la cuenta con email interno y el número en el perfil
  *      c. Si no, con "email" → intentar invite. Si el email ya existe en auth → buscar por RPC
- *   4. Upsert crm_saas_access con plan, fechas y notas
- *   5. Crear o reactivar crm_client_accounts
+ *   4. Crear crm_client_accounts si no existe
+ *   5. Crear crm_saas_access
  *   6. Perfil y servicios desde «Onboarding Acros» si es usuario completamente nuevo (con "phone" ya se hizo en 3b)
  *   7. Calendario de reservas con ese horario, si se pidió (un fallo aquí no deshace la cuenta): 7 días a futuro, SMS
  *      encendidos, link público de solo lectura con contraseña y las 3 automatizaciones de citas (saas-automations.ts)
@@ -63,7 +63,7 @@ Deno.serve(async (req) => {
       return respond({ error: "Solo el superadmin puede activar acceso SaaS" }, 403);
     }
 
-    const { contact_id, plan_id, starts_at, expires_at, notes, login_method, calendar } = await req.json();
+    const { contact_id, notes, login_method, calendar } = await req.json();
     if (!contact_id) return respond({ error: "contact_id es requerido" }, 400);
 
     // ── 2. Cargar contacto ───────────────────────────────────────────────────
@@ -89,6 +89,16 @@ Deno.serve(async (req) => {
       .select("id, status, client_user_id")
       .eq("contact_id", contact_id)
       .maybeSingle();
+
+    const { data: existingAccess, error: existingAccessErr } = await supabase
+      .from("crm_saas_access")
+      .select("id")
+      .eq("contact_id", contact_id)
+      .maybeSingle();
+    if (existingAccessErr) throw existingAccessErr;
+    if (existingAccess || existingAccount?.status === "disabled") {
+      return respond({ error: "Este contacto ya tiene acceso SaaS. Si está pausado, usa «Reactivar acceso» en su ficha." }, 409);
+    }
 
     if (existingAccount?.client_user_id) {
       // Cuenta ya existe — reutilizar
@@ -143,25 +153,8 @@ Deno.serve(async (req) => {
       }
     }
 
-    // ── 4. Upsert crm_saas_access ────────────────────────────────────────────
-    const { error: accessErr } = await supabase
-      .from("crm_saas_access")
-      .upsert(
-        {
-          contact_id,
-          activated_by: caller.id,
-          plan_id: plan_id ?? null,
-          status: "active",
-          starts_at: starts_at ?? new Date().toISOString().split("T")[0],
-          expires_at: expires_at ?? null,
-          notes: notes ?? null,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: "contact_id" },
-      );
-    if (accessErr) throw accessErr;
-
-    // ── 5. Crear o reactivar crm_client_accounts ─────────────────────────────
+    // ── 4. Crear crm_client_accounts ────────────────────────────────────────
+    // Antes que el acceso: si esto falla, la ficha sigue ofreciendo «Habilitar SaaS» y se puede reintentar.
     if (!existingAccount) {
       const { error: insertErr } = await supabase.from("crm_client_accounts").insert({
         admin_user_id: caller.id,
@@ -172,12 +165,19 @@ Deno.serve(async (req) => {
       });
       // Ignorar conflictos si la cuenta ya existe por alguna race condition
       if (insertErr && !insertErr.message?.includes("duplicate")) throw insertErr;
-    } else if (existingAccount.status === "disabled") {
-      await supabase
-        .from("crm_client_accounts")
-        .update({ status: "active", disabled_at: null })
-        .eq("id", existingAccount.id);
     }
+
+    // ── 5. Crear crm_saas_access ─────────────────────────────────────────────
+    const { error: accessErr } = await supabase
+      .from("crm_saas_access")
+      .insert({
+        contact_id,
+        activated_by: caller.id,
+        status: "active",
+        starts_at: new Date().toISOString().split("T")[0],
+        notes: notes ?? null,
+      });
+    if (accessErr) throw accessErr;
 
     // ── 6. Perfil y servicios para usuario completamente nuevo ───────────────
     if (isNewUser && !phoneAccount) {

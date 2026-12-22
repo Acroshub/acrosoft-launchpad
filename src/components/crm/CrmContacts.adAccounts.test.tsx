@@ -18,7 +18,6 @@ vi.mock("@/hooks/useCrmData", async (orig) => {
     useContacts: q(H.contacts), useForms: q([]), useClientAccounts: q(H.contacts.filter((c) => c.id !== "d").map((c) => ({ id: "acc" + c.id, contact_id: c.id, status: "active", deleted_at: null }))),
     useSales: q([]), useServices: q([]), useContactNotes: q([]), useSaasAccess: q(null),
     useCreateContact: m, useUpdateContact: m, useDeleteContact: m, useCreateContactNote: m, useUpdateContactNote: m, useDeleteContactNote: m,
-    useCreateSaasClient: m, useDisableSaasClient: m, useEnableSaasClient: m,
     useContactAdAccounts: (id: string) => ({ data: [{ id: "r" + id, contact_id: id, user_id: "u1", platform: "google", url: "https://ads.google.com/" + id, created_at: "x" }], isLoading: false }),
     useSaveContactAdAccount: m, useDeleteContactAdAccount: m,
     usePushReminders: q([]),

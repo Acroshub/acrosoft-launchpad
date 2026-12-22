@@ -3,8 +3,7 @@ import { KeyRound, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { useActivateSaasClient, useSaasAccess, useUpdateSaasAccess } from "@/hooks/useCrmData";
-import type { CrmService } from "@/lib/supabase";
+import { useActivateSaasClient, useSaasAccess, useSetSaasPaused, useUpdateSaasNotes } from "@/hooks/useCrmData";
 import { US_TIMEZONES, type TimezoneGuess } from "@/lib/usTimezone";
 import { isBsuid } from "@/lib/wa-recipient";
 
@@ -58,7 +57,6 @@ const SaasAccessPanel = ({
   hasAccount,
   hasOnboardingSchedule,
   timezoneGuess,
-  planServices,
   isSuperAdmin,
   compact = false,
 }: {
@@ -72,16 +70,15 @@ const SaasAccessPanel = ({
   hasOnboardingSchedule: boolean;
   /** Zona horaria según la ubicación de su onboarding; null = hay que elegirla. */
   timezoneGuess: TimezoneGuess | null;
-  planServices: CrmService[];
   isSuperAdmin: boolean;
   compact?: boolean;
 }) => {
   const { data: saasAccess, isLoading, isError } = useSaasAccess(contactId);
   const activateSaas  = useActivateSaasClient();
-  const updateAccess  = useUpdateSaasAccess();
+  const setPaused     = useSetSaasPaused();
+  const saveNotes     = useUpdateSaasNotes();
 
   const [modalOpen, setModalOpen]     = useState(false);
-  const [planId, setPlanId]           = useState<string>("");
   const [notes, setNotes]             = useState<string>("");
   const [loginMethod, setLoginMethod] = useState<LoginMethod>("email");
   const [withCalendar, setWithCalendar] = useState(true);
@@ -92,7 +89,6 @@ const SaasAccessPanel = ({
   const needsMethod = !saasAccess && !hasAccount;
 
   const openModal = () => {
-    setPlanId(saasAccess?.plan_id ?? "");
     setNotes(saasAccess?.notes ?? "");
     setLoginMethod(canUseEmail ? "email" : "phone");
     setWithCalendar(true);
@@ -104,9 +100,6 @@ const SaasAccessPanel = ({
     try {
       const result = await activateSaas.mutateAsync({
         contact_id: contactId,
-        plan_id: planId || null,
-        // Las fechas del acceso ya no se piden. Al editar uno existente se conservan tal cual (el servidor reescribe la fila entera).
-        ...(saasAccess ? { starts_at: saasAccess.starts_at, expires_at: saasAccess.expires_at } : {}),
         notes: notes.trim() || null,
         ...(needsMethod ? { login_method: loginMethod } : {}),
         ...(needsMethod && withCalendar ? { calendar: { timezone } } : {}),
@@ -129,7 +122,7 @@ const SaasAccessPanel = ({
         toast.success(
           result.is_new_user
             ? "Acceso SaaS activado. Se envió invitación por email al cliente."
-            : "Acceso SaaS actualizado correctamente.",
+            : "Acceso SaaS activado.",
           calendarNote,
         );
       }
@@ -147,43 +140,28 @@ const SaasAccessPanel = ({
     }
   };
 
-  const handleSuspend = async () => {
+  const togglePaused = async (paused: boolean) => {
     try {
-      await updateAccess.mutateAsync({ contact_id: contactId, status: "suspended" });
-      toast.success("Acceso suspendido");
+      await setPaused.mutateAsync({ contact_id: contactId, paused });
+      toast.success(paused ? "Acceso pausado" : "Acceso reactivado");
     } catch {
-      toast.error("Error al suspender");
+      toast.error(paused ? "No se pudo pausar el acceso" : "No se pudo reactivar el acceso");
     }
   };
 
-  const handleReactivate = async () => {
+  const handleSaveNotes = async () => {
     try {
-      await updateAccess.mutateAsync({ contact_id: contactId, status: "active" });
-      toast.success("Acceso reactivado");
+      await saveNotes.mutateAsync({ contact_id: contactId, notes: notes.trim() || null });
+      setModalOpen(false);
     } catch {
-      toast.error("Error al reactivar");
+      toast.error("No se pudieron guardar las notas");
     }
   };
 
   if (!isSuperAdmin) return null;
   if (isLoading || isError) return null;
 
-  const today = new Date().toISOString().split("T")[0];
-  const isExpired = !!(saasAccess?.expires_at && saasAccess.expires_at < today);
-  // Suspendido manda sobre vencido: si el acceso ya se cortó a mano hay que verlo como "Suspendido",
-  // no como "Vencido" (que además dejaba la cuenta bloqueada sin ninguna señal en pantalla).
-  const effectiveStatus = saasAccess
-    ? saasAccess.status === "suspended" ? "suspended" : isExpired ? "expired" : saasAccess.status
-    : null;
-
-  const statusLabel: Record<string, string> = {
-    active: "Activo", suspended: "Suspendido", expired: "Vencido",
-  };
-  const statusStyle: Record<string, string> = {
-    active:    "bg-emerald-50 text-emerald-700 border-emerald-200",
-    suspended: "bg-orange-50 text-orange-700 border-orange-200",
-    expired:   "bg-secondary text-muted-foreground border-border",
-  };
+  const paused = saasAccess?.status === "suspended";
 
   return (
     <>
@@ -200,53 +178,28 @@ const SaasAccessPanel = ({
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-[10px] uppercase tracking-widest text-amber-700/70 font-semibold">Acceso SaaS</span>
-            {effectiveStatus && (
-              <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${statusStyle[effectiveStatus]}`}>
-                {statusLabel[effectiveStatus]}
-              </span>
-            )}
+            <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${paused ? "bg-orange-50 text-orange-700 border-orange-200" : "bg-emerald-50 text-emerald-700 border-emerald-200"}`}>
+              {paused ? "Pausado" : "Activo"}
+            </span>
           </div>
-          {effectiveStatus !== "suspended" && (
-            <button onClick={openModal} className="text-[10px] text-muted-foreground hover:text-primary underline underline-offset-2 transition-colors">
-              Editar
-            </button>
-          )}
+          <button onClick={openModal} className="text-[10px] text-muted-foreground hover:text-primary underline underline-offset-2 transition-colors">
+            Notas
+          </button>
         </div>
-
-        {saasAccess.plan && (
-          <p className="text-[11px] text-muted-foreground">
-            Plan: <span className="font-medium text-foreground">{saasAccess.plan.name}</span>
-          </p>
-        )}
 
         {saasAccess.notes && (
           <p className="text-[11px] text-muted-foreground italic line-clamp-2">{saasAccess.notes}</p>
         )}
 
-        <div className="flex flex-col gap-1.5 pt-0.5">
-          {/* Suspender también cuando está vencido: un plan vencido no corta nada por sí solo, hay
-              que suspenderlo. Antes el botón solo salía con el acceso al día, y un vencido ofrecía
-              únicamente "Reactivar" (que no hace nada porque ya está activo). */}
-          {saasAccess.status === "active" && (
-            <button
-              onClick={handleSuspend}
-              disabled={updateAccess.isPending}
-              className="w-full h-7 rounded-lg text-[11px] font-medium border border-orange-200 text-orange-600 hover:bg-orange-50 transition-colors"
-            >
-              Suspender acceso
-            </button>
-          )}
-          {saasAccess.status === "suspended" && (
-            <button
-              onClick={handleReactivate}
-              disabled={updateAccess.isPending}
-              className="w-full h-8 rounded-lg text-xs font-medium border border-emerald-300 text-emerald-700 hover:bg-emerald-50 transition-colors flex items-center justify-center gap-1.5"
-            >
-              {updateAccess.isPending ? <Loader2 size={11} className="animate-spin" /> : null}
-              Reactivar acceso
-            </button>
-          )}
-        </div>
+        {/* Único lugar donde se pausa o reactiva la cuenta: siempre a mano. */}
+        <button
+          onClick={() => togglePaused(!paused)}
+          disabled={setPaused.isPending}
+          className={`w-full h-8 rounded-lg text-xs font-medium border transition-colors flex items-center justify-center gap-1.5 disabled:opacity-60 ${paused ? "border-emerald-300 text-emerald-700 hover:bg-emerald-50" : "border-orange-200 text-orange-600 hover:bg-orange-50"}`}
+        >
+          {setPaused.isPending && <Loader2 size={11} className="animate-spin" />}
+          {paused ? "Reactivar acceso" : "Pausar acceso"}
+        </button>
       </div>
       )}
 
@@ -255,11 +208,9 @@ const SaasAccessPanel = ({
         open={modalOpen}
         onOpenChange={setModalOpen}
         contactName={contactName}
-        planServices={planServices}
-        planId={planId} setPlanId={setPlanId}
         notes={notes} setNotes={setNotes}
-        onConfirm={handleActivate}
-        isPending={activateSaas.isPending}
+        onConfirm={saasAccess ? handleSaveNotes : handleActivate}
+        isPending={activateSaas.isPending || saveNotes.isPending}
         access={needsMethod ? {
           method: loginMethod, setMethod: setLoginMethod,
           email: canUseEmail ? contactEmail : null, phone: canUsePhone ? contactPhone : null,
@@ -272,16 +223,13 @@ const SaasAccessPanel = ({
 
 const SaasActivationModal = ({
   isEditing = false,
-  open, onOpenChange, contactName, planServices,
-  planId, setPlanId,
+  open, onOpenChange, contactName,
   notes, setNotes, onConfirm, isPending, access,
 }: {
   isEditing?: boolean;
   open: boolean;
   onOpenChange: (v: boolean) => void;
   contactName: string;
-  planServices: CrmService[];
-  planId: string; setPlanId: (v: string) => void;
   notes: string; setNotes: (v: string) => void;
   onConfirm: () => void;
   isPending: boolean;
@@ -295,7 +243,7 @@ const SaasActivationModal = ({
   <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent className="max-w-sm max-h-[90vh] overflow-y-auto">
       <DialogHeader>
-        <DialogTitle>{isEditing ? "Editar Acceso SaaS" : "Habilitar SaaS"}</DialogTitle>
+        <DialogTitle>{isEditing ? "Notas del acceso SaaS" : "Habilitar SaaS"}</DialogTitle>
         <p className="text-sm text-muted-foreground">{contactName}</p>
       </DialogHeader>
       <div className="space-y-4 py-1">
@@ -350,19 +298,6 @@ const SaasActivationModal = ({
           </div>
         )}
         <div className="space-y-1.5">
-          <label className="text-xs font-medium text-muted-foreground uppercase tracking-widest">Plan</label>
-          <select
-            value={planId}
-            onChange={(e) => setPlanId(e.target.value)}
-            className="w-full h-9 rounded-xl border bg-background px-3 text-base md:text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
-          >
-            <option value="">Sin plan específico</option>
-            {planServices.map((s) => (
-              <option key={s.id} value={s.id}>{s.name}</option>
-            ))}
-          </select>
-        </div>
-        <div className="space-y-1.5">
           <label className="text-xs font-medium text-muted-foreground uppercase tracking-widest">Notas internas</label>
           <textarea
             value={notes}
@@ -383,7 +318,7 @@ const SaasActivationModal = ({
           className="rounded-xl"
         >
           {isPending ? <Loader2 size={13} className="animate-spin mr-1.5" /> : null}
-          {isEditing ? "Guardar cambios" : "Habilitar acceso"}
+          {isEditing ? "Guardar" : "Habilitar acceso"}
         </Button>
       </DialogFooter>
     </DialogContent>

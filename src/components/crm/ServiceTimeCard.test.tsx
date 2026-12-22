@@ -106,6 +106,27 @@ describe("ServiceTimeCard (Tiempo de servicio)", () => {
     expect(screen.queryByRole("progressbar")).toBeNull();
   });
 
+  it("los pausados no cuentan como activos: van en una lista cerrada que se abre al tocarla", () => {
+    access = [
+      { contact_id: "a", status: "active", service_starts_at: shift(-1), service_ends_at: shift(20) },
+      { contact_id: "b", status: "suspended", service_starts_at: shift(-5), service_ends_at: shift(10) },
+    ];
+    const onOpen = vi.fn();
+    render(<ServiceTimeCard onOpenContact={onOpen} />);
+    expect(screen.queryByText("GH tree services")).toBeNull();
+    expect(screen.getByText("1")).toBeTruthy(); // el contador del título solo cuenta activos
+    fireEvent.click(screen.getByRole("button", { name: "Pausados (1)" }));
+    expect(screen.queryByRole("progressbar", { name: /GH tree services/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /GH tree services/ }));
+    expect(onOpen).toHaveBeenCalledWith("b");
+  });
+
+  it("sin pausados no aparece la lista", () => {
+    access = [{ contact_id: "a", status: "active", service_starts_at: null, service_ends_at: null }];
+    render(<ServiceTimeCard />);
+    expect(screen.queryByRole("button", { name: /Pausados/ })).toBeNull();
+  });
+
   it("ignora accesos de contactos que ya no existen", () => {
     access = [{ contact_id: "zzz", status: "active", service_starts_at: shift(-1), service_ends_at: shift(20) }];
     const { container } = render(<ServiceTimeCard />);
