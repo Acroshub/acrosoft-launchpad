@@ -210,7 +210,13 @@ function scrollToEl(el: Element | null | undefined, block: ScrollLogicalPosition
   (el as HTMLElement).scrollIntoView({ behavior: reduce ? "auto" : "smooth", block });
 }
 
+/** «Pisos» → «pisos», «Gabinetes de cocina» → «gabinetes-de-cocina» (etiqueta del contacto). */
+const toTagSlug = (s: string) =>
+  s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 50);
+
 interface BookingFormProps {
+  /** Servicio de la landing de donde viene la reserva (ver CalendarRendererProps.service). */
+  service?: string;
   calendarId: string;
   formFields: any[] | null;
   prefill?: BookingPrefill;
@@ -240,6 +246,7 @@ interface BookingFormProps {
 }
 
 const BookingForm = ({
+  service,
   calendarId,
   formFields,
   prefill,
@@ -401,8 +408,11 @@ const BookingForm = ({
           // El servidor completa los correos de reserva: la hora en la zona del visitante, el negocio y las confirmaciones; y etiqueta al contacto.
           booking_meta: {
             visitor_tz: visitorTz,
-            ...(qualification?.source ? { source: qualification.source } : {}),
-            ...(qualification ? { answers: qualification.confirmations.map((c) => ({ label: c.text, value: confirmationData[c.id] })) } : {}),
+            ...(qualification?.source ? { source: qualification.source } : service && toTagSlug(service) ? { source: toTagSlug(service) } : {}),
+            ...(qualification || service ? { answers: [
+              ...(service ? [{ label: "Servicio", value: service }] : []),
+              ...(qualification?.confirmations ?? []).map((c) => ({ label: c.text, value: confirmationData[c.id] })),
+            ] } : {}),
           },
         }),
       });
@@ -588,6 +598,11 @@ const BookingForm = ({
 // ─── Main CalendarRenderer ────────────────────────────────────────────────────
 
 interface CalendarRendererProps {
+  /**
+   * Servicio de la landing que embebe el calendario (ej. «Pisos»). No se muestra a quien reserva: llega al negocio como
+   * «Servicio: Pisos» en las respuestas de la cita y como etiqueta («pisos») en el contacto.
+   */
+  service?: string;
   calendarId: string;
   lang?: WidgetLang;
   /** No muestra el nombre del calendario: lo usa una página que ya pone su propio título encima (evita el título doble). */
@@ -615,7 +630,7 @@ interface CalendarRendererProps {
   fireLead?: boolean;
 }
 
-const CalendarRenderer = ({ calendarId, lang: langProp, hideTitle = false, hideSmsConsent = false, primaryColorOverride, onBookingSuccess, prefill, requireWhatsapp, phoneDefaultDial, previewOnly, qualification, fireLead = true }: CalendarRendererProps) => {
+const CalendarRenderer = ({ service, calendarId, lang: langProp, hideTitle = false, hideSmsConsent = false, primaryColorOverride, onBookingSuccess, prefill, requireWhatsapp, phoneDefaultDial, previewOnly, qualification, fireLead = true }: CalendarRendererProps) => {
   const today = new Date();
   const [viewYear, setViewYear]   = useState(today.getFullYear());
   const [viewMonth, setViewMonth] = useState(today.getMonth());
@@ -873,6 +888,7 @@ const CalendarRenderer = ({ calendarId, lang: langProp, hideTitle = false, hideS
   if (step === "form" && selectedDate && selectedSlot !== null) {
     return (
       <BookingForm
+        service={service}
         calendarId={resolvedCalendarId ?? calendarId}
         formFields={formFields}
         prefill={prefill}

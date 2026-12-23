@@ -7,11 +7,13 @@ import BookingPage from "./BookingPage";
 let successCb: (() => void) | undefined;
 let dialProp: string | undefined;
 let colorProp: string | undefined;
+let serviceProp: string | undefined;
 vi.mock("@/components/crm/CalendarRenderer", () => ({
-  default: (props: { onBookingSuccess?: () => void; phoneDefaultDial?: string; primaryColorOverride?: string }) => {
+  default: (props: { onBookingSuccess?: () => void; phoneDefaultDial?: string; primaryColorOverride?: string; service?: string }) => {
     successCb = props.onBookingSuccess;
     dialProp = props.phoneDefaultDial;
     colorProp = props.primaryColorOverride;
+    serviceProp = props.service;
     return <div data-testid="cal">calendar</div>;
   },
 }));
@@ -110,5 +112,18 @@ describe("BookingPage: color de la landing (?color=)", () => {
   it.each(["?lang=en", "?color=red", "?color=%23fff", "?color=1f6b2a;x"])("sin un color válido (%s) se respeta el del calendario", (query) => {
     renderPage(query);
     expect(colorProp).toBeUndefined();
+  });
+});
+
+describe("?service= de la landing", () => {
+  it.each([
+    ["?service=Pisos", "Pisos"],
+    ["?service=Gabinetes%20de%20cocina", "Gabinetes de cocina"],
+    ["", undefined],
+    ["?service=%3Cb%3Ex", undefined],
+    ["?service=un-servicio-demasiado-largo", undefined],
+  ])("%s → %s", (query, expected) => {
+    renderPage(query);
+    expect(serviceProp).toBe(expected);
   });
 });

@@ -39,6 +39,11 @@ const BookingPage = () => {
   const rawColor = searchParams.get("color") ?? "";
   const colorOverride = /^[0-9a-f]{6}$/i.test(rawColor) ? `#${rawColor}` : undefined;
 
+  // ?service=Pisos → la reserva llega con «Servicio: Pisos» (la persona no lo ve) y el contacto con la etiqueta «pisos».
+  // Solo letras, números, espacios y guiones; máximo 20 caracteres (el tope del servidor). Otra cosa se ignora.
+  const rawService = searchParams.get("service")?.trim() ?? "";
+  const service = /^[\p{L}\p{N}][\p{L}\p{N} -]{0,19}$/u.test(rawService) ? rawService : undefined;
+
   const outerRef = useRef<HTMLDivElement>(null);
   const innerRef = useRef<HTMLDivElement>(null);
 
@@ -88,6 +93,7 @@ const BookingPage = () => {
           hideSmsConsent={hideSmsConsent}
           primaryColorOverride={colorOverride}
           phoneDefaultDial={phoneDefaultDial}
+          service={service}
           onBookingSuccess={() => notifyParent({ type: "acrosoft-booking-success", calendarId })}
         />
       </div>
