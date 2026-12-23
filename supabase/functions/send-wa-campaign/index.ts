@@ -297,8 +297,19 @@ Deno.serve(async (req: Request) => {
         seen.add(k);
         return [{ user_id: ownerId, phone: k, contact_name: r.contact_name ?? null }];
       });
+      // Mismo criterio que whatsapp-webhook: con «Manual» el chat nace en manual, salvo el de un dueño de subcuenta. Sin
+      // esto tomaba el valor por defecto de la columna (IA) y la IA contestaba a quien respondiera la campaña.
+      const { data: modeCfg } = await supabase
+        .from("crm_ai_agent_config").select("default_chat_mode").eq("user_id", ownerId).maybeSingle();
+      const manual = modeCfg?.default_chat_mode === "HUMAN";
+      const withMode = await Promise.all(rows.map(async (r) => {
+        if (!manual) return { ...r, mode: "AI" };
+        if (isBsuid(r.phone)) return { ...r, mode: "HUMAN" };
+        const { data: account } = await supabase.rpc("wa_owner_account", { p_tenant: ownerId, p_phone: r.phone });
+        return { ...r, mode: account ? "AI" : "HUMAN" };
+      }));
       const { data: created } = await supabase
-        .from("crm_wa_conversations").insert(rows).select("id, phone");
+        .from("crm_wa_conversations").insert(withMode).select("id, phone");
       for (const c of created ?? []) convByPhone.set(normalizePhone(c.phone), c.id);
     }
   }

@@ -1447,7 +1447,7 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId, showSmsNumber = fa
     setDefaultMode(next);
     try {
       await upsert.mutateAsync({ targetUserId, default_chat_mode: next });
-      toast.success(next === "AI" ? "Los chats nuevos los responde el bot" : "Los chats nuevos los respondes tú");
+      toast.success(next === "AI" ? "La IA responde todos los chats nuevos" : "La IA solo responde a los dueños de subcuenta");
     } catch {
       setDefaultMode(next === "AI" ? "HUMAN" : "AI");
       toast.error("Error al cambiar el modo de los chats nuevos");
@@ -1793,10 +1793,10 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId, showSmsNumber = fa
               <X size={16} className="text-muted-foreground" />
             </button>
             <div className="flex items-center gap-3">
-              <span className="text-[11px] font-medium text-muted-foreground">{defaultMode === "AI" ? "Modo IA" : "Manual"}</span>
+              <span className="text-[11px] font-medium text-muted-foreground">{defaultMode === "AI" ? "IA: todos" : "IA: solo dueños"}</span>
               <button
                 onClick={handleToggleMode}
-                title={defaultMode === "AI" ? "Los chats nuevos los responde la IA. Toca para responderlos tú." : "Los chats nuevos los respondes tú. Toca para que responda la IA."}
+                title={defaultMode === "AI" ? "La IA responde todos los chats nuevos. Toca para que solo responda a los dueños de subcuenta." : "La IA solo responde a los dueños de subcuenta; los demás chats nuevos los respondes tú. Toca para que la IA responda a todos."}
                 className="relative shrink-0 rounded-full" style={{ width: 40, height: 22 }}
               >
                 <span className={`absolute inset-0 rounded-full ${switchesReady ? "transition-colors" : ""} ${defaultMode === "AI" ? "bg-emerald-500" : "bg-secondary border"}`} />
@@ -1844,8 +1844,8 @@ const SettingsPanel = ({ onClose, onDisconnect, targetUserId, showSmsNumber = fa
                     </p>
                   )}
                   <div className="flex items-center justify-center gap-1.5 mt-0.5">
-                    <div className={`w-1.5 h-1.5 rounded-full shrink-0 ${config?.default_chat_mode !== "HUMAN" ? "bg-emerald-500" : "bg-muted-foreground/40"}`} />
-                    <p className="text-[11px] text-muted-foreground">{config?.default_chat_mode !== "HUMAN" ? "Chats nuevos: IA" : "Chats nuevos: manual"}</p>
+                    <div className={`w-1.5 h-1.5 rounded-full shrink-0 ${config?.default_chat_mode !== "HUMAN" ? "bg-emerald-500" : "bg-blue-500"}`} />
+                    <p className="text-[11px] text-muted-foreground">{config?.default_chat_mode !== "HUMAN" ? "IA: todos los chats nuevos" : "IA: solo dueños"}</p>
                   </div>
                 </div>
               </div>
@@ -5251,8 +5251,8 @@ const CrmAgentIA = ({
                   : <span title="Desconectado — revisa Conexión en Configuración" className="shrink-0 inline-flex"><WifiOff size={13} className="text-destructive" /></span>
                 }
                 <span className="flex items-center gap-1 shrink-0">
-                  <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${config?.default_chat_mode !== "HUMAN" ? "bg-[#00a884]" : "bg-muted-foreground/40"}`} />
-                  <span className="text-[11px] text-muted-foreground">{config?.default_chat_mode !== "HUMAN" ? "Bot" : "Manual"}</span>
+                  <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${config?.default_chat_mode !== "HUMAN" ? "bg-[#00a884]" : "bg-blue-500"}`} />
+                  <span className="text-[11px] text-muted-foreground">{config?.default_chat_mode !== "HUMAN" ? "IA: todos" : "IA: solo dueños"}</span>
                 </span>
               </div>
               {commsEnabled && (
