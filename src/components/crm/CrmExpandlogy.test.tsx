@@ -61,7 +61,8 @@ describe("CrmExpandlogy", () => {
     expect(screen.getByTestId("work-total").textContent).toBe("$500.00");
   });
 
-  it("cerrar la oculta, abre una nueva y el link público pasa a la nueva", async () => {
+  it("cerrar la oculta, abre una nueva y el link público pasa siempre a la nueva", async () => {
+    config = { ...config, public_sheet_id: "otra" };
     render(<CrmExpandlogy />);
     fireEvent.click(screen.getByText("Cerrar tabla"));
     fireEvent.click(screen.getByText("Cerrar y abrir nueva"));
@@ -91,6 +92,28 @@ describe("CrmExpandlogy", () => {
     expect(screen.getByTestId("work-total").textContent).toBe("$30.00");
     expect(screen.getByText("Agregar")).toBeTruthy();
     expect(screen.getByRole("button", { name: /Editar Ciclos/ })).toBeTruthy();
+  });
+
+  it("Copiar usa la tabla visible en el link, aunque se mire otra", async () => {
+    const writeText = vi.fn(async (_: string) => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    sheets = [sheet(), sheet({ id: "s2", name: "Abril" })];
+    entries = [entry(), entry({ id: "e2", sheet_id: "s2", kind: "project", minutes: null, amount: 500 })];
+    config = { public_token: "abc", public_sheet_id: "s2", payment_url: null };
+    render(<CrmExpandlogy />);
+    expect(screen.getByTestId("work-total").textContent).toBe("$30.00");
+    fireEvent.click(screen.getByText("Copiar"));
+    await waitFor(() => expect(writeText).toHaveBeenCalled());
+    const text = writeText.mock.calls[0][0];
+    expect(text).toContain("/expandlogy/abc\n");
+    expect(text).toContain("Total trabajado: $500.00");
+    expect(text).toContain("Total sin bonos: $515.00");
+  });
+
+  it("Copiar con el link apagado abre Compartir", () => {
+    render(<CrmExpandlogy />);
+    fireEvent.click(screen.getByText("Copiar"));
+    expect(screen.getByRole("switch", { name: "Link público" })).toBeTruthy();
   });
 
   it("el link de pago se guarda en Compartir", async () => {

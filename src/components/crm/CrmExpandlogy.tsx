@@ -23,12 +23,13 @@ import {
 import { cn } from "@/lib/utils";
 import { fmtNum, parseNum } from "@/lib/profitability";
 import {
-  DEFAULT_DESCRIPTION, DEFAULT_JOB, FIRST_YEAR, KIND_LABEL, lineAmount, money, newPublicToken, normalizePaymentUrl,
+  DEFAULT_DESCRIPTION, DEFAULT_JOB, FIRST_YEAR, KIND_LABEL, lineAmount, money, newPublicToken, normalizePaymentUrl, paymentMessage,
   rateYears, summarizeWork, todayKey, yearOf, type WorkKind, type WorkLine, type WorkRate,
 } from "@/lib/workStatement";
 
 const digits = (v: string) => v.replace(/\D/g, "");
 const MAX_MINUTES = 60000;
+const publicUrl = (token: string) => `${window.location.origin}/expandlogy/${token}`;
 
 // ─── Diálogo: trabajo ─────────────────────────────────────────────────────────
 
@@ -233,9 +234,9 @@ const SheetDialog = ({ sheet, defaultName, onSaved, onClose }: {
 
 // ─── Diálogo: cerrar tabla ────────────────────────────────────────────────────
 
-/** Manda la tabla a «Ocultos» y abre la siguiente. Si el link público la mostraba, pasa a mostrar la nueva. */
-const CloseSheetDialog = ({ sheet, defaultName, isPublic, onClosed, onClose }: {
-  sheet: WorkSheet; defaultName: string; isPublic: boolean; onClosed: (newId: string) => void; onClose: () => void;
+/** Manda la tabla a «Ocultos» y abre la siguiente, que pasa a ser siempre la del link público. */
+const CloseSheetDialog = ({ sheet, defaultName, onClosed, onClose }: {
+  sheet: WorkSheet; defaultName: string; onClosed: (newId: string) => void; onClose: () => void;
 }) => {
   const { saveSheet, saveConfig } = useWorkLogMutations();
   const [newId] = useState(() => crypto.randomUUID());
@@ -247,7 +248,7 @@ const CloseSheetDialog = ({ sheet, defaultName, isPublic, onClosed, onClose }: {
     try {
       // La vieja se oculta al final: si algo falla antes, sigue a la vista y se puede reintentar
       await saveSheet.mutateAsync({ id: newId, isNew: true, name: name.trim() });
-      if (isPublic) await saveConfig.mutateAsync({ public_sheet_id: newId });
+      await saveConfig.mutateAsync({ public_sheet_id: newId });
       await saveSheet.mutateAsync({ id: sheet.id, hidden_at: new Date().toISOString() });
       toast.success(`«${sheet.name}» está en Ocultos`);
       onClosed(newId);
@@ -275,7 +276,7 @@ const ShareDialog = ({ config, sheets, currentId, onClose }: {
   config: WorkStatementConfig; sheets: WorkSheet[]; currentId: string; onClose: () => void;
 }) => {
   const { saveConfig } = useWorkLogMutations();
-  const url = config.public_token ? `${window.location.origin}/expandlogy/${config.public_token}` : "";
+  const url = config.public_token ? publicUrl(config.public_token) : "";
 
   const [pay, setPay] = useState(config.payment_url ?? "");
   const payUrl = normalizePaymentUrl(pay);
@@ -365,6 +366,24 @@ const CrmExpandlogy = () => {
 
   const unhide = () => sheet && saveSheet.mutateAsync({ id: sheet.id, hidden_at: null })
     .then(() => toast.success("Tabla visible")).catch(() => toast.error("No se pudo guardar"));
+  // Siempre la tabla que se ve en el link, aunque se esté mirando otra: el total del mensaje debe coincidir con el del link
+  const copyMessage = () => {
+    const token = configQ.data.public_token;
+    const shared = sheets.find((s) => s.id === publicId);
+    if (!token || !shared) {
+      toast.error(token ? "Elige la tabla visible en el link" : "Activa el link público");
+      setDialog("share");
+      return;
+    }
+    const s = summarizeWork(entriesQ.data.filter((e) => e.sheet_id === shared.id), rates);
+    if (s.missingRates.length > 0) {
+      toast.error(`Falta una tarifa en «${shared.name}»`);
+      setDialog("rates");
+      return;
+    }
+    navigator.clipboard.writeText(paymentMessage(publicUrl(token), s.total))
+      .then(() => toast.success(`Copiado · «${shared.name}» · ${money(s.total)}`)).catch(() => toast.error("No se pudo copiar"));
+  };
   const nextName = `Tabla ${sheets.length + 1}`;
   const publicMark = (s: WorkSheet) => s.id === publicId && configQ.data.public_token
     && <Eye size={13} className="text-primary" aria-label="Visible en el link" />;
@@ -376,6 +395,7 @@ const CrmExpandlogy = () => {
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" size="sm" className="h-9 gap-1.5" onClick={() => setDialog("rates")}><SlidersHorizontal size={14} /> Tarifas</Button>
           {sheet && <Button variant="outline" size="sm" className="h-9 gap-1.5" onClick={() => setDialog("share")}><Link2 size={14} /> Compartir</Button>}
+          {sheet && <Button variant="outline" size="sm" className="h-9 gap-1.5" onClick={copyMessage}><Copy size={14} /> Copiar</Button>}
         </div>
       </div>
 
@@ -459,7 +479,7 @@ const CrmExpandlogy = () => {
         {sheet && dialog === "editSheet" && <SheetDialog sheet={sheet} defaultName={sheet.name} onSaved={setSelectedId} onClose={close} />}
         {sheet && dialog === "share" && <ShareDialog config={configQ.data} sheets={sheets} currentId={sheet.id} onClose={close} />}
         {sheet && dialog === "closeSheet" && (
-          <CloseSheetDialog sheet={sheet} defaultName={nextName} isPublic={!publicId || sheet.id === publicId} onClosed={setSelectedId} onClose={close} />
+          <CloseSheetDialog sheet={sheet} defaultName={nextName} onClosed={setSelectedId} onClose={close} />
         )}
         {sheet && dialog === "new" && <EntryDialog entry={null} sheetId={sheet.id} rates={rates} onClose={close} />}
         {sheet && dialog !== null && typeof dialog === "object" && (

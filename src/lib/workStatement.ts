@@ -120,3 +120,22 @@ export const normalizePaymentUrl = (raw: string): string | null => {
 
 export const newPublicToken = () =>
   [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+
+/** Pago mensual fijo de Wispr que se suma en el mensaje. */
+export const WISPR_PAYMENT = 15;
+
+/** Mensaje mensual para enviar por chat, con el link público y el total de la tabla visible en él. */
+export const paymentMessage = (url: string, total: number) => `Hola Jose. Aqui te envio los detalles de trabajo del último mes:
+
+${url}
+
+Total trabajado: ${money(total)}
+Pago Wispr: $${WISPR_PAYMENT}
+Pago Bonos Opcionales: Monto a decisión de José
+Bono 1: $…
+Bono 2: $…
+Bono 3: $…
+
+*👉 Total sin bonos: ${money(round2(total + WISPR_PAYMENT))}*
+
+Para pagar: Podrás encontrar un botón de pago en el link que te compartí arriba`;

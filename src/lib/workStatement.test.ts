@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { duration, lineAmount, normalizePaymentUrl, rateYears, summarizeWork, type WorkLine } from "./workStatement";
+import { duration, lineAmount, normalizePaymentUrl, paymentMessage, rateYears, summarizeWork, type WorkLine } from "./workStatement";
 
 const line = (p: Partial<WorkLine>): WorkLine => ({
   work_date: "2026-03-01", job: "Ciclos Todoist", description: "", kind: "normal", minutes: 60, amount: null, ...p,
@@ -38,6 +38,23 @@ describe("workStatement", () => {
     expect(rateYears([], [], new Date(2026, 11, 24))).toEqual([2026, 2027]);
     expect(rateYears([line({ work_date: "2025-05-01" })], rates, new Date(2026, 11, 24))).toEqual([2026, 2027]);
     expect(rateYears([], [], new Date(2028, 0, 1))).toEqual([2026, 2027, 2028]);
+  });
+
+  it("arma el mensaje con el total y la suma de Wispr", () => {
+    expect(paymentMessage("https://x.com/l", 1230.5)).toBe(`Hola Jose. Aqui te envio los detalles de trabajo del último mes:
+
+https://x.com/l
+
+Total trabajado: $1,230.50
+Pago Wispr: $15
+Pago Bonos Opcionales: Monto a decisión de José
+Bono 1: $…
+Bono 2: $…
+Bono 3: $…
+
+*👉 Total sin bonos: $1,245.50*
+
+Para pagar: Podrás encontrar un botón de pago en el link que te compartí arriba`);
   });
 
   it("formatea duraciones", () => {
