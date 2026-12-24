@@ -1,15 +1,50 @@
 import { useMemo, useState } from "react";
-import { ChevronDown } from "lucide-react";
-import { useClientAccounts, useContacts, useSaasServiceTimes } from "@/hooks/useCrmData";
+import { ArrowUpRight, ChevronDown, Loader2, UserRound } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { useClientAccounts, useContactAdAccounts, useContacts, useSaasServiceTimes } from "@/hooks/useCrmData";
 import { useAccount } from "@/hooks/accountContext";
 import AccountAvatar from "@/components/crm/AccountAvatar";
+import { adPlatformLabel, shortAdUrl } from "@/lib/adAccounts";
 import { serviceLabel, serviceRange, serviceSortKey, serviceTime, todayIso, urgency } from "@/lib/serviceTime";
 import { SERVICE_BAR, SERVICE_TEXT } from "@/components/crm/serviceTimeStyles";
+
+/** Lo que se despliega al tocar un cliente: abrir su ficha y los links de sus Ad Accounts (los de la ficha, que es donde se editan). */
+const ClientDetails = ({ contactId, onOpenContact }: { contactId: string; onOpenContact?: (contactId: string) => void }) => {
+  const { data: accounts = [], isLoading, isError } = useContactAdAccounts(contactId);
+  return (
+    <div className="px-5 pb-4 pt-1 space-y-3">
+      {isLoading ? (
+        <Loader2 size={14} className="animate-spin text-muted-foreground" />
+      ) : isError || accounts.length === 0 ? (
+        <p className="text-xs text-muted-foreground">{isError ? "No se pudieron cargar las Ad Accounts" : "Sin Ad Accounts"}</p>
+      ) : (
+        <ul className="border rounded-xl overflow-hidden divide-y" aria-label="Ad Accounts">
+          {accounts.map((a) => (
+            <li key={a.id}>
+              <a href={a.url} target="_blank" rel="noopener noreferrer" title={a.url}
+                className="flex items-center gap-2 px-3 py-2.5 hover:bg-secondary/40 transition-colors">
+                <span className="text-[11px] font-semibold shrink-0 w-[78px]">{adPlatformLabel(a.platform)}</span>
+                <span className="text-xs text-primary truncate flex-1 min-w-0">{shortAdUrl(a.url)}</span>
+                <ArrowUpRight size={13} className="shrink-0 text-muted-foreground" />
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+      {onOpenContact && (
+        <Button variant="outline" size="sm" className="h-9 gap-1.5" onClick={() => onOpenContact(contactId)}>
+          <UserRound size={14} /> Abrir Contacto
+        </Button>
+      )}
+    </div>
+  );
+};
 
 /**
  * Tiempo de servicio de cada cliente SaaS activo (solo superadmin): su negocio con el mismo icono del selector de cuentas, cuándo
  * empezó, cuánto le queda y una barra que se va vaciando. La fecha de inicio y la duración se ponen en la ficha del cliente › Servicio
  * (no tienen que ver con el acceso SaaS). Los pausados no cuentan: van aparte, en una lista cerrada al final.
+ * Tocar un cliente despliega sus Ad Accounts y el botón para abrir su ficha (uno abierto a la vez).
  */
 const ServiceTimeCard = ({ onOpenContact, className = "" }: { onOpenContact?: (contactId: string) => void; className?: string }) => {
   const { data: access = [] } = useSaasServiceTimes();
@@ -18,6 +53,8 @@ const ServiceTimeCard = ({ onOpenContact, className = "" }: { onOpenContact?: (c
   const accountCtx = useAccount();
 
   const [showPaused, setShowPaused] = useState(false);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const toggle = (contactId: string) => setOpenId((id) => (id === contactId ? null : contactId));
 
   const allRows = useMemo(() => {
     const today = todayIso();
@@ -63,7 +100,8 @@ const ServiceTimeCard = ({ onOpenContact, className = "" }: { onOpenContact?: (c
             <li key={r.contact_id}>
               <button
                 type="button"
-                onClick={() => onOpenContact?.(r.contact_id)}
+                aria-expanded={openId === r.contact_id}
+                onClick={() => toggle(r.contact_id)}
                 className="w-full px-5 py-3.5 text-left flex items-start gap-3 hover:bg-secondary/40 transition-colors"
               >
                 <AccountAvatar id={r.avatarId} name={r.business} className="w-9 h-9 text-sm" />
@@ -89,7 +127,9 @@ const ServiceTimeCard = ({ onOpenContact, className = "" }: { onOpenContact?: (c
                   )}
                   {range && <span className="block text-[11px] text-muted-foreground tabular-nums">{range}</span>}
                 </span>
+                <ChevronDown size={15} className={`mt-0.5 shrink-0 text-muted-foreground transition-transform ${openId === r.contact_id ? "rotate-180" : ""}`} />
               </button>
+              {openId === r.contact_id && <ClientDetails contactId={r.contact_id} onOpenContact={onOpenContact} />}
             </li>
           );
         })}
@@ -111,15 +151,18 @@ const ServiceTimeCard = ({ onOpenContact, className = "" }: { onOpenContact?: (c
                 <li key={r.contact_id}>
                   <button
                     type="button"
-                    onClick={() => onOpenContact?.(r.contact_id)}
+                    aria-expanded={openId === r.contact_id}
+                onClick={() => toggle(r.contact_id)}
                     className="w-full px-5 py-2.5 text-left flex items-center gap-3 hover:bg-secondary/40 transition-colors"
                   >
                     <AccountAvatar id={r.avatarId} name={r.business} className="w-7 h-7 text-[11px] opacity-50" />
-                    <span className="min-w-0 text-muted-foreground">
+                    <span className="flex-1 min-w-0 text-muted-foreground">
                       <span className="block text-sm truncate">{r.business}</span>
                       {r.person && <span className="block text-[11px] truncate">{r.person}</span>}
                     </span>
+                    <ChevronDown size={15} className={`shrink-0 text-muted-foreground transition-transform ${openId === r.contact_id ? "rotate-180" : ""}`} />
                   </button>
+                  {openId === r.contact_id && <ClientDetails contactId={r.contact_id} onOpenContact={onOpenContact} />}
                 </li>
               ))}
             </ul>

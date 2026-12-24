@@ -5,6 +5,12 @@ import { addMonthsIso, todayIso } from "@/lib/serviceTime";
 import { colorFor } from "@/lib/accountColor";
 
 let access: { contact_id: string; status: string; service_starts_at: string | null; service_ends_at: string | null }[] = [];
+const adAccounts: Record<string, { id: string; platform: string; url: string }[]> = {
+  a: [
+    { id: "1", platform: "facebook", url: "https://www.facebook.com/adsmanager?act=123" },
+    { id: "2", platform: "google", url: "https://ads.google.com/aw/overview?ocid=9" },
+  ],
+};
 const contacts = [
   { id: "a", name: "Fermín Pérez", company: "Yobani" }, { id: "b", name: "Pedro Chavez", company: null }, { id: "c", name: "Sin fin", company: null }, { id: "d", name: "Vencido SA", company: null },
 ];
@@ -18,6 +24,7 @@ const switcherAccounts = [
 ];
 
 vi.mock("@/hooks/useCrmData", () => ({
+  useContactAdAccounts: (id: string) => ({ data: adAccounts[id] ?? [], isLoading: false, isError: false }),
   useSaasServiceTimes: () => ({ data: access }),
   useContacts: () => ({ data: contacts }),
   useClientAccounts: () => ({ data: clientAccounts }),
@@ -68,12 +75,31 @@ describe("ServiceTimeCard (Tiempo de servicio)", () => {
     expect(screen.getByText(/→.*· 3 meses/)).toBeTruthy();
   });
 
-  it("al tocar un cliente abre su ficha", () => {
+  it("al tocar un cliente se despliegan sus Ad Accounts y el botón para abrir su ficha", () => {
     access = [{ contact_id: "a", status: "active", service_starts_at: shift(-1), service_ends_at: shift(20) }];
     const onOpen = vi.fn();
     render(<ServiceTimeCard onOpenContact={onOpen} />);
-    fireEvent.click(screen.getByRole("button", { name: /Geo tree service/ }));
+    const row = screen.getByRole("button", { name: /Geo tree service/ });
+    fireEvent.click(row);
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(screen.getAllByRole("link").map((l) => l.getAttribute("href"))).toEqual(adAccounts.a.map((x) => x.url));
+    fireEvent.click(screen.getByRole("button", { name: "Abrir Contacto" }));
     expect(onOpen).toHaveBeenCalledWith("a");
+    fireEvent.click(row);
+    expect(screen.queryByRole("button", { name: "Abrir Contacto" })).toBeNull();
+  });
+
+  it("solo hay un cliente abierto a la vez, y sin cuentas lo dice", () => {
+    access = [
+      { contact_id: "a", status: "active", service_starts_at: null, service_ends_at: null },
+      { contact_id: "b", status: "active", service_starts_at: null, service_ends_at: null },
+    ];
+    render(<ServiceTimeCard onOpenContact={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: /Geo tree service/ }));
+    fireEvent.click(screen.getByRole("button", { name: /GH tree services/ }));
+    expect(screen.getAllByRole("button", { name: "Abrir Contacto" })).toHaveLength(1);
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.getByText("Sin Ad Accounts")).toBeTruthy();
   });
 
   it("muestra el nombre del negocio (el del selector de cuentas) y debajo el del cliente", () => {
@@ -118,6 +144,7 @@ describe("ServiceTimeCard (Tiempo de servicio)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Pausados (1)" }));
     expect(screen.queryByRole("progressbar", { name: /GH tree services/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /GH tree services/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Abrir Contacto" }));
     expect(onOpen).toHaveBeenCalledWith("b");
   });
 
