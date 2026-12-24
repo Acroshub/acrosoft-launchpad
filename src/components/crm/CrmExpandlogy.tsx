@@ -1,7 +1,7 @@
 // Expandlogy (solo superadmin en su cuenta principal): horas y proyectos trabajados, en tablas como hojas de Excel.
 // Cerrar una tabla la manda a «Ocultos» y abre otra. El link público y el de pago son uno solo; se ve la tabla elegida.
 import { useMemo, useState } from "react";
-import { AlertTriangle, Archive, ArchiveRestore, ChevronDown, Copy, ExternalLink, Eye, Link2, Loader2, Pencil, Plus, SlidersHorizontal } from "lucide-react";
+import { AlertTriangle, Archive, ArchiveRestore, ChevronDown, Clipboard, Copy, ExternalLink, Eye, Link2, Loader2, Pencil, Plus, SlidersHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
@@ -384,18 +384,23 @@ const CrmExpandlogy = () => {
     navigator.clipboard.writeText(paymentMessage(publicUrl(token), s.total))
       .then(() => toast.success(`Copiado · «${shared.name}» · ${money(s.total)}`)).catch(() => toast.error("No se pudo copiar"));
   };
+  const linkOn = !!configQ.data.public_token;
   const nextName = `Tabla ${sheets.length + 1}`;
   const publicMark = (s: WorkSheet) => s.id === publicId && configQ.data.public_token
     && <Eye size={13} className="text-primary" aria-label="Visible en el link" />;
 
   return (
-    <div className="space-y-5 max-w-5xl">
+    <div className="space-y-5 max-w-6xl">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-semibold">Expandlogy</h1>
-        <div className="flex flex-wrap items-center gap-2">
+        <h1 className="hidden lg:block text-xl font-semibold">Expandlogy</h1>
+        <div className="flex w-full lg:w-auto items-center gap-2">
           <Button variant="outline" size="sm" className="h-9 gap-1.5" onClick={() => setDialog("rates")}><SlidersHorizontal size={14} /> Tarifas</Button>
-          {sheet && <Button variant="outline" size="sm" className="h-9 gap-1.5" onClick={() => setDialog("share")}><Link2 size={14} /> Compartir</Button>}
-          {sheet && <Button variant="outline" size="sm" className="h-9 gap-1.5" onClick={copyMessage}><Copy size={14} /> Copiar</Button>}
+          {sheet && <Button variant="outline" size="sm" className="h-9 gap-1.5" onClick={() => setDialog("share")} title={linkOn ? "Link activo" : "Link apagado"}>
+            <Link2 size={14} /> Compartir
+            <span role="img" aria-label={linkOn ? "Link activo" : "Link apagado"}
+              className={cn("ml-0.5 h-2 w-2 rounded-full", linkOn ? "bg-emerald-500" : "bg-muted-foreground/40")} />
+          </Button>}
+          {sheet && <Button variant="outline" size="icon" className="h-9 w-9" onClick={copyMessage} aria-label="Copiar mensaje" title="Copiar mensaje"><Clipboard size={15} /></Button>}
         </div>
       </div>
 
@@ -406,12 +411,12 @@ const CrmExpandlogy = () => {
             <button key={s.id} type="button" role="tab" aria-selected={s.id === sheet?.id} onClick={() => setSelectedId(s.id)}
               className={cn("shrink-0 flex items-center gap-1.5 px-3 h-10 border-b-2 text-sm font-medium whitespace-nowrap transition-colors",
                 s.id === sheet?.id ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}>
-              <span className="max-w-[12rem] truncate">{s.name}</span>
+              <span className="max-w-[11rem] sm:max-w-[18rem] truncate">{s.name}</span>
               {publicMark(s)}
             </button>
           ))}
         </div>
-        <Button variant="ghost" size="sm" className="shrink-0 h-9 gap-1" onClick={() => setDialog("newSheet")}><Plus size={14} /> Nueva tabla</Button>
+        <Button variant="ghost" size="sm" className="shrink-0 h-9 gap-1" onClick={() => setDialog("newSheet")} aria-label="Nueva tabla"><Plus size={14} /> <span className="hidden sm:inline">Nueva tabla</span></Button>
         {hidden.length > 0 && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -437,21 +442,6 @@ const CrmExpandlogy = () => {
         </button>
       ) : (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-1 min-w-0">
-              <h2 className="text-lg font-semibold truncate">{sheet.name}</h2>
-              <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0 text-muted-foreground" onClick={() => setDialog("editSheet")} aria-label="Editar tabla"><Pencil size={14} /></Button>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {sheet.hidden_at ? (
-                <Button variant="outline" size="sm" className="h-9 gap-1.5" disabled={saveSheet.isPending} onClick={unhide}><ArchiveRestore size={14} /> Quitar de ocultos</Button>
-              ) : (
-                <Button variant="outline" size="sm" className="h-9 gap-1.5" onClick={() => setDialog("closeSheet")}><Archive size={14} /> Cerrar tabla</Button>
-              )}
-              <Button size="sm" className="h-9 gap-1.5" onClick={() => setDialog("new")}><Plus size={14} /> Agregar</Button>
-            </div>
-          </div>
-
           {missingRates.length > 0 && (
             <button type="button" onClick={() => setDialog("rates")}
               className="w-full rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 flex items-center gap-2 text-left text-sm font-medium">
@@ -460,16 +450,29 @@ const CrmExpandlogy = () => {
             </button>
           )}
 
-          <WorkSummary entries={entries} rates={rates} />
+          <div className="grid gap-4 xl:gap-6 xl:grid-cols-[minmax(0,1fr)_19rem] xl:items-start">
+            <WorkSummary entries={entries} rates={rates} className="xl:order-2 xl:sticky xl:top-0" />
 
-          <section className="bg-card border rounded-2xl overflow-hidden">
-            <h3 className="px-5 h-14 border-b flex items-center gap-2 text-sm font-semibold">
-              Trabajos <span className="text-xs font-medium text-muted-foreground tabular-nums">{entries.length}</span>
-            </h3>
-            {entries.length > 0
-              ? <WorkTable entries={entries} rates={rates} onSelect={(e) => setDialog(e)} />
-              : <p className="px-5 py-10 text-center text-sm text-muted-foreground">Sin trabajos</p>}
-          </section>
+            <section className="bg-card border rounded-2xl overflow-hidden pb-2">
+              <div className="px-5 py-3 border-b flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                <div className="flex items-center gap-1 min-w-0">
+                  <h2 className="font-semibold [overflow-wrap:anywhere]">{sheet.name}</h2>
+                  <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0 text-muted-foreground" onClick={() => setDialog("editSheet")} aria-label="Editar tabla"><Pencil size={14} /></Button>
+                </div>
+                <div className="flex w-full sm:w-auto items-center justify-between gap-2">
+                  {sheet.hidden_at ? (
+                    <Button variant="outline" size="sm" className="h-9 gap-1.5" disabled={saveSheet.isPending} onClick={unhide}><ArchiveRestore size={14} /> Quitar de ocultos</Button>
+                  ) : (
+                    <Button variant="outline" size="sm" className="h-9 gap-1.5" onClick={() => setDialog("closeSheet")}><Archive size={14} /> Cerrar tabla</Button>
+                  )}
+                  <Button size="sm" className="h-9 gap-1.5" onClick={() => setDialog("new")}><Plus size={14} /> Agregar</Button>
+                </div>
+              </div>
+              {entries.length > 0
+                ? <WorkTable entries={entries} rates={rates} onSelect={(e) => setDialog(e)} />
+                : <p className="px-5 py-12 text-center text-sm text-muted-foreground">Agrega el primer trabajo</p>}
+            </section>
+          </div>
         </>
       )}
 

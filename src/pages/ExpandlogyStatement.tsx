@@ -51,23 +51,27 @@ const ExpandlogyStatement = () => {
   const payUrl = data.payment_url ? normalizePaymentUrl(data.payment_url) : null;
 
   return (
-    <div className="min-h-screen bg-secondary/20">
-      <main className="mx-auto max-w-4xl px-4 py-8 sm:py-12 space-y-5">
-        <header>
-          <h1 className="text-2xl font-bold tracking-tight">Expandlogy</h1>
-          <p className="text-sm text-muted-foreground">{data.name}</p>
+    <div className="min-h-screen bg-background">
+      <main className="mx-auto max-w-5xl px-4 py-8 sm:py-12">
+        <header className="mb-6 sm:mb-8">
+          <p className="text-sm font-medium text-muted-foreground">Expandlogy</p>
+          <h1 className="mt-1 text-2xl sm:text-3xl font-bold tracking-tight [text-wrap:balance] [overflow-wrap:anywhere]">{data.name}</h1>
         </header>
-        <WorkSummary entries={data.entries} rates={data.rates} action={payUrl && total > 0 && (
-          <Button asChild size="lg" className="w-full sm:w-auto gap-1.5">
-            <a href={payUrl} target="_blank" rel="noopener noreferrer">Pagar <ArrowUpRight size={16} /></a>
-          </Button>
-        )} />
-        {data.entries.length > 0 && (
-          <section className="rounded-2xl border bg-card overflow-hidden">
-            <h2 className="px-5 h-14 border-b flex items-center text-sm font-semibold">Detalle</h2>
-            <WorkTable entries={data.entries} rates={data.rates} />
+        <div className="grid gap-4 lg:gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
+          <WorkSummary entries={data.entries} rates={data.rates} className="lg:order-2 lg:sticky lg:top-6" action={payUrl && total > 0 && (
+            <Button asChild size="lg" className="w-full gap-1.5">
+              <a href={payUrl} target="_blank" rel="noopener noreferrer">Pagar <ArrowUpRight size={16} /></a>
+            </Button>
+          )} />
+          <section className="rounded-2xl border bg-card overflow-hidden pb-2">
+            <h2 className="px-5 h-14 border-b flex items-center gap-2 text-sm font-semibold">
+              Trabajos <span className="font-normal text-muted-foreground tabular-nums">{data.entries.length}</span>
+            </h2>
+            {data.entries.length > 0
+              ? <WorkTable entries={data.entries} rates={data.rates} />
+              : <p className="px-5 py-12 text-center text-sm text-muted-foreground">Aún no hay trabajos</p>}
           </section>
-        )}
+        </div>
       </main>
     </div>
   );

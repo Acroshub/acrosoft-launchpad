@@ -102,7 +102,7 @@ describe("CrmExpandlogy", () => {
     config = { public_token: "abc", public_sheet_id: "s2", payment_url: null };
     render(<CrmExpandlogy />);
     expect(screen.getByTestId("work-total").textContent).toBe("$30.00");
-    fireEvent.click(screen.getByText("Copiar"));
+    fireEvent.click(screen.getByRole("button", { name: "Copiar mensaje" }));
     await waitFor(() => expect(writeText).toHaveBeenCalled());
     const text = writeText.mock.calls[0][0];
     expect(text).toContain("/expandlogy/abc\n");
@@ -110,9 +110,18 @@ describe("CrmExpandlogy", () => {
     expect(text).toContain("Total sin bonos: $515.00");
   });
 
+  it("el punto de Compartir dice si el link está activo", () => {
+    const { unmount } = render(<CrmExpandlogy />);
+    expect(screen.getByRole("img", { name: "Link apagado" })).toBeTruthy();
+    unmount();
+    config = { ...config, public_token: "abc" };
+    render(<CrmExpandlogy />);
+    expect(screen.getByRole("img", { name: "Link activo" })).toBeTruthy();
+  });
+
   it("Copiar con el link apagado abre Compartir", () => {
     render(<CrmExpandlogy />);
-    fireEvent.click(screen.getByText("Copiar"));
+    fireEvent.click(screen.getByRole("button", { name: "Copiar mensaje" }));
     expect(screen.getByRole("switch", { name: "Link público" })).toBeTruthy();
   });
 

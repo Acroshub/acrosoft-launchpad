@@ -39,7 +39,7 @@ describe("ExpandlogyStatement", () => {
   it("sin link de pago no hay botón", async () => {
     rpc.mockResolvedValue({ data: { ...statement, payment_url: null }, error: null });
     open();
-    await screen.findByText("Detalle");
+    await screen.findByText("Trabajos");
     expect(screen.queryByRole("link")).toBeNull();
   });
 
