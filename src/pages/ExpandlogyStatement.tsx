@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { WorkSummary, WorkTable } from "@/components/expandlogy/WorkStatement";
 import { addNoindex } from "@/lib/noindex";
 import { supabasePublic } from "@/lib/supabase";
-import { money, normalizePaymentUrl, summarizeWork, type WorkLine, type WorkRate } from "@/lib/workStatement";
+import { normalizePaymentUrl, summarizeWork, type WorkLine, type WorkRate } from "@/lib/workStatement";
 
 interface Statement { name: string; payment_url: string | null; entries: WorkLine[]; rates: WorkRate[] }
 
@@ -59,7 +59,7 @@ const ExpandlogyStatement = () => {
         </header>
         <WorkSummary entries={data.entries} rates={data.rates} action={payUrl && total > 0 && (
           <Button asChild size="lg" className="w-full sm:w-auto gap-1.5">
-            <a href={payUrl} target="_blank" rel="noopener noreferrer">Pagar {money(total)} <ArrowUpRight size={16} /></a>
+            <a href={payUrl} target="_blank" rel="noopener noreferrer">Pagar <ArrowUpRight size={16} /></a>
           </Button>
         )} />
         {data.entries.length > 0 && (

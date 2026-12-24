@@ -29,7 +29,7 @@ describe("ExpandlogyStatement", () => {
   it("muestra el total y el botón que lleva al link de pago, sin nada editable", async () => {
     rpc.mockResolvedValue({ data: statement, error: null });
     open();
-    const pay = await screen.findByRole("link", { name: /Pagar \$1,230\.00/ });
+    const pay = await screen.findByRole("link", { name: "Pagar" });
     expect(pay.getAttribute("href")).toBe("https://pay.example.com/x");
     expect(rpc).toHaveBeenCalledWith("get_work_statement", { p_token: "abc" });
     expect(screen.queryAllByRole("button")).toHaveLength(0);
