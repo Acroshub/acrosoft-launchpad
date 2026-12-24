@@ -37,6 +37,7 @@ const MarketingHvacSplit = lazy(() => import("./pages/MarketingHvacSplit.tsx"));
 const OnboardingAcros = lazy(() => import("./pages/OnboardingAcros.tsx"));
 const Tarjeta = lazy(() => import("./pages/Tarjeta.tsx"));
 const OnboardingDoc = lazy(() => import("./pages/OnboardingDoc.tsx"));
+const ExpandlogyStatement = lazy(() => import("./pages/ExpandlogyStatement.tsx"));
 const CalendarPublicView = lazy(() => import("./pages/CalendarPublicView.tsx"));
 
 const queryClient = new QueryClient({
@@ -99,6 +100,9 @@ const App = () => (
             <Route path="/tarjeta" element={<Tarjeta />} />
             {/* Copia editable del onboarding de un cliente («Onboarding para Google Ads»): link público desde la cita del calendario (nace con noindex) */}
             <Route path="/onboarding-google/:token" element={<OnboardingDoc />} />
+
+            {/* Estado de cuenta de Expandlogy: link público de solo lectura con botón de pago (se activa en CRM › Expandlogy › Compartir; nace con noindex) */}
+            <Route path="/expandlogy/:token" element={<ExpandlogyStatement />} />
 
             {/* Client invitation setup — public (session comes from invite link) */}
             <Route path="/crm-setup" element={<CrmSetup />} />
