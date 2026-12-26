@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import DeleteConfirmDialog from "@/components/shared/DeleteConfirmDialog";
 import { useDeleteOptimization, useOptimizations, useRegisterOptimization } from "@/hooks/useCrmData";
 import { addDaysIso, FOLLOW_UP_DAYS, lastOptimization, nextOptimization } from "@/lib/optimization";
 import { daysBetween, formatDay, todayIso } from "@/lib/serviceTime";
@@ -54,11 +55,13 @@ const ClientOptimization = ({ contactId, business }: { contactId: string; busine
       .catch(() => toast.error("No se pudo registrar la optimización"));
   };
 
-  // Primer toque pide confirmar; el segundo borra el registro y sus recordatorios.
-  const deleteLast = () => {
-    if (!confirmDelete) { setConfirmDelete(true); return; }
-    setConfirmDelete(false);
-    remove.mutateAsync({ id: last!.id }).catch(() => toast.error("No se pudo borrar el registro"));
+  const deleteLast = async () => {
+    try {
+      await remove.mutateAsync({ id: last!.id });
+      setConfirmDelete(false);
+    } catch {
+      toast.error("No se pudo borrar el registro");
+    }
   };
 
   if (isLoading) return <Loader2 size={14} className="animate-spin text-muted-foreground" />;
@@ -111,9 +114,9 @@ const ClientOptimization = ({ contactId, business }: { contactId: string; busine
                   <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                     {step.label}
                     {done && (
-                      <button type="button" onClick={deleteLast} onBlur={() => setConfirmDelete(false)} aria-label="Borrar última optimización"
+                      <button type="button" onClick={() => setConfirmDelete(true)} aria-label="Borrar última optimización"
                         className="text-muted-foreground/60 hover:text-destructive">
-                        {confirmDelete ? <span className="text-destructive font-semibold">¿Borrar?</span> : <Trash2 size={11} />}
+                        <Trash2 size={11} />
                       </button>
                     )}
                   </span>
@@ -170,6 +173,14 @@ const ClientOptimization = ({ contactId, business }: { contactId: string; busine
           </form>
         </DialogContent>
       </Dialog>
+
+      <DeleteConfirmDialog
+        open={confirmDelete}
+        onOpenChange={setConfirmDelete}
+        onConfirm={deleteLast}
+        isPending={remove.isPending}
+        description={`Se eliminará la optimización${last ? ` del ${formatDay(last.done_on)}` : ""} de ${business} y sus recordatorios.`}
+      />
     </section>
   );
 };

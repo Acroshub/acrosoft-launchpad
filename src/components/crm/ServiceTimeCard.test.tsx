@@ -25,11 +25,12 @@ const switcherAccounts = [
 
 let optimizations: { id: string; contact_id: string; done_on: string; follow_up_days: number[] }[] = [];
 const register = vi.fn(() => Promise.resolve());
+const removeOptimization = vi.fn(() => Promise.resolve());
 
 vi.mock("@/hooks/useCrmData", () => ({
   useOptimizations: () => ({ data: optimizations, isLoading: false, isError: false }),
   useRegisterOptimization: () => ({ mutateAsync: register, isPending: false }),
-  useDeleteOptimization: () => ({ mutateAsync: vi.fn(() => Promise.resolve()), isPending: false }),
+  useDeleteOptimization: () => ({ mutateAsync: removeOptimization, isPending: false }),
   useContactAdAccounts: (id: string) => ({ data: adAccounts[id] ?? [], isLoading: false, isError: false }),
   useSaasServiceTimes: () => ({ data: access }),
   useContacts: () => ({ data: contacts }),
@@ -42,7 +43,7 @@ const hexToRgb = (hex: string) => { const n = parseInt(hex.slice(1), 16); return
 const today = todayIso();
 const shift = (days: number) => { const d = new Date(`${today}T00:00:00`); d.setDate(d.getDate() + days); return todayIso(d); };
 
-beforeEach(() => { access = []; optimizations = []; register.mockClear(); });
+beforeEach(() => { access = []; optimizations = []; register.mockClear(); removeOptimization.mockClear(); });
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as typeof ResizeObserver;
 afterEach(cleanup);
 
@@ -183,6 +184,25 @@ describe("ServiceTimeCard (Tiempo de servicio)", () => {
       contact_id: "a", done_on: today, days: [3, 7],
       reminders: [3, 7].map((n) => expect.objectContaining({ remind_at: new Date(`${shift(n)}T09:00:00`).toISOString() })),
     }));
+  });
+
+  it("borrar una optimización exige confirmar en una ventana aparte", () => {
+    access = [{ contact_id: "a", status: "active", service_starts_at: null, service_ends_at: null }];
+    optimizations = [{ id: "o", contact_id: "a", done_on: today, follow_up_days: [] }];
+    render(<ServiceTimeCard />);
+    fireEvent.click(screen.getByRole("button", { name: /Geo tree service/ }));
+    const trash = screen.getByRole("button", { name: "Borrar última optimización" });
+    fireEvent.click(trash);
+    fireEvent.click(trash);
+    expect(removeOptimization).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(removeOptimization).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Borrar última optimización" }));
+    const confirm = screen.getByRole("button", { name: "Eliminar definitivamente" });
+    expect(confirm).toHaveProperty("disabled", true);
+    fireEvent.change(screen.getByPlaceholderText("ELIMINAR"), { target: { value: "ELIMINAR" } });
+    fireEvent.click(confirm);
+    expect(removeOptimization).toHaveBeenCalledWith({ id: "o" });
   });
 
   it("ignora accesos de contactos que ya no existen", () => {
