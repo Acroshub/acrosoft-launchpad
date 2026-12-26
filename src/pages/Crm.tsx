@@ -31,8 +31,7 @@ import { useBusinessProfile, useMyClientAccount, useMyAccessBlocked, useAiPendin
 
 export type View = "overview" | "mi_cuenta" | "business" | "servicios" | "calendar" | "forms" | "contacts" | "ventas" | "settings" | "agente_ia" | "comunicaciones" | "tareas" | "rentabilidad" | "ad_accounts" | "visual_ads" | "expandlogy";
 
-// `group` agrupa las opciones: entre un grupo y otro el menú dibuja una línea separadora.
-type NavItem = { id: View; label: string; icon: React.ElementType; group: number; adminOnly?: boolean; agencyOnly?: boolean };
+type NavItem = { id: View; label: string; icon: React.ElementType; adminOnly?: boolean; agencyOnly?: boolean };
 
 // Vistas accesibles solo desde el menú de cuenta (foto + correo), no desde el sidebar principal.
 const ACCOUNT_MENU_VIEW_META: Partial<Record<View, { label: string; icon: React.ElementType }>> = {
@@ -41,27 +40,50 @@ const ACCOUNT_MENU_VIEW_META: Partial<Record<View, { label: string; icon: React.
   settings:  { label: "Ajustes", icon: Settings },
 };
 
-const navItems: NavItem[] = [
-  // 0 · Resumen
-  { id: "overview",       label: "Inicio",         icon: LayoutDashboard, group: 0 },
-  // 1 · Trabajo diario con clientes
-  { id: "contacts",       label: "Contactos",      icon: Users,           group: 1 },
-  { id: "calendar",       label: "Calendarios",    icon: CalendarDays,    group: 1 },
-  { id: "forms",          label: "Formularios",    icon: ClipboardList,   group: 1 },
-  { id: "tareas",         label: "Tareas",         icon: ListTodo,        group: 1, adminOnly: true },
-  // 2 · Automatización: lo que pasa solo (solo el superadmin). Automatizaciones también dentro de subcuentas.
-  //     El id sigue siendo "comunicaciones" para no romper la vista guardada ni los permisos.
-  { id: "comunicaciones", label: "Automatizaciones", icon: Workflow,      group: 2, agencyOnly: true },
-  // Antes «WhatsApp IA»: ahora junta por persona WhatsApp, SMS y correos. El id no cambia (vista guardada).
-  { id: "agente_ia",      label: "Comunicaciones", icon: MessagesSquare,  group: 2, adminOnly: true },
-  // 3 · Negocio (solo el superadmin)
-  { id: "servicios",      label: "Servicios",      icon: Briefcase,       group: 3, adminOnly: true },
-  { id: "ventas",         label: "Ventas",         icon: DollarSign,      group: 3, adminOnly: true },
-  { id: "rentabilidad",   label: "Rentabilidad",   icon: Calculator,      group: 3, adminOnly: true },
-  { id: "ad_accounts",    label: "Ad Accounts",    icon: Megaphone,       group: 3, adminOnly: true },
-  { id: "visual_ads",     label: "Visual Ads",     icon: Images,          group: 3, adminOnly: true },
-  { id: "expandlogy",     label: "Expandlogy",     icon: Timer,           group: 3, adminOnly: true },
+// Secciones del menú, en orden. La primera no lleva título.
+const NAV_SECTIONS: { title?: string; items: NavItem[] }[] = [
+  {
+    items: [
+      { id: "overview",       label: "Inicio",           icon: LayoutDashboard },
+      { id: "tareas",         label: "Tareas",           icon: ListTodo,       adminOnly: true },
+    ],
+  },
+  {
+    title: "Clientes",
+    items: [
+      { id: "contacts",       label: "Contactos",        icon: Users },
+      { id: "calendar",       label: "Calendarios",      icon: CalendarDays },
+      { id: "forms",          label: "Formularios",      icon: ClipboardList },
+    ],
+  },
+  {
+    title: "Mensajería",
+    items: [
+      // Antes «WhatsApp IA»: ahora junta por persona WhatsApp, SMS y correos. El id no cambia (vista guardada).
+      { id: "agente_ia",      label: "Comunicaciones",   icon: MessagesSquare, adminOnly: true },
+      // También dentro de subcuentas. El id sigue siendo "comunicaciones" para no romper la vista guardada ni los permisos.
+      { id: "comunicaciones", label: "Automatizaciones", icon: Workflow,       agencyOnly: true },
+    ],
+  },
+  {
+    title: "Publicidad",
+    items: [
+      { id: "ad_accounts",    label: "Ad Accounts",      icon: Megaphone,      adminOnly: true },
+      { id: "visual_ads",     label: "Visual Ads",       icon: Images,         adminOnly: true },
+    ],
+  },
+  {
+    title: "Finanzas",
+    items: [
+      { id: "servicios",      label: "Servicios",        icon: Briefcase,      adminOnly: true },
+      { id: "ventas",         label: "Ventas",           icon: DollarSign,     adminOnly: true },
+      { id: "rentabilidad",   label: "Rentabilidad",     icon: Calculator,     adminOnly: true },
+      { id: "expandlogy",     label: "Expandlogy",       icon: Timer,          adminOnly: true },
+    ],
+  },
 ];
+
+const navItems = NAV_SECTIONS.flatMap(s => s.items);
 
 const CrmApp = () => {
   const navigate = useNavigate();
@@ -196,10 +218,10 @@ const CrmApp = () => {
     }
   };
 
-  // Opciones que esta persona puede ver, agrupadas; los grupos vacíos no se dibujan
-  const visibleGroups = [...new Set(navItems.map(n => n.group))]
-    .map(g => navItems.filter(n => n.group === g && allowedNavItems.has(n.id) && (!n.adminOnly || effectiveIsAdmin) && (!n.agencyOnly || isAgencyAdmin)))
-    .filter(items => items.length > 0);
+  // Opciones que esta persona puede ver, por sección; las secciones vacías no se dibujan
+  const visibleSections = NAV_SECTIONS
+    .map(s => ({ ...s, items: s.items.filter(n => allowedNavItems.has(n.id) && (!n.adminOnly || effectiveIsAdmin) && (!n.agencyOnly || isAgencyAdmin)) }))
+    .filter(s => s.items.length > 0);
 
   // Mi Cuenta y Mi Negocio son pestañas de Ajustes
   const inSettings = view === "settings" || view === "mi_cuenta" || view === "business";
@@ -227,9 +249,11 @@ const CrmApp = () => {
 
       {/* Nav */}
       <nav className="flex-1 px-3 pb-2 overflow-y-auto">
-        {visibleGroups.map((items, i) => (
-          <div key={items[0].group}>
-            {i > 0 && <div className="h-px bg-border/70 mx-3 my-2.5" />}
+        {visibleSections.map(({ title, items }) => (
+          <div key={title ?? "general"}>
+            {title && (
+              <p className="px-3 pt-4 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/60">{title}</p>
+            )}
             <div className="space-y-0.5">
               {items.map(item => {
                 const Icon = item.icon;
@@ -239,7 +263,7 @@ const CrmApp = () => {
                     key={item.id}
                     onClick={() => handleNavClick(item.id)}
                     style={active && brandPrimary ? { backgroundColor: `${brandPrimary}18`, color: brandPrimary, borderLeftColor: brandPrimary } : {}}
-                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all group relative ${
+                    className={`w-full flex items-center gap-3 px-3 py-2.5 lg:py-1.5 rounded-xl text-sm font-medium transition-all group relative ${
                       active
                         ? brandPrimary
                           ? "border-l-2"
