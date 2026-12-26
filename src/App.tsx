@@ -34,6 +34,7 @@ const WebsiteTreeGame = lazy(() => import("./pages/WebsiteTreeGame.tsx"));
 const MarketingTreeSplit = lazy(() => import("./pages/MarketingTreeSplit.tsx"));
 const MarketingTermiteSplit = lazy(() => import("./pages/MarketingTermiteSplit.tsx"));
 const MarketingHvacSplit = lazy(() => import("./pages/MarketingHvacSplit.tsx"));
+const MarketingCarpentrySplit = lazy(() => import("./pages/MarketingCarpentrySplit.tsx"));
 const OnboardingAcros = lazy(() => import("./pages/OnboardingAcros.tsx"));
 const Tarjeta = lazy(() => import("./pages/Tarjeta.tsx"));
 const OnboardingDoc = lazy(() => import("./pages/OnboardingDoc.tsx"));
@@ -94,6 +95,8 @@ const App = () => (
             <Route path="/marketing-termite" element={<MarketingTermiteSplit />} />
             {/* Copia de /marketing-tree para negocios de HVAC (aire acondicionado y calefacción): mismo split test y mismo formulario, backend y etiquetas propios (nace con noindex) */}
             <Route path="/marketing-hvac" element={<MarketingHvacSplit />} />
+            {/* Copia de /marketing-tree para negocios de finish carpentry (escaleras, pisos, muebles): mismo split test y formulario, backend y etiquetas propios (nace con noindex) */}
+            <Route path="/carpentry" element={<MarketingCarpentrySplit />} />
             {/* Onboarding de clientes nuevos: formulario del CRM (slug onboarding-acros) en pestañas; crea el contacto con la etiqueta onboarding-acros (nace con noindex) */}
             <Route path="/onboarding-acros" element={<OnboardingAcros />} />
             {/* Método de pago para anuncios: el cliente deja su tarjeta (se cifra; no es una compra). Se ve en la ficha del contacto. */}

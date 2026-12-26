@@ -111,6 +111,9 @@ verify_jwt = false
 [functions.marketing-hvac-request]
 verify_jwt = false
 
+[functions.marketing-carpentry-request]
+verify_jwt = false
+
 # login-with-phone: pública (la llama /login sin sesión). Resuelve número → cuenta en el servidor y hace el
 # signInWithPassword; devuelve solo la sesión (nunca el email). Límite por IP y por número vía check_rate_limit.
 [functions.login-with-phone]
