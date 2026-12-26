@@ -18,7 +18,7 @@ import { appointmentAnswers } from "../_shared/appointment-answers.ts";
 import { appointmentAddress, DEFAULT_TZ } from "../_shared/automation-core.ts";
 import {
   OWNER_ASSISTANT_RULES, OWNER_TOOLS, addDays, buildOwnerContext, findConflicts, formatSlotEs, isValidDate, isValidTime,
-  localDate, looksLikePhone, phoneDigits, safeLike, slotStartMs, toWhatsAppText,
+  localDate, looksLikePhone, phoneDigits, safeLike, slotStartMs, toWhatsAppText, formatEarlier, splitHistory, type ChatRow,
 } from "../_shared/owner-assistant-core.ts";
 
 const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
@@ -33,7 +33,7 @@ const THINKING_HEADROOM = 2048;
 const MAX_TOOL_ROUNDS = 8;
 // Por debajo de la ventana de agrupación del webhook (8 s), como en ai-agent.
 const DEBOUNCE_GUARD_MS = 6_000;
-const HISTORY_LIMIT = 20;
+const HISTORY_LIMIT = 30;
 const TOOL_RESULT_MAX = 6000;
 
 const json = (body: unknown, status = 200) =>
@@ -268,27 +268,35 @@ function makeExecutor(acc: Account, phone: string) {
         ...next, duration_min: appt.duration_min ?? calendarOf(acc, appt.calendar_id)?.duration_min ?? 60,
         calendar_id: appt.calendar_id, ignoreId: appt.id,
       }, (await sameDayAppts(acc, next.date)) as never[]) as Row[];
+      const notify = input.avisar_cliente !== false;
       const summary = `Cita: ${before}\nNueva fecha: ${formatSlotEs(next, tz)}${conflictNote(acc, conflicts)}`;
-      if (input.confirmado !== true) return `VISTA PREVIA, todavía no se cambió nada.\n${summary}\nPregúntale al dueño si lo confirma.`;
+      if (input.confirmado !== true) return `VISTA PREVIA, todavía no se cambió nada.\n${summary}\n${notify ? "Al confirmar, al cliente le llega un SMS con la nueva hora (si aceptó SMS)." : "No se le enviará SMS al cliente."}\nPregúntale al dueño si lo confirma.`;
 
-      const { error } = await supabase.from("crm_appointments").update(next).eq("id", appt.id).eq("user_id", acc.id);
+      // Por RPC: el SMS de «reprogramada» lo dispara un trigger, y solo se puede silenciar en la misma transacción.
+      const { error } = await supabase.rpc("owner_reschedule_appointment", {
+        p_user: acc.id, p_id: appt.id, p_date: next.date, p_hour: next.hour, p_minute: next.minute, p_notify: notify,
+      });
       if (error) throw error;
       await syncGoogle(appt.id, "update");
-      return `HECHO: la cita quedó reprogramada.\n${summary}\nAl cliente le llega un SMS con la nueva hora si aceptó recibir SMS.`;
+      return `HECHO: la cita quedó reprogramada.\n${summary}\n${notify ? "Al cliente le llega un SMS con la nueva hora si aceptó recibir SMS." : "No se le envió SMS al cliente."}`;
     },
 
     async cancelar_cita(input) {
       const appt = await loadAppt(acc, input.cita_id);
       if (!appt) return "No existe esa cita en esta cuenta.";
       const summary = `Cita: ${describeAppt(acc, appt)}`;
-      if (input.confirmado !== true) return `VISTA PREVIA, todavía no se borró nada.\n${summary}\nPregúntale al dueño si confirma cancelarla (se borra del calendario).`;
+      // De una cita que ya pasó nunca se avisa.
+      const past = slotStartMs(appt as never, tzOf(acc, appt.calendar_id)) < nowMs();
+      const notify = appt.status === "confirmed" && !past && input.avisar_cliente !== false;
+      const noSms = past ? "La cita ya pasó: no se envía SMS al cliente." : "No se envía SMS al cliente.";
+      if (input.confirmado !== true) return `VISTA PREVIA, todavía no se borró nada.\n${summary}\n${notify ? "Al confirmar, al cliente le llega un SMS de cancelación (si aceptó SMS)." : noSms}\nPregúntale al dueño si confirma cancelarla (se borra del calendario).`;
 
       // Google primero: necesita la fila (google_event_id) para borrar el evento.
       await syncGoogle(appt.id, "delete");
       const { error } = await supabase.from("crm_appointments").delete().eq("id", appt.id).eq("user_id", acc.id);
       if (error) throw error;
       // La cita ya no existe: el SMS de «cita cancelada» toma sus datos del evento.
-      if (appt.status === "confirmed") {
+      if (notify) {
         await emitAutomationEvent(supabase, {
           user_id: acc.id, type: "appointment_cancelled", contact_id: appt.contact_id ?? null,
           payload: {
@@ -299,7 +307,7 @@ function makeExecutor(acc: Account, phone: string) {
           },
         });
       }
-      return `HECHO: la cita se canceló y se borró del calendario.\n${summary}\nAl cliente le llega un SMS de cancelación si aceptó recibir SMS.`;
+      return `HECHO: la cita se canceló y se borró del calendario.\n${summary}\n${notify ? "Al cliente le llega un SMS de cancelación si aceptó recibir SMS." : noSms}`;
     },
 
     async agendar_cita(input) {
@@ -522,14 +530,15 @@ Deno.serve(async (req) => {
     const [upcoming, notices, { data: rawHistory }] = await Promise.all([
       upcomingAppointments(acc, nowMs),
       recentNotices(phone),
-      supabase.from("crm_wa_messages").select("role, content, media_type")
+      supabase.from("crm_wa_messages").select("role, content, media_type, origin, created_at")
         .eq("conversation_id", conversation_id).eq("is_internal", false)
         .order("created_at", { ascending: false }).limit(HISTORY_LIMIT),
     ]);
     const media = body.media_base64 && body.media_mime_type && (body.media_type === "image" || body.media_type === "document")
       ? { base64: body.media_base64, mimeType: body.media_mime_type, type: body.media_type as "image" | "document" }
       : null;
-    const history = toClaudeHistory(((rawHistory ?? []) as Row[]).reverse(), media);
+    const { current, earlier } = splitHistory(((rawHistory ?? []) as ChatRow[]).reverse());
+    const history = toClaudeHistory(current, media);
     if (!history.length) return json({ ok: true, skipped: "no_user_message" });
 
     const system = [
@@ -538,7 +547,9 @@ Deno.serve(async (req) => {
         type: "text",
         text: buildOwnerContext({
           businessName: acc.businessName, ownerName: acc.ownerName, tz: acc.tz, nowMs,
-          calendars: acc.calendars, upcoming, notices,
+          calendars: acc.calendars, upcoming, earlier: formatEarlier(earlier, acc.tz),
+          // Los avisos que ya están en el chat no se repiten.
+          notices: notices.filter((n) => !earlier.some((m) => str(m.content).slice(0, 80) === n.slice(n.indexOf("\n") + 1).slice(0, 80))),
         }),
       },
     ];

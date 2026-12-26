@@ -1,7 +1,7 @@
 import { assert, assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import {
   OWNER_TOOLS, addDays, buildOwnerContext, findConflicts, formatSlotEs, isValidDate, isValidTime, localDate, looksLikePhone,
-  safeLike, slotStartMs, toWhatsAppText,
+  safeLike, slotStartMs, toWhatsAppText, formatEarlier, splitHistory,
 } from "./owner-assistant-core.ts";
 
 const slot = (id: string, date: string, hour: number, minute = 0, duration_min = 60, calendar_id = "c1") =>
@@ -64,4 +64,24 @@ Deno.test("las acciones que cambian datos piden confirmación explícita", () =>
     const tool = OWNER_TOOLS.find((t) => t.name === name)!;
     assert(tool.input_schema.required.includes("confirmado"), name);
   }
+});
+
+const msg = (created_at: string, role: string, content: string, origin: string | null = null) =>
+  ({ created_at, role, content, origin, media_type: null });
+
+Deno.test("un silencio de más de 12 h abre conversación nueva y los avisos quedan como referencia", () => {
+  const rows = [
+    msg("2026-12-22T12:26:00Z", "user", "recuérdale a Mimi"),
+    msg("2026-12-22T12:27:00Z", "assistant", "No puedo escribirle"),
+    msg("2026-12-25T01:11:00Z", "assistant", "NUEVO Estimado", "automation"),
+    msg("2026-12-26T03:33:00Z", "user", "mueve la de Khalil"),
+    msg("2026-12-26T03:34:00Z", "assistant", "¿Lo confirmo?"),
+    msg("2026-12-26T03:35:00Z", "user", "sí"),
+  ];
+  const { current, earlier } = splitHistory(rows);
+  assertEquals(current.map((m) => m.content), ["mueve la de Khalil", "¿Lo confirmo?", "sí"]);
+  assertEquals(earlier.map((m) => m.content), ["recuérdale a Mimi", "No puedo escribirle", "NUEVO Estimado"]);
+  const last = formatEarlier(earlier, "America/New_York")[2];
+  assert(last.startsWith("[jueves, 24 de diciembre, 20:11") && last.endsWith("] Aviso automático: NUEVO Estimado"), last);
+  assertEquals(splitHistory([]), { current: [], earlier: [] });
 });
