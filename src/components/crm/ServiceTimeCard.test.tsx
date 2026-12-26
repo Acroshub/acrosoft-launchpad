@@ -23,7 +23,13 @@ const switcherAccounts = [
   { id: "user-a", name: "Geo tree service" }, { id: "user-b", name: "GH tree services" },
 ];
 
+let optimizations: { id: string; contact_id: string; done_on: string; follow_up_days: number[] }[] = [];
+const register = vi.fn(() => Promise.resolve());
+
 vi.mock("@/hooks/useCrmData", () => ({
+  useOptimizations: () => ({ data: optimizations, isLoading: false, isError: false }),
+  useRegisterOptimization: () => ({ mutateAsync: register, isPending: false }),
+  useDeleteOptimization: () => ({ mutateAsync: vi.fn(() => Promise.resolve()), isPending: false }),
   useContactAdAccounts: (id: string) => ({ data: adAccounts[id] ?? [], isLoading: false, isError: false }),
   useSaasServiceTimes: () => ({ data: access }),
   useContacts: () => ({ data: contacts }),
@@ -36,7 +42,8 @@ const hexToRgb = (hex: string) => { const n = parseInt(hex.slice(1), 16); return
 const today = todayIso();
 const shift = (days: number) => { const d = new Date(`${today}T00:00:00`); d.setDate(d.getDate() + days); return todayIso(d); };
 
-beforeEach(() => { access = []; });
+beforeEach(() => { access = []; optimizations = []; register.mockClear(); });
+globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as typeof ResizeObserver;
 afterEach(cleanup);
 
 describe("ServiceTimeCard (Tiempo de servicio)", () => {
@@ -152,6 +159,30 @@ describe("ServiceTimeCard (Tiempo de servicio)", () => {
     access = [{ contact_id: "a", status: "active", service_starts_at: null, service_ends_at: null }];
     render(<ServiceTimeCard />);
     expect(screen.queryByRole("button", { name: /Pausados/ })).toBeNull();
+  });
+
+  it("muestra la última y la siguiente optimización, y avisa en el renglón cuando toca", () => {
+    access = [{ contact_id: "a", status: "active", service_starts_at: null, service_ends_at: null }];
+    optimizations = [{ id: "o", contact_id: "a", done_on: shift(-3), follow_up_days: [3, 7] }];
+    render(<ServiceTimeCard />);
+    expect(screen.getByText("Toca optimizar hoy")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Geo tree service/ }));
+    expect(screen.getByText("Revisar hoy")).toBeTruthy();
+    expect(screen.getByRole("list", { name: "Revisiones" }).children).toHaveLength(3); // hecha, 3 y 7 días
+  });
+
+  it("registra la optimización con recordatorios a 3 y 7 días", () => {
+    access = [{ contact_id: "a", status: "active", service_starts_at: null, service_ends_at: null }];
+    render(<ServiceTimeCard />);
+    fireEvent.click(screen.getByRole("button", { name: /Geo tree service/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Registrar Día de Optimización" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Recordarme en 3 días" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Recordarme en 7 días" }));
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    expect(register).toHaveBeenCalledWith(expect.objectContaining({
+      contact_id: "a", done_on: today, days: [3, 7],
+      reminders: [3, 7].map((n) => expect.objectContaining({ remind_at: new Date(`${shift(n)}T09:00:00`).toISOString() })),
+    }));
   });
 
   it("ignora accesos de contactos que ya no existen", () => {

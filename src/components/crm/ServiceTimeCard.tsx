@@ -1,41 +1,52 @@
 import { useMemo, useState } from "react";
 import { ArrowUpRight, ChevronDown, Loader2, UserRound } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { useClientAccounts, useContactAdAccounts, useContacts, useSaasServiceTimes } from "@/hooks/useCrmData";
+import { useClientAccounts, useContactAdAccounts, useContacts, useOptimizations, useSaasServiceTimes } from "@/hooks/useCrmData";
 import { useAccount } from "@/hooks/accountContext";
 import AccountAvatar from "@/components/crm/AccountAvatar";
+import ClientOptimization from "@/components/crm/ClientOptimization";
+import { lastOptimization, nextOptimization } from "@/lib/optimization";
 import { adPlatformLabel, shortAdUrl } from "@/lib/adAccounts";
 import { serviceLabel, serviceRange, serviceSortKey, serviceTime, todayIso, urgency } from "@/lib/serviceTime";
 import { SERVICE_BAR, SERVICE_TEXT } from "@/components/crm/serviceTimeStyles";
 
-/** Lo que se despliega al tocar un cliente: abrir su ficha y los links de sus Ad Accounts (los de la ficha, que es donde se editan). */
-const ClientDetails = ({ contactId, onOpenContact }: { contactId: string; onOpenContact?: (contactId: string) => void }) => {
+const chip = "flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap h-9 px-3 rounded-xl bg-secondary text-xs font-semibold hover:bg-secondary/60 transition-colors";
+
+/** El cliente abierto se levanta de la lista como una tarjeta propia: lo que queda dentro es suyo. */
+const OPEN_CARD = "m-2 rounded-2xl border border-foreground/20 shadow-lg overflow-hidden";
+
+/** Lo que se despliega al tocar un cliente: sus optimizaciones (solo activos), abrir su ficha y los links de sus Ad Accounts (los de la ficha, que es donde se editan). */
+const ClientDetails = ({ contactId, business, onOpenContact }: {
+  contactId: string;
+  /** Con nombre de negocio se muestran las optimizaciones (los pausados no lo pasan). */
+  business?: string;
+  onOpenContact?: (contactId: string) => void;
+}) => {
   const { data: accounts = [], isLoading, isError } = useContactAdAccounts(contactId);
   return (
-    <div className="px-5 pb-4 pt-1 space-y-3">
+    <div className="px-3 pt-1 pb-3 space-y-4">
+      {business && <ClientOptimization contactId={contactId} business={business} />}
       {isLoading ? (
         <Loader2 size={14} className="animate-spin text-muted-foreground" />
       ) : isError || accounts.length === 0 ? (
         <p className="text-xs text-muted-foreground">{isError ? "No se pudieron cargar las Ad Accounts" : "Sin Ad Accounts"}</p>
-      ) : (
-        <ul className="border rounded-xl overflow-hidden divide-y" aria-label="Ad Accounts">
-          {accounts.map((a) => (
-            <li key={a.id}>
-              <a href={a.url} target="_blank" rel="noopener noreferrer" title={a.url}
-                className="flex items-center gap-2 px-3 py-2.5 hover:bg-secondary/40 transition-colors">
-                <span className="text-[11px] font-semibold shrink-0 w-[78px]">{adPlatformLabel(a.platform)}</span>
-                <span className="text-xs text-primary truncate flex-1 min-w-0">{shortAdUrl(a.url)}</span>
-                <ArrowUpRight size={13} className="shrink-0 text-muted-foreground" />
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
-      {onOpenContact && (
-        <Button variant="outline" size="sm" className="h-9 gap-1.5" onClick={() => onOpenContact(contactId)}>
-          <UserRound size={14} /> Abrir Contacto
-        </Button>
-      )}
+      ) : null}
+      <div className="flex flex-wrap gap-2">
+        {accounts.map((a, i) => {
+          // Dos cuentas de la misma plataforma se numeran para distinguirlas (el link completo sale al pasar el cursor).
+          const same = accounts.filter((x) => x.platform === a.platform);
+          return (
+            <a key={a.id ?? i} href={a.url} target="_blank" rel="noopener noreferrer" title={shortAdUrl(a.url)} className={chip}>
+              {adPlatformLabel(a.platform)}{same.length > 1 ? ` ${same.indexOf(a) + 1}` : ""}
+              <ArrowUpRight size={13} className="text-muted-foreground" />
+            </a>
+          );
+        })}
+        {onOpenContact && (
+          <button type="button" onClick={() => onOpenContact(contactId)} className={chip}>
+            <UserRound size={13} className="text-muted-foreground" /> Abrir Contacto
+          </button>
+        )}
+      </div>
     </div>
   );
 };
@@ -50,6 +61,7 @@ const ServiceTimeCard = ({ onOpenContact, className = "" }: { onOpenContact?: (c
   const { data: access = [] } = useSaasServiceTimes();
   const { data: contacts = [] } = useContacts();
   const { data: clientAccounts = [] } = useClientAccounts();
+  const { data: optimizations = [] } = useOptimizations();
   const accountCtx = useAccount();
 
   const [showPaused, setShowPaused] = useState(false);
@@ -96,13 +108,14 @@ const ServiceTimeCard = ({ onOpenContact, className = "" }: { onOpenContact?: (c
           const t = r.time;
           const fraction = t.state === "running" ? t.fraction : t.state === "upcoming" ? 1 : 0;
           const range = serviceRange(r.service_starts_at, r.service_ends_at);
+          const due = nextOptimization(lastOptimization(optimizations, r.contact_id));
           return (
-            <li key={r.contact_id}>
+            <li key={r.contact_id} className={openId === r.contact_id ? OPEN_CARD : ""}>
               <button
                 type="button"
                 aria-expanded={openId === r.contact_id}
                 onClick={() => toggle(r.contact_id)}
-                className="w-full px-5 py-3.5 text-left flex items-start gap-3 hover:bg-secondary/40 transition-colors"
+                className={`w-full py-3.5 text-left flex items-start gap-3 transition-colors ${openId === r.contact_id ? "px-3" : "px-5 hover:bg-secondary/40"}`}
               >
                 <AccountAvatar id={r.avatarId} name={r.business} className="w-9 h-9 text-sm" />
                 <span className="flex-1 min-w-0 space-y-2">
@@ -126,10 +139,15 @@ const ServiceTimeCard = ({ onOpenContact, className = "" }: { onOpenContact?: (c
                     </span>
                   )}
                   {range && <span className="block text-[11px] text-muted-foreground tabular-nums">{range}</span>}
+                  {due && due.state !== "upcoming" && (
+                    <span className={`block text-[11px] font-semibold ${due.state === "overdue" ? "text-destructive" : "text-primary"}`}>
+                      {due.state === "today" ? "Toca optimizar hoy" : "Optimización atrasada"}
+                    </span>
+                  )}
                 </span>
                 <ChevronDown size={15} className={`mt-0.5 shrink-0 text-muted-foreground transition-transform ${openId === r.contact_id ? "rotate-180" : ""}`} />
               </button>
-              {openId === r.contact_id && <ClientDetails contactId={r.contact_id} onOpenContact={onOpenContact} />}
+              {openId === r.contact_id && <ClientDetails contactId={r.contact_id} business={r.business} onOpenContact={onOpenContact} />}
             </li>
           );
         })}
@@ -148,7 +166,7 @@ const ServiceTimeCard = ({ onOpenContact, className = "" }: { onOpenContact?: (c
           {showPaused && (
             <ul className="divide-y border-t">
               {paused.map((r) => (
-                <li key={r.contact_id}>
+                <li key={r.contact_id} className={openId === r.contact_id ? OPEN_CARD : ""}>
                   <button
                     type="button"
                     aria-expanded={openId === r.contact_id}

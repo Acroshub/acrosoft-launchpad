@@ -2839,3 +2839,62 @@ export const useDeletePushReminder = () => {
     onError: () => qc.invalidateQueries({ queryKey: ["crm_push_reminders"] }),
   });
 };
+
+// ─── OPTIMIZACIONES de clientes (solo superadmin) ─────────────────────────────
+import type { Optimization } from "@/lib/optimization";
+
+export const useOptimizations = () => {
+  const accountId = useAccountId();
+  const isMainAdmin = useIsMainAdmin();
+  return useQuery({
+    queryKey: ["crm_optimizations", accountId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("crm_optimizations")
+        .select("id, contact_id, done_on, follow_up_days")
+        .eq("user_id", accountId!)
+        .order("done_on", { ascending: false });
+      if (error) throw error;
+      return data as Optimization[];
+    },
+    enabled: !!accountId && isMainAdmin,
+  });
+};
+
+/**
+ * Registra un día de optimización con sus recordatorios push (en una sola transacción). Los pendientes de optimizaciones
+ * anteriores del mismo cliente se quitan: el cambio nuevo manda.
+ */
+export const useRegisterOptimization = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ contact_id, done_on, days, reminders }: {
+      contact_id: string; done_on: string; days: number[];
+      reminders: { remind_at: string; title: string; message: string }[];
+    }) => {
+      const { error } = await supabase.rpc("register_optimization", {
+        p_contact_id: contact_id, p_done_on: done_on, p_days: days, p_reminders: reminders, p_replace_pending: true,
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["crm_optimizations"] });
+      qc.invalidateQueries({ queryKey: ["crm_push_reminders"] });
+    },
+  });
+};
+
+/** Borra un registro equivocado; sus recordatorios se van con él. */
+export const useDeleteOptimization = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id }: { id: string }) => {
+      const { error } = await supabase.from("crm_optimizations").delete().eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["crm_optimizations"] });
+      qc.invalidateQueries({ queryKey: ["crm_push_reminders"] });
+    },
+  });
+};
