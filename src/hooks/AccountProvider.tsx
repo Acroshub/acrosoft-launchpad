@@ -19,18 +19,24 @@ type State =
       status: "ready"; userId: string; accounts: Account[]; account: Account;
       /** Las cuentas reales; difieren de `accounts` mientras se mira como staff. */
       ownAccounts: Account[];
-      viewingAs: { name: string; email: string } | null;
+      viewingAs: { name: string; email: string; coAdmin: boolean } | null;
     };
 
 /** Las cuentas tal como las vería ese staff: una por ficha suya, con sus permisos. */
-const staffAccounts = async (email: string, own: Account[]): Promise<Account[]> => {
-  const { data, error } = await supabase.from("crm_staff").select("*");
-  if (error) return [];
+const staffAccounts = async (email: string, own: Account[]) => {
+  const [{ data, error }, coAdmins] = await Promise.all([
+    supabase.from("crm_staff").select("*"),
+    supabase.rpc("co_admin_emails"),
+  ]);
+  if (error || coAdmins.error) return { list: [] as Account[], name: "", coAdmin: false };
   const rows = (data as CrmStaff[]).filter((r) => r.email.toLowerCase() === email);
-  return own.flatMap((a) => {
+  const coAdmin = ((coAdmins.data ?? []) as string[]).includes(email);
+  // Un co-admin ve las mismas cuentas que el superadmin; un staff, solo las de sus fichas y con sus permisos.
+  const list = coAdmin ? own : own.flatMap((a) => {
     const staff = rows.find((r) => r.owner_user_id === a.id);
     return staff && !a.suspended ? [{ ...a, role: "staff" as const, staff }] : [];
   });
+  return { list, name: rows[0]?.name ?? email, coAdmin };
 };
 
 /** Resuelve las cuentas del usuario y fija la activa ANTES de que el CRM consulte datos. */
@@ -57,7 +63,8 @@ export const AccountProvider = ({ children }: { children: ReactNode }) => {
       if (error) { setState({ status: "error" }); return; }
       const fallback: Account = { id: userId, name: "", role: "owner", isMain: false, isSubaccount: false, suspended: false, staff: null };
       const viewAs = isSuperAdmin ? readViewAs(userId) : null;
-      const asStaff = viewAs ? await staffAccounts(viewAs.email, accounts) : [];
+      const preview = viewAs ? await staffAccounts(viewAs.email, accounts) : null;
+      const asStaff = preview?.list ?? [];
       if (cancelled) return;
       // La ficha ya no existe (o su cuenta se pausó): se vuelve a la vista propia.
       if (viewAs && !asStaff.length) clearViewAs(userId);
@@ -70,7 +77,7 @@ export const AccountProvider = ({ children }: { children: ReactNode }) => {
         status: "ready", userId, account,
         accounts: list.length ? list : [account],
         ownAccounts: accounts,
-        viewingAs: asStaff.length ? { name: account.staff!.name, email: viewAs!.email } : null,
+        viewingAs: asStaff.length ? { name: preview!.name, email: viewAs!.email, coAdmin: preview!.coAdmin } : null,
       });
     });
 

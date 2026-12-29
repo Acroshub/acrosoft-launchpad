@@ -10,6 +10,7 @@ import AcrosoftLogo from "@/components/shared/AcrosoftLogo";
 import { useCurrentUser, signOut, useStaffPermissions, useIsMainAdmin, useIsAgencyAdmin } from "@/hooks/useAuth";
 import { useAccount } from "@/hooks/accountContext";
 import { useFinanceAccess } from "@/hooks/useFinanceAccess";
+import { useIsCoAdmin } from "@/hooks/useIsCoAdmin";
 import { usePushSubscriptionSync } from "@/hooks/usePushNotifications";
 import { AccountProvider } from "@/hooks/AccountProvider";
 import { clearViewAs } from "@/lib/viewAsStaff";
@@ -138,6 +139,7 @@ const CrmApp = () => {
   const effectiveIsAdmin = useIsMainAdmin() && !isStaff;
   // El superadmin, o su staff con la sección visible
   const finance          = useFinanceAccess();
+  const isCoAdmin        = useIsCoAdmin();
   // Superadmin en su cuenta o dentro de una subcuenta (Comunicaciones / Automatizaciones)
   const isAgencyAdmin    = useIsAgencyAdmin() && !isStaff;
   // Quien inició sesión es el cliente (para el bloqueo por suspensión)
@@ -217,7 +219,7 @@ const CrmApp = () => {
       case "rentabilidad": return finance.rentabilidad ? <CrmRentabilidad onNavigate={finance.ventas ? navigateTo : undefined} /> : <CrmOverview onNavigate={navigateTo} />;
       case "ad_accounts": return effectiveIsAdmin ? <CrmAdAccounts /> : <CrmOverview onNavigate={navigateTo} />;
       case "visual_ads": return effectiveIsAdmin ? <CrmVisualAds /> : <CrmOverview onNavigate={navigateTo} />;
-      case "expandlogy": return user?.coAdmin ? <ExpandlogyLocked /> : finance.expandlogy ? <CrmExpandlogy /> : <CrmOverview onNavigate={navigateTo} />;
+      case "expandlogy": return isCoAdmin ? <ExpandlogyLocked /> : finance.expandlogy ? <CrmExpandlogy /> : <CrmOverview onNavigate={navigateTo} />;
       case "settings":  return <CrmSettings key={`${view}:${settingsTab ?? ""}`} initialTab={settingsTab} isSuperAdmin={effectiveIsAdmin} isSaasClient={isSaasClient} />;
       case "agente_ia": return effectiveIsAdmin
         ? <CrmAgentIA isSuperAdmin isSaasClient={isSaasClient} />
@@ -328,7 +330,7 @@ const CrmApp = () => {
       {viewingAs && (
         <div role="status" className="shrink-0 flex items-center justify-center gap-3 px-4 pb-2 bg-amber-400 text-amber-950" style={{ paddingTop: "max(0.5rem, env(safe-area-inset-top))" }}>
           <Eye size={15} className="shrink-0" />
-          <p className="text-sm min-w-0 truncate">Estás viendo como staff: <span className="font-semibold">{viewingAs.name}</span></p>
+          <p className="text-sm min-w-0 truncate">Estás viendo como {viewingAs.coAdmin ? "co-admin" : "staff"}: <span className="font-semibold">{viewingAs.name}</span></p>
           <button onClick={accountCtx!.exitViewAs} className="shrink-0 rounded-lg bg-amber-950 text-amber-50 text-xs font-semibold px-3 py-1">
             Salir
           </button>

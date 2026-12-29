@@ -1,5 +1,6 @@
 import { useAccount } from "./accountContext";
-import { useCurrentUser, useIsMainAdmin } from "./useAuth";
+import { useIsMainAdmin } from "./useAuth";
+import { useIsCoAdmin } from "./useIsCoAdmin";
 
 /**
  * Ventas, Rentabilidad y Expandlogy: el superadmin en su cuenta principal, o el staff de esa cuenta
@@ -9,7 +10,7 @@ export const useFinanceAccess = () => {
   const isMainAdmin = useIsMainAdmin();
   const account = useAccount()?.account;
   // Los co-admins ven todo menos Expandlogy
-  const isCoAdmin = !!useCurrentUser().user?.coAdmin;
+  const isCoAdmin = useIsCoAdmin();
   const staff = account?.isMain ? account.staff : null;
   return {
     ventas:       isMainAdmin || !!staff?.perm_ventas?.read,

@@ -5,6 +5,7 @@ import {
 } from "@/hooks/useCrmData";
 import { useAccountId, useCurrentUser, useIsMainAdmin } from "@/hooks/useAuth";
 import { useAccount } from "@/hooks/accountContext";
+import { useIsCoAdmin } from "@/hooks/useIsCoAdmin";
 import type { CrmStaff, StaffPermission, StaffItemPermission } from "@/lib/supabase";
 import type { ItemSection } from "@/lib/permissions";
 import { Input } from "@/components/ui/input";
@@ -134,7 +135,7 @@ const PermMatrix = ({
   onItemData: (section: ItemSection, items: ItemPerms | null) => void;
 }) => {
   // El acceso a Expandlogy solo lo reparte el superadmin de verdad
-  const isCoAdmin = !!useCurrentUser().user?.coAdmin;
+  const isCoAdmin = useIsCoAdmin();
   const toggleRead = (key: PermKey) => {
     const current = perms[key] as StaffPermission;
     const updated = current.read
@@ -628,6 +629,7 @@ const StaffTab = () => {
   const accountId = useAccountId();
   const isMainAdmin = useIsMainAdmin();
   const { user } = useCurrentUser();
+  const isCoAdmin = useIsCoAdmin();
   const isSuperAdminUser = user?.email === SUPER_ADMIN_EMAIL;
 
   // Desde su cuenta principal el superadmin reparte accesos a todas; los demás, solo a la suya.
@@ -769,7 +771,7 @@ const StaffTab = () => {
             {people.map(({ key, rows: list, first, status }) => {
               // El dueño de una subcuenta ve el staff de la agencia, pero no lo toca.
               const readOnly = (!isSuperAdminUser && list.some((r) => r.added_by_agency))
-                || (!!user?.coAdmin && list.some((r) => r.perm_expandlogy?.read));
+                || (isCoAdmin && list.some((r) => r.perm_expandlogy?.read));
               const login = staffLoginId(first);
               return (
                 <div key={key} className="px-5 py-4 flex items-center gap-3">
