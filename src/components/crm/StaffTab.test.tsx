@@ -12,6 +12,7 @@ const update = vi.fn(async () => ({}));
 const remove = vi.fn(async () => ({}));
 const access = vi.fn(async () => ({ staff_user_id: "u1" }));
 let contacts: any[] = [];
+let extraAccounts: any[] = [];
 
 vi.mock("@/hooks/useCrmData", () => ({
   useStaff: () => ({ data: rows, isLoading: false }),
@@ -30,7 +31,11 @@ vi.mock("@/hooks/useAuth", () => ({
 vi.mock("@/hooks/accountContext", () => ({
   useAccount: () => ({
     account: { id: accountId, name: accountId === MAIN ? "Acros" : "GH Tree" },
-    accounts: [{ id: MAIN, name: "Acros", role: "owner" }, { id: GH, name: "GH Tree", role: "agency_admin" }],
+    accounts: [
+      { id: MAIN, name: "Acros", role: "owner", isMain: true },
+      { id: GH, name: "GH Tree", role: "agency_admin", isMain: false },
+      ...extraAccounts,
+    ],
   }),
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -45,7 +50,7 @@ const ana = (owner: string, extra = {}) => ({
 describe("StaffTab", () => {
   beforeEach(() => {
     email = "e.daniel.acero.r@gmail.com"; isMainAdmin = true; accountId = MAIN; rows = [];
-    create.mockClear(); update.mockClear(); remove.mockClear(); access.mockClear(); contacts = [];
+    create.mockClear(); update.mockClear(); remove.mockClear(); access.mockClear(); contacts = []; extraAccounts = [];
   });
 
   it("agrupa las fichas de una persona y dice a qué accede y quién la agregó", () => {
@@ -134,6 +139,35 @@ describe("StaffTab", () => {
       perm_calendarios_items: null,
       perm_formularios: { read: true, edit: true, create: true, delete: true },
       perm_formularios_items: null,
+    });
+  });
+
+  it("«Todas las subcuentas» marca y desmarca las subcuentas sin tocar la principal", () => {
+    extraAccounts = [{ id: "elyer", name: "Elyer", role: "agency_admin", isMain: false }];
+    rows = [ana(MAIN)];
+    render(<StaffTab />);
+    fireEvent.click(screen.getByTitle("Editar"));
+    const all = screen.getByRole("checkbox", { name: "Todas las subcuentas" });
+    const box = (name: string) => screen.getByRole("checkbox", { name });
+    fireEvent.click(all);
+    expect(box("GH Tree")).toBeChecked();
+    expect(box("Elyer")).toBeChecked();
+    fireEvent.click(all);
+    expect(box("GH Tree")).not.toBeChecked();
+    expect(box("Acros")).toBeChecked();
+  });
+
+  it("Ventas, Rentabilidad y Expandlogy se muestran solo en la cuenta principal y se guardan", async () => {
+    rows = [ana(MAIN), ana(GH)];
+    render(<StaffTab />);
+    fireEvent.click(screen.getByTitle("Editar"));
+    const toggles = screen.getAllByRole("button", { name: "Mostrar" }).filter((b) => b.textContent === "Mostrar");
+    expect(toggles).toHaveLength(3);
+    fireEvent.click(toggles[1]);
+    fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(2));
+    expect((update.mock.calls[0] as any[])[0]).toMatchObject({
+      id: "ana-main", perm_ventas: { read: false }, perm_rentabilidad: { read: true }, perm_expandlogy: { read: false },
     });
   });
 });

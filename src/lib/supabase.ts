@@ -400,6 +400,10 @@ export type CrmStaff = {
   perm_contactos:     StaffPermission
   perm_recordatorios: StaffPermission
   perm_agente_ia: StaffPermission
+  // Solo cuentan en la cuenta principal
+  perm_ventas: StaffPermission
+  perm_rentabilidad: StaffPermission
+  perm_expandlogy: StaffPermission
   // item-level overrides — null = no restriction (section perm applies to all)
   perm_calendarios_items: Record<string, StaffItemPermission> | null
   perm_formularios_items: Record<string, StaffItemPermission> | null

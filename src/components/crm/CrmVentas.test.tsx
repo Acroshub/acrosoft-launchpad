@@ -26,6 +26,9 @@ vi.mock("@/hooks/useCrmData", () => ({
   useDeleteSale: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 let margins: unknown[] = [];
+vi.mock("@/hooks/useFinanceAccess", () => ({
+  useFinanceAccess: () => ({ ventas: true, rentabilidad: true, expandlogy: true }),
+}));
 vi.mock("@/hooks/useProfitability", () => ({
   useSaleMargins: () => ({ data: margins }),
   useSaveSaleMargin: () => ({ mutateAsync: vi.fn() }),

@@ -2,7 +2,8 @@
 // Las ventas en sí salen de useSales (el registro de Ventas).
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
-import { useAccountId, useIsMainAdmin } from "./useAuth";
+import { useAccountId } from "./useAuth";
+import { useFinanceAccess } from "./useFinanceAccess";
 import type { MarginType, OperatingCost } from "@/lib/profitability";
 
 export type OperatingCostRow = OperatingCost & { position: number; created_at: string };
@@ -21,7 +22,7 @@ const toCost = (r: Record<string, unknown>): OperatingCostRow => ({
 
 export const useOperatingCosts = () => {
   const accountId = useAccountId();
-  const isMainAdmin = useIsMainAdmin();
+  const { rentabilidad } = useFinanceAccess();
   return useQuery({
     queryKey: [COSTS, accountId],
     queryFn: async () => {
@@ -30,7 +31,7 @@ export const useOperatingCosts = () => {
       if (error) throw error;
       return (data ?? []).map(toCost);
     },
-    enabled: !!accountId && isMainAdmin,
+    enabled: !!accountId && rentabilidad,
   });
 };
 
@@ -84,7 +85,7 @@ export const useOperatingCostMutations = () => {
 
 export const useSaleMargins = () => {
   const accountId = useAccountId();
-  const isMainAdmin = useIsMainAdmin();
+  const { rentabilidad } = useFinanceAccess();
   return useQuery({
     queryKey: [MARGINS, accountId],
     queryFn: async () => {
@@ -92,7 +93,7 @@ export const useSaleMargins = () => {
       if (error) throw error;
       return (data ?? []).map((r) => ({ ...r, margin: Number(r.margin) })) as SaleMargin[];
     },
-    enabled: !!accountId && isMainAdmin,
+    enabled: !!accountId && rentabilidad,
   });
 };
 

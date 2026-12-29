@@ -2,7 +2,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import type { WorkLine, WorkRate } from "@/lib/workStatement";
-import { useAccountId, useIsMainAdmin } from "./useAuth";
+import { useAccountId } from "./useAuth";
+import { useFinanceAccess } from "./useFinanceAccess";
 
 export interface WorkEntry extends WorkLine { id: string; created_at: string; sheet_id: string }
 export type WorkEntryValues = Omit<WorkEntry, "id" | "created_at">;
@@ -21,7 +22,7 @@ const PAGE = 1000;
 
 export const useWorkSheets = () => {
   const accountId = useAccountId();
-  const isMainAdmin = useIsMainAdmin();
+  const { expandlogy } = useFinanceAccess();
   return useQuery({
     queryKey: [SHEETS, accountId],
     queryFn: async () => {
@@ -31,13 +32,13 @@ export const useWorkSheets = () => {
       if (error) throw error;
       return (data ?? []) as WorkSheet[];
     },
-    enabled: !!accountId && isMainAdmin,
+    enabled: !!accountId && expandlogy,
   });
 };
 
 export const useWorkEntries = () => {
   const accountId = useAccountId();
-  const isMainAdmin = useIsMainAdmin();
+  const { expandlogy } = useFinanceAccess();
   return useQuery({
     queryKey: [ENTRIES, accountId],
     queryFn: async () => {
@@ -54,13 +55,13 @@ export const useWorkEntries = () => {
         if ((data ?? []).length < PAGE) return all;
       }
     },
-    enabled: !!accountId && isMainAdmin,
+    enabled: !!accountId && expandlogy,
   });
 };
 
 export const useWorkRates = () => {
   const accountId = useAccountId();
-  const isMainAdmin = useIsMainAdmin();
+  const { expandlogy } = useFinanceAccess();
   return useQuery({
     queryKey: [RATES, accountId],
     queryFn: async () => {
@@ -69,13 +70,13 @@ export const useWorkRates = () => {
       if (error) throw error;
       return (data ?? []) as WorkRate[];
     },
-    enabled: !!accountId && isMainAdmin,
+    enabled: !!accountId && expandlogy,
   });
 };
 
 export const useWorkStatementConfig = () => {
   const accountId = useAccountId();
-  const isMainAdmin = useIsMainAdmin();
+  const { expandlogy } = useFinanceAccess();
   return useQuery({
     queryKey: [STATEMENTS, accountId],
     queryFn: async () => {
@@ -84,7 +85,7 @@ export const useWorkStatementConfig = () => {
       if (error) throw error;
       return (data ?? { public_token: null, public_sheet_id: null, payment_url: null }) as WorkStatementConfig;
     },
-    enabled: !!accountId && isMainAdmin,
+    enabled: !!accountId && expandlogy,
   });
 };
 

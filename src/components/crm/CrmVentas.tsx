@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import SalesTable from "@/components/crm/SalesTable";
 import SaleMarginDialog from "@/components/crm/SaleMarginDialog";
 import { useSaleMargins } from "@/hooks/useProfitability";
+import { useFinanceAccess } from "@/hooks/useFinanceAccess";
 import { SalesSummary } from "@/components/crm/SalesTrendCard";
 import ContactPicker from "@/components/crm/ContactPicker";
 import DateRangePicker, { type DateRange, getMaxDateRange, toDateKey } from "@/components/crm/DateRangePicker";
@@ -59,6 +60,7 @@ const CrmVentas = () => {
   const { data: salesData = [], isLoading: loadingSales }  = useSales();
   // Cuánto queda de cada venta (lo usa Rentabilidad para el beneficio)
   const { data: marginRows = [] } = useSaleMargins();
+  const { rentabilidad: showMargins } = useFinanceAccess();
   const margins = useMemo(() => new Map(marginRows.map((m) => [m.sale_id, m])), [marginRows]);
   const [marginSale, setMarginSale] = useState<CrmSale | null>(null);
   const createSale  = useCreateSale();
@@ -523,7 +525,7 @@ const CrmVentas = () => {
             onEdit={openEditSale}
             onDelete={openDeleteSale}
             margins={margins}
-            onEditMargin={setMarginSale}
+            onEditMargin={showMargins ? setMarginSale : undefined}
           />
         </div>
       </div>

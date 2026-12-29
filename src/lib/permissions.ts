@@ -21,7 +21,10 @@ export type Section =
   | "formularios"
   | "contactos"
   | "recordatorios"
-  | "agente_ia";
+  | "agente_ia"
+  | "ventas"
+  | "rentabilidad"
+  | "expandlogy";
 
 export type Action = "read" | "edit" | "create" | "delete";
 
@@ -39,6 +42,9 @@ export const SECTION_TO_KEY: Record<Section, PermKey> = {
   contactos:            "perm_contactos",
   recordatorios:        "perm_recordatorios",
   agente_ia:            "perm_agente_ia",
+  ventas:               "perm_ventas",
+  rentabilidad:         "perm_rentabilidad",
+  expandlogy:           "perm_expandlogy",
 };
 
 /**
@@ -117,6 +123,10 @@ export function visibleNavItems(staffRecord: CrmStaff | null): Set<string> {
   if (can("calendarios",  "read")) visible.add("calendar");
   if (can("formularios",  "read")) visible.add("forms");
   if (can("contactos",     "read")) visible.add("contacts");
+  // Solo valen en la cuenta principal (Crm.tsx lo comprueba con useFinanceAccess)
+  if (can("ventas",       "read")) visible.add("ventas");
+  if (can("rentabilidad", "read")) visible.add("rentabilidad");
+  if (can("expandlogy",   "read")) visible.add("expandlogy");
   // WhatsApp IA, Comunicaciones y Notificaciones Push: solo el admin de Acrosoft — staff no accede
 
   return visible;

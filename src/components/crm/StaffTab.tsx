@@ -34,12 +34,15 @@ type PermKey = keyof Pick<
   | "perm_contactos"
   | "perm_recordatorios"
   | "perm_agente_ia"
+  | "perm_ventas"
+  | "perm_rentabilidad"
+  | "perm_expandlogy"
 >;
 
-type PermSectionDef = { key: PermKey; label: string; actions: (keyof StaffPermission)[] };
+type PermSectionDef = { key: PermKey; label: string; actions: (keyof StaffPermission)[]; readLabel?: string };
 
 // Agrupadas en el mismo orden que el menú principal de la izquierda (Crm.tsx: navItems).
-const PERM_GROUPS: { label: string; sections: PermSectionDef[] }[] = [
+const PERM_GROUPS: { label: string; sections: PermSectionDef[]; mainOnly?: boolean }[] = [
   {
     label: "Inicio",
     sections: [
@@ -55,6 +58,16 @@ const PERM_GROUPS: { label: string; sections: PermSectionDef[] }[] = [
     ],
   },
   {
+    // Solo en la cuenta principal. «Mostrar» da acceso completo a la sección.
+    label: "Finanzas",
+    mainOnly: true,
+    sections: [
+      { key: "perm_ventas",       label: "Ventas",       actions: ["read"], readLabel: "Mostrar" },
+      { key: "perm_rentabilidad", label: "Rentabilidad", actions: ["read"], readLabel: "Mostrar" },
+      { key: "perm_expandlogy",   label: "Expandlogy",   actions: ["read"], readLabel: "Mostrar" },
+    ],
+  },
+  {
     label: "Otros",
     sections: [
       { key: "perm_mi_negocio_datos", label: "Mi Negocio — Datos del negocio", actions: ["read", "edit"] },
@@ -63,12 +76,11 @@ const PERM_GROUPS: { label: string; sections: PermSectionDef[] }[] = [
   },
 ];
 
-const PERM_SECTIONS: PermSectionDef[] = PERM_GROUPS.flatMap((g) => g.sections);
-
 const DEFAULT_PERMS = (): Pick<CrmStaff,
   "perm_mi_negocio_datos" | "perm_mi_negocio_personal" | "perm_servicios" |
   "perm_dashboard" | "perm_ventas_reporte" | "perm_ventas_registrar" | "perm_calendarios" | "perm_formularios" |
-  "perm_contactos" | "perm_recordatorios" | "perm_agente_ia"
+  "perm_contactos" | "perm_recordatorios" | "perm_agente_ia" |
+  "perm_ventas" | "perm_rentabilidad" | "perm_expandlogy"
 > => ({
   perm_mi_negocio_datos:    { read: true,  edit: false },
   perm_mi_negocio_personal: { read: true,  edit: true  }, // always on — staff can always see/edit their own info
@@ -81,6 +93,9 @@ const DEFAULT_PERMS = (): Pick<CrmStaff,
   perm_contactos:           { read: false, edit: false, create: false, delete: false },
   perm_recordatorios:       { read: false, create: false },
   perm_agente_ia:           { read: false, edit: false },
+  perm_ventas:              { read: false },
+  perm_rentabilidad:        { read: false },
+  perm_expandlogy:          { read: false },
 });
 
 // ─── Permission Matrix ────────────────────────────────────────────────────────
@@ -109,7 +124,9 @@ const PermMatrix = ({
   onChange,
   itemData,
   onItemData,
+  isMain,
 }: {
+  isMain: boolean;
   perms: ReturnType<typeof DEFAULT_PERMS>;
   /** Con `item`, los ítems de esa sección cambian en la misma actualización que los permisos. */
   onChange: (perms: ReturnType<typeof DEFAULT_PERMS>, item?: { section: ItemSection; items: ItemPerms | null }) => void;
@@ -249,7 +266,7 @@ const PermMatrix = ({
             <div className="flex items-center gap-1.5 shrink-0">
               <button type="button" onClick={() => toggleRead(section.key)}
                 className={`text-[10px] font-semibold px-2.5 py-0.5 rounded-full border transition-all ${isRead ? "bg-primary text-primary-foreground border-primary" : "border-border text-muted-foreground hover:border-primary/40"}`}>
-                Ver
+                {section.readLabel ?? "Ver"}
               </button>
               {adminActions.length > 0 && (
                 <button type="button" onClick={() => toggleAdmin(section.key, adminActions)}
@@ -264,7 +281,7 @@ const PermMatrix = ({
 
   return (
     <div className="space-y-3">
-      {PERM_GROUPS.map((group) => (
+      {PERM_GROUPS.filter((g) => isMain || !g.mainOnly).map((group) => (
         <div key={group.label}>
           <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground/40 px-3 mb-0.5">
             {group.label}
@@ -305,9 +322,10 @@ const toColumns = ({ perms, calItems, formItems }: AccountPerms) => ({
 });
 
 const AccountPermissions = ({
-  accountId, value, onChange,
+  accountId, isMain, value, onChange,
 }: {
   accountId: string;
+  isMain: boolean;
   value: AccountPerms;
   onChange: (value: AccountPerms) => void;
 }) => {
@@ -316,6 +334,7 @@ const AccountPermissions = ({
 
   return (
     <PermMatrix
+      isMain={isMain}
       perms={value.perms}
       onChange={(perms, item) => onChange({
         ...value,
@@ -334,7 +353,7 @@ const AccountPermissions = ({
 
 // ─── Formulario ───────────────────────────────────────────────────────────────
 
-type AssignableAccount = { id: string; name: string };
+type AssignableAccount = { id: string; name: string; isMain: boolean };
 
 type StaffBasics = {
   contact_id: string | null;
@@ -358,6 +377,7 @@ const StaffDialog = ({
   const initial = rows[0];
   const { data: contacts = [] } = useContacts();
   const multi = accounts.length > 1;
+  const subaccounts = accounts.filter((a) => !a.isMain);
 
   const [name, setName]        = useState(initial?.name ?? "");
   const [description, setDesc] = useState(initial?.description ?? "");
@@ -370,6 +390,14 @@ const StaffDialog = ({
       const row = rows.find((r) => r.owner_user_id === a.id);
       return [a.id, row ? permsFrom(row) : !multi ? permsFrom() : null];
     })));
+
+  const allSubaccounts = subaccounts.every((a) => access[a.id]);
+  // Marca o desmarca todas las subcuentas; las ya marcadas conservan sus permisos.
+  const toggleAllSubaccounts = (checked: boolean) =>
+    setAccess((prev) => ({
+      ...prev,
+      ...Object.fromEntries(subaccounts.map((a) => [a.id, checked ? prev[a.id] ?? permsFrom() : null])),
+    }));
 
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -517,6 +545,17 @@ const StaffDialog = ({
             <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground/60">
               {multi ? "Cuentas con acceso y permisos" : "Permisos"}
             </p>
+            {multi && subaccounts.length > 1 && (
+              <label className="flex items-center gap-2.5 px-3 py-1 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={allSubaccounts}
+                  onChange={(e) => toggleAllSubaccounts(e.target.checked)}
+                  className="h-4 w-4 accent-primary"
+                />
+                <span className="text-sm font-medium">Todas las subcuentas</span>
+              </label>
+            )}
             {accounts.map((a) => {
               const value = access[a.id];
               return (
@@ -533,7 +572,7 @@ const StaffDialog = ({
                     </label>
                   )}
                   {value && (
-                    <AccountPermissions accountId={a.id} value={value} onChange={(v) => setAccess((prev) => ({ ...prev, [a.id]: v }))} />
+                    <AccountPermissions accountId={a.id} isMain={a.isMain} value={value} onChange={(v) => setAccess((prev) => ({ ...prev, [a.id]: v }))} />
                   )}
                 </div>
               );
@@ -591,8 +630,8 @@ const StaffTab = () => {
 
   // Desde su cuenta principal el superadmin reparte accesos a todas; los demás, solo a la suya.
   const accounts: AssignableAccount[] = isMainAdmin && accountCtx
-    ? accountCtx.accounts.filter((a) => a.role !== "staff").map(({ id, name }) => ({ id, name }))
-    : accountId ? [{ id: accountId, name: accountCtx?.account.name ?? "" }] : [];
+    ? accountCtx.accounts.filter((a) => a.role !== "staff").map(({ id, name, isMain }) => ({ id, name, isMain }))
+    : accountId ? [{ id: accountId, name: accountCtx?.account.name ?? "", isMain: isMainAdmin }] : [];
   const agencyView = accounts.length > 1;
   const accountName = (id: string) => accounts.find((a) => a.id === id)?.name ?? "";
 

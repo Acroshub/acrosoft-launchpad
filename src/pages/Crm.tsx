@@ -9,6 +9,7 @@ import {
 import AcrosoftLogo from "@/components/shared/AcrosoftLogo";
 import { useCurrentUser, signOut, useStaffPermissions, useIsMainAdmin, useIsAgencyAdmin } from "@/hooks/useAuth";
 import { useAccount } from "@/hooks/accountContext";
+import { useFinanceAccess } from "@/hooks/useFinanceAccess";
 import { usePushSubscriptionSync } from "@/hooks/usePushNotifications";
 import { AccountProvider } from "@/hooks/AccountProvider";
 import AccountSwitcher from "@/components/crm/AccountSwitcher";
@@ -133,6 +134,8 @@ const CrmApp = () => {
 
   const accountCtx       = useAccount();
   const effectiveIsAdmin = useIsMainAdmin() && !isStaff;
+  // El superadmin, o su staff con la sección visible
+  const finance          = useFinanceAccess();
   // Superadmin en su cuenta o dentro de una subcuenta (Comunicaciones / Automatizaciones)
   const isAgencyAdmin    = useIsAgencyAdmin() && !isStaff;
   // Quien inició sesión es el cliente (para el bloqueo por suspensión)
@@ -205,11 +208,11 @@ const CrmApp = () => {
       // Solo el superadmin en su cuenta principal (no en subcuentas)
       case "tareas":    return effectiveIsAdmin ? <CrmTareas /> : <CrmOverview onNavigate={navigateTo} />;
       case "contacts":  return can("contactos","read")      ? <CrmContacts isSuperAdmin={effectiveIsAdmin} initialContactId={pendingContactId} /> : null;
-      case "ventas":    return effectiveIsAdmin ? <CrmVentas /> : <CrmOverview onNavigate={navigateTo} />;
-      case "rentabilidad": return effectiveIsAdmin ? <CrmRentabilidad onNavigate={navigateTo} /> : <CrmOverview onNavigate={navigateTo} />;
+      case "ventas":    return finance.ventas ? <CrmVentas /> : <CrmOverview onNavigate={navigateTo} />;
+      case "rentabilidad": return finance.rentabilidad ? <CrmRentabilidad onNavigate={finance.ventas ? navigateTo : undefined} /> : <CrmOverview onNavigate={navigateTo} />;
       case "ad_accounts": return effectiveIsAdmin ? <CrmAdAccounts /> : <CrmOverview onNavigate={navigateTo} />;
       case "visual_ads": return effectiveIsAdmin ? <CrmVisualAds /> : <CrmOverview onNavigate={navigateTo} />;
-      case "expandlogy": return effectiveIsAdmin ? <CrmExpandlogy /> : <CrmOverview onNavigate={navigateTo} />;
+      case "expandlogy": return finance.expandlogy ? <CrmExpandlogy /> : <CrmOverview onNavigate={navigateTo} />;
       case "settings":  return <CrmSettings key={`${view}:${settingsTab ?? ""}`} initialTab={settingsTab} isSuperAdmin={effectiveIsAdmin} isSaasClient={isSaasClient} />;
       case "agente_ia": return effectiveIsAdmin
         ? <CrmAgentIA isSuperAdmin isSaasClient={isSaasClient} />
@@ -220,7 +223,7 @@ const CrmApp = () => {
 
   // Opciones que esta persona puede ver, por sección; las secciones vacías no se dibujan
   const visibleSections = NAV_SECTIONS
-    .map(s => ({ ...s, items: s.items.filter(n => allowedNavItems.has(n.id) && (!n.adminOnly || effectiveIsAdmin) && (!n.agencyOnly || isAgencyAdmin)) }))
+    .map(s => ({ ...s, items: s.items.filter(n => allowedNavItems.has(n.id) && (!n.adminOnly || effectiveIsAdmin || !!finance[n.id as keyof typeof finance]) && (!n.agencyOnly || isAgencyAdmin)) }))
     .filter(s => s.items.length > 0);
 
   // Mi Cuenta y Mi Negocio son pestañas de Ajustes
