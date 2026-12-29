@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { supabase, type CrmStaff } from "@/lib/supabase";
+import { SUPER_ADMIN_EMAIL } from "@/hooks/useAuth";
 import type { Account } from "@/hooks/accountContext";
 import { CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 
@@ -21,6 +22,8 @@ const StaffLoginList = ({ accounts, onChoose }: { accounts: Account[]; onChoose:
     const account = accounts.find((a) => a.id === row.owner_user_id && !a.suspended);
     if (!account) continue;
     const email = row.email.toLowerCase();
+    // Nadie «entra como» el superadmin, solo como staff.
+    if (email === SUPER_ADMIN_EMAIL) continue;
     const person = people.get(email) ?? { name: row.name, accounts: [], inactive: true };
     person.accounts.push(account.name);
     if (row.status !== "inactive") person.inactive = false;

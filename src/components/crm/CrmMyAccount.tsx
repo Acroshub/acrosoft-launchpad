@@ -156,7 +156,7 @@ const CrmMyAccount = () => {
       }
 
       {/* Mirando como staff, el enlace iría al correo del superadmin: no se ofrece */}
-      {!accountCtx?.viewingAs && (
+      {!accountCtx?.viewingAs && !(user?.coAdmin && !inSubaccountAsAdmin) && (
         <SecurityCard
           email={inSubaccountAsAdmin ? subaccountEmail : user?.email}
           forSubaccount={inSubaccountAsAdmin}

@@ -5,6 +5,7 @@ import {
   type SeededBusiness,
 } from "../_shared/saas-account.ts";
 import { createSaasAutomations } from "../_shared/saas-automations.ts";
+import { getCrmUser } from "../_shared/co-admin.ts";
 
 const SUPER_ADMIN_EMAIL = "e.daniel.acero.r@gmail.com";
 
@@ -58,7 +59,7 @@ Deno.serve(async (req) => {
     if (!authHeader) return respond({ error: "No autorizado" }, 401);
 
     const token = authHeader.replace("Bearer ", "");
-    const { data: { user: caller }, error: authErr } = await supabase.auth.getUser(token);
+    const { data: { user: caller }, error: authErr } = await getCrmUser(supabase, token);
     if (authErr || !caller || caller.email !== SUPER_ADMIN_EMAIL) {
       return respond({ error: "Solo el superadmin puede activar acceso SaaS" }, 403);
     }

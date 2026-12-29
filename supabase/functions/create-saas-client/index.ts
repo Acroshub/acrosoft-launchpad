@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders } from "../_shared/cors.ts";
+import { getCrmUser } from "../_shared/co-admin.ts";
 
 const supabase = createClient(
   Deno.env.get("SUPABASE_URL")!,
@@ -41,8 +42,7 @@ Deno.serve(async (req) => {
     const authHeader = req.headers.get("Authorization");
     if (!authHeader) return respond({ error: "No autorizado" }, 401);
 
-    const { data: { user: caller }, error: authErr } = await supabase.auth.getUser(
-      authHeader.replace("Bearer ", ""),
+    const { data: { user: caller }, error: authErr } = await getCrmUser(supabase, authHeader.replace("Bearer ", "")
     );
     if (authErr || !caller) return respond({ error: "No autorizado" }, 401);
 

@@ -152,3 +152,19 @@ verify_jwt = false
 # verify_jwt false — asistente IA de los dueños de subcuenta; solo lo invoca whatsapp-webhook con la service key
 # (requireInternal adentro). Gasta tokens de Anthropic.
 verify_jwt = false
+
+# Ya estaban en false en el dashboard; sin esto un deploy desde el CLI las pondría en true.
+[functions.manage-wa-templates]
+verify_jwt = false
+
+[functions.activate-saas-client]
+verify_jwt = false
+
+[functions.invite-staff-user]
+verify_jwt = false
+
+[functions.validate-flow-trigger]
+verify_jwt = false
+
+[functions.calendar-public-view]
+verify_jwt = false

@@ -133,6 +133,8 @@ const PermMatrix = ({
   itemData: Record<ItemSection, { items: ItemPerms | null; available: { id: string; name: string }[] }>;
   onItemData: (section: ItemSection, items: ItemPerms | null) => void;
 }) => {
+  // El acceso a Expandlogy solo lo reparte el superadmin de verdad
+  const isCoAdmin = !!useCurrentUser().user?.coAdmin;
   const toggleRead = (key: PermKey) => {
     const current = perms[key] as StaffPermission;
     const updated = current.read
@@ -287,7 +289,7 @@ const PermMatrix = ({
             {group.label}
           </p>
           <div className="space-y-1">
-            {group.sections.map((section) => (
+            {group.sections.filter((s) => !(isCoAdmin && s.key === "perm_expandlogy")).map((section) => (
               <div key={section.key}>{renderSection(section)}</div>
             ))}
           </div>
@@ -766,7 +768,8 @@ const StaffTab = () => {
           <div className="bg-card border rounded-2xl overflow-hidden divide-y">
             {people.map(({ key, rows: list, first, status }) => {
               // El dueño de una subcuenta ve el staff de la agencia, pero no lo toca.
-              const readOnly = !isSuperAdminUser && list.some((r) => r.added_by_agency);
+              const readOnly = (!isSuperAdminUser && list.some((r) => r.added_by_agency))
+                || (!!user?.coAdmin && list.some((r) => r.perm_expandlogy?.read));
               const login = staffLoginId(first);
               return (
                 <div key={key} className="px-5 py-4 flex items-center gap-3">

@@ -11,6 +11,8 @@
  *   requireInternalOrUser(...) — internas o un usuario autenticado del CRM
  */
 
+import { getCrmUser } from "./co-admin.ts";
+
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 
 /** Comparación en tiempo constante — evita filtrar el key por timing. */
@@ -70,7 +72,7 @@ export async function requireInternalOrUser(
 
   const token = extractToken(req);
   if (token) {
-    const { data, error } = await supabase.auth.getUser(token);
+    const { data, error } = await getCrmUser(supabase, token);
     if (!error && data?.user) {
       return { caller: { kind: "user", userId: data.user.id }, error: null };
     }

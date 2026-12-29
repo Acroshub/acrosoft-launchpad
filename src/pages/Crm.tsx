@@ -19,6 +19,7 @@ import CrmRentabilidad from "@/components/crm/CrmRentabilidad";
 import CrmAdAccounts from "@/components/crm/CrmAdAccounts";
 import CrmVisualAds from "@/components/crm/CrmVisualAds";
 import CrmExpandlogy from "@/components/crm/CrmExpandlogy";
+import ExpandlogyLocked from "@/components/crm/ExpandlogyLocked";
 import CrmCalendar from "@/components/crm/CrmCalendar";
 import CrmForms from "@/components/crm/CrmForms";
 import CrmTareas from "@/components/crm/CrmTareas";
@@ -216,7 +217,7 @@ const CrmApp = () => {
       case "rentabilidad": return finance.rentabilidad ? <CrmRentabilidad onNavigate={finance.ventas ? navigateTo : undefined} /> : <CrmOverview onNavigate={navigateTo} />;
       case "ad_accounts": return effectiveIsAdmin ? <CrmAdAccounts /> : <CrmOverview onNavigate={navigateTo} />;
       case "visual_ads": return effectiveIsAdmin ? <CrmVisualAds /> : <CrmOverview onNavigate={navigateTo} />;
-      case "expandlogy": return finance.expandlogy ? <CrmExpandlogy /> : <CrmOverview onNavigate={navigateTo} />;
+      case "expandlogy": return user?.coAdmin ? <ExpandlogyLocked /> : finance.expandlogy ? <CrmExpandlogy /> : <CrmOverview onNavigate={navigateTo} />;
       case "settings":  return <CrmSettings key={`${view}:${settingsTab ?? ""}`} initialTab={settingsTab} isSuperAdmin={effectiveIsAdmin} isSaasClient={isSaasClient} />;
       case "agente_ia": return effectiveIsAdmin
         ? <CrmAgentIA isSuperAdmin isSaasClient={isSaasClient} />

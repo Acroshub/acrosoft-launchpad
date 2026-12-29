@@ -3,6 +3,7 @@ import {
   checkAdAccount, fetchAdThumbnail, getAd, listActiveAds, MetaApiError, normalizeAdAccountId, saveMetaAd,
   type MetaAd,
 } from "../_shared/meta-ads.ts";
+import { getCrmUser } from "../_shared/co-admin.ts";
 
 const supabase = createClient(
   Deno.env.get("SUPABASE_URL")!,
@@ -22,7 +23,7 @@ function json(body: unknown, status = 200) {
 async function getAuthUser(req: Request) {
   const auth = req.headers.get("Authorization");
   if (!auth) return null;
-  const { data: { user }, error } = await supabase.auth.getUser(auth.replace("Bearer ", ""));
+  const { data: { user }, error } = await getCrmUser(supabase, auth.replace("Bearer ", ""));
   return error || !user ? null : user;
 }
 

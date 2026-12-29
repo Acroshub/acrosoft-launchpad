@@ -7,6 +7,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders } from "../_shared/cors.ts";
 import { decryptCard, importVaultKey } from "../_shared/card-vault.ts";
 import { isValidUUID } from "../_shared/validate.ts";
+import { getCrmUser } from "../_shared/co-admin.ts";
 
 const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
@@ -20,7 +21,7 @@ Deno.serve(async (req) => {
   // Solo el superadmin (su sesión, no la service key ni un tercero con la anon key).
   const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
   if (!token) return respond({ error: "No autorizado" }, 401);
-  const { data: { user }, error: authErr } = await supabase.auth.getUser(token);
+  const { data: { user }, error: authErr } = await getCrmUser(supabase, token);
   if (authErr || !user) return respond({ error: "No autorizado" }, 401);
   const { data: adminId } = await supabase.rpc("get_admin_user_id");
   if (!adminId || user.id !== adminId) return respond({ error: "No autorizado" }, 403);

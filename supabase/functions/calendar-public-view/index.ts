@@ -13,6 +13,7 @@ import { PUBLIC_CORS_HEADERS } from "../_shared/cors.ts";
 import { isValidDate } from "../_shared/validate.ts";
 import { isTenantSuspended } from "../_shared/tenant-access.ts";
 import { appointmentAnswers } from "../_shared/appointment-answers.ts";
+import { getCrmUser } from "../_shared/co-admin.ts";
 
 const supabase = createClient(
   Deno.env.get("SUPABASE_URL")!,
@@ -41,7 +42,7 @@ async function sha256Hex(value: string): Promise<string> {
 async function isAdminRequest(req: Request): Promise<boolean> {
   const jwt = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
   if (jwt.split(".").length !== 3) return false;
-  const { data, error } = await supabase.auth.getUser(jwt);
+  const { data, error } = await getCrmUser(supabase, jwt);
   if (error || !data.user) return false;
   const { data: adminId } = await supabase.rpc("get_admin_user_id");
   return !!adminId && adminId === data.user.id;

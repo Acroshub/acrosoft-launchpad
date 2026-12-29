@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { getCrmUser } from "../_shared/co-admin.ts";
 
 const supabase = createClient(
   Deno.env.get("SUPABASE_URL")!,
@@ -41,7 +42,7 @@ Deno.serve(async (req: Request) => {
   const authHeader = req.headers.get("Authorization");
   if (!authHeader) return respond({ ok: false, error: "no auth" }, 401);
 
-  const { data: { user }, error: authErr } = await supabase.auth.getUser(authHeader.replace("Bearer ", ""));
+  const { data: { user }, error: authErr } = await getCrmUser(supabase, authHeader.replace("Bearer ", ""));
   if (authErr || !user) return respond({ ok: false, error: "unauthorized" }, 401);
 
   let body: { base64: string; mime_type: string };

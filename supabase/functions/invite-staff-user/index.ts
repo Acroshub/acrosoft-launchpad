@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders } from "../_shared/cors.ts";
 import { isMySubaccount } from "../_shared/account-access.ts";
+import { getCrmUser, hasExpandlogy } from "../_shared/co-admin.ts";
 
 const supabase = createClient(
   Deno.env.get("SUPABASE_URL")!,
@@ -38,8 +39,7 @@ Deno.serve(async (req) => {
   const authHeader = req.headers.get("Authorization");
   if (!authHeader) return respond({ error: "Unauthorized" }, 401);
 
-  const { data: { user: caller }, error: authErr } = await supabase.auth.getUser(
-    authHeader.replace("Bearer ", ""),
+  const { data: { user: caller }, error: authErr } = await getCrmUser(supabase, authHeader.replace("Bearer ", "")
   );
   if (authErr || !caller) return respond({ error: "Unauthorized" }, 401);
 
@@ -63,6 +63,9 @@ Deno.serve(async (req) => {
       return respond({ error: "Staff not found" }, 404);
     }
     if (!staff.email)       return respond({ error: "Staff has no email address" }, 400);
+    if ((caller as { coAdminId?: string }).coAdminId && await hasExpandlogy(supabase, staff.email)) {
+      return respond({ error: "Solo Daniel Acero puede cambiar el acceso de esta persona" }, 403);
+    }
 
     const siteUrl = Deno.env.get("SITE_URL") ?? "http://localhost:5173";
     const metadata = {

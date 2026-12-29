@@ -1,5 +1,6 @@
 import { getCorsHeaders } from "../_shared/cors.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { getCrmUser } from "../_shared/co-admin.ts";
 
 const ANTHROPIC_API_KEY = Deno.env.get("ANTHROPIC_API_KEY") ?? "";
 const VALIDATOR_MODEL = "claude-haiku-5-5";
@@ -13,7 +14,7 @@ const supabase = createClient(
 async function resolveUserId(req: Request): Promise<string | null> {
   const token = req.headers.get("Authorization")?.replace("Bearer ", "");
   if (!token) return null;
-  const { data } = await supabase.auth.getUser(token);
+  const { data } = await getCrmUser(supabase, token);
   return data.user?.id ?? null;
 }
 

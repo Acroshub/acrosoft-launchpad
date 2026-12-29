@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { normalizeWaIdentifier, recipientField } from "../_shared/wa-recipient.ts";
 import { extractDeliverableStoragePath, sendDeliverableDocument } from "../_shared/product-deliverable.ts";
+import { getCrmUser } from "../_shared/co-admin.ts";
 
 const supabase = createClient(
   Deno.env.get("SUPABASE_URL")!,
@@ -50,7 +51,7 @@ Deno.serve(async (req: Request) => {
 
   let callerId: string | null = null;
   if (!isInternal) {
-    const { data: { user }, error } = await supabase.auth.getUser(authHeader.replace("Bearer ", ""));
+    const { data: { user }, error } = await getCrmUser(supabase, authHeader.replace("Bearer ", ""));
     if (error || !user) {
       return new Response(JSON.stringify({ error: "unauthorized" }), { status: 401, headers: corsHeaders });
     }

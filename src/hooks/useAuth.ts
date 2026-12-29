@@ -5,6 +5,7 @@ import type { CrmStaff } from '@/lib/supabase'
 import { buildPermChecker, visibleNavItems, getAllowedItemIds, canAccessItem } from '@/lib/permissions'
 import type { Section, Action, ItemSection } from '@/lib/permissions'
 import { useAccount } from './accountContext'
+import { knownCrmUser, resolveCrmUser, type CrmUser } from '@/lib/coAdmin'
 
 /**
  * Returns the current authenticated Supabase user and session.
@@ -12,16 +13,31 @@ import { useAccount } from './accountContext'
  * - `loading` → true during initial session check
  */
 export const useCurrentUser = () => {
-  const [user, setUser]       = useState<User | null>(null)
+  const [user, setUser]       = useState<CrmUser | null>(null)
   const [session, setSession] = useState<Session | null>(null)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
+    let active = true
+    let latest = 0
+    // A un co-admin se le presenta como el superadmin; nunca se publica el usuario sin haberlo comprobado.
+    const publish = (next: User | null) => {
+      const turn = ++latest
+      const ready = next ? knownCrmUser(next) : null
+      const done = (value: CrmUser | null) => {
+        if (!active || turn !== latest) return
+        setUser(value)
+        setLoading(false)
+      }
+      if (ready !== undefined) done(ready)
+      // Fuera del callback de auth: llamar a Supabase dentro de él se queda bloqueado.
+      else setTimeout(() => resolveCrmUser(next!).then(done), 0)
+    }
+
     // Get initial session
     supabase.auth.getSession().then(({ data }) => {
       setSession(data.session)
-      setUser(data.session?.user ?? null)
-      setLoading(false)
+      publish(data.session?.user ?? null)
     })
 
     // Listen to auth state changes (login / logout / token refresh).
@@ -35,15 +51,16 @@ export const useCurrentUser = () => {
         // Delay clearing the user to absorb a quick SIGNED_OUT + TOKEN_REFRESHED pair
         signedOutTimer = setTimeout(() => {
           setSession(null)
-          setUser(null)
+          publish(null)
         }, 200)
       } else {
         setSession(newSession)
-        setUser(newSession?.user ?? null)
+        publish(newSession?.user ?? null)
       }
     })
 
     return () => {
+      active = false
       if (signedOutTimer) clearTimeout(signedOutTimer)
       subscription.unsubscribe()
     }
