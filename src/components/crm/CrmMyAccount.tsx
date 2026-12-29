@@ -155,10 +155,13 @@ const CrmMyAccount = () => {
         : <OwnerAccountView profile={profile} update={handleUpdate} />
       }
 
-      <SecurityCard
-        email={inSubaccountAsAdmin ? subaccountEmail : user?.email}
-        forSubaccount={inSubaccountAsAdmin}
-      />
+      {/* Mirando como staff, el enlace iría al correo del superadmin: no se ofrece */}
+      {!accountCtx?.viewingAs && (
+        <SecurityCard
+          email={inSubaccountAsAdmin ? subaccountEmail : user?.email}
+          forSubaccount={inSubaccountAsAdmin}
+        />
+      )}
     </div>
   );
 };

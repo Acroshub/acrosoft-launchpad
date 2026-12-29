@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Check, ChevronsUpDown } from "lucide-react";
+import { ArrowLeft, Check, ChevronsUpDown, UserRound } from "lucide-react";
+import StaffLoginList from "@/components/crm/StaffLoginList";
 import { useAccount, type Account } from "@/hooks/accountContext";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import AccountAvatar from "@/components/crm/AccountAvatar";
@@ -12,9 +13,10 @@ const plain = (text: string) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").to
 const AccountSwitcher = () => {
   const ctx = useAccount();
   const [open, setOpen] = useState(false);
+  const [pickingStaff, setPickingStaff] = useState(false);
   if (!ctx || ctx.accounts.length < 2) return null;
 
-  const { account, accounts, switchAccount } = ctx;
+  const { account, accounts, switchAccount, viewAsStaff } = ctx;
   const groups = [
     { heading: "Cuenta principal", items: accounts.filter((a) => a.isMain) },
     { heading: "Subcuentas", items: accounts.filter((a) => !a.isMain && !a.suspended) },
@@ -28,7 +30,7 @@ const AccountSwitcher = () => {
 
   return (
     <div className="px-3 pb-3 shrink-0">
-      <Popover open={open} onOpenChange={setOpen}>
+      <Popover open={open} onOpenChange={(next) => { setOpen(next); if (!next) setPickingStaff(false); }}>
         <PopoverTrigger asChild>
           <button
             type="button"
@@ -53,7 +55,23 @@ const AccountSwitcher = () => {
             if (window.matchMedia("(pointer: coarse)").matches) e.preventDefault();
           }}
         >
-          <Command filter={(_value, search, keywords) => (plain((keywords ?? []).join(" ")).includes(plain(search)) ? 1 : 0)}>
+          <Command
+            key={pickingStaff ? "staff" : "cuentas"}
+            filter={(_value, search, keywords) => (plain((keywords ?? []).join(" ")).includes(plain(search)) ? 1 : 0)}
+          >
+            {pickingStaff && viewAsStaff ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setPickingStaff(false)}
+                  className="flex items-center gap-2 px-3 py-2 border-b text-xs font-semibold text-muted-foreground hover:text-foreground"
+                >
+                  <ArrowLeft size={13} /> Cuentas
+                </button>
+                <StaffLoginList accounts={accounts} onChoose={(email) => { setOpen(false); viewAsStaff(email); }} />
+              </>
+            ) : (
+            <>
             <CommandInput placeholder="Buscar cuenta…" className="text-base md:text-sm" />
             <CommandList className="max-h-[min(24rem,55vh)]">
               <CommandEmpty>No hay cuentas con ese nombre.</CommandEmpty>
@@ -82,6 +100,17 @@ const AccountSwitcher = () => {
                 </CommandGroup>
               ))}
             </CommandList>
+            {viewAsStaff && (
+              <button
+                type="button"
+                onClick={() => setPickingStaff(true)}
+                className="w-full flex items-center gap-2.5 px-4 py-3 border-t text-sm font-medium hover:bg-secondary transition-colors"
+              >
+                <UserRound size={15} className="text-muted-foreground" /> Login as Staff
+              </button>
+            )}
+            </>
+            )}
           </Command>
         </PopoverContent>
       </Popover>

@@ -1,8 +1,9 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
-import { supabase } from "@/lib/supabase";
+import { supabase, type CrmStaff } from "@/lib/supabase";
 import { readSavedAccountId, saveAccountId, setActiveAccountId } from "@/lib/activeAccount";
-import { signOut, useCurrentUser } from "./useAuth";
+import { clearViewAs, readViewAs, saveViewAs } from "@/lib/viewAsStaff";
+import { SUPER_ADMIN_EMAIL, signOut, useCurrentUser } from "./useAuth";
 import { AccountContext, type Account } from "./accountContext";
 
 type Row = {
@@ -14,7 +15,23 @@ type Row = {
 type State =
   | { status: "loading" }
   | { status: "error" }
-  | { status: "ready"; userId: string; accounts: Account[]; account: Account };
+  | {
+      status: "ready"; userId: string; accounts: Account[]; account: Account;
+      /** Las cuentas reales; difieren de `accounts` mientras se mira como staff. */
+      ownAccounts: Account[];
+      viewingAs: { name: string; email: string } | null;
+    };
+
+/** Las cuentas tal como las vería ese staff: una por ficha suya, con sus permisos. */
+const staffAccounts = async (email: string, own: Account[]): Promise<Account[]> => {
+  const { data, error } = await supabase.from("crm_staff").select("*");
+  if (error) return [];
+  const rows = (data as CrmStaff[]).filter((r) => r.email.toLowerCase() === email);
+  return own.flatMap((a) => {
+    const staff = rows.find((r) => r.owner_user_id === a.id);
+    return staff && !a.suspended ? [{ ...a, role: "staff" as const, staff }] : [];
+  });
+};
 
 /** Resuelve las cuentas del usuario y fija la activa ANTES de que el CRM consulte datos. */
 export const AccountProvider = ({ children }: { children: ReactNode }) => {
@@ -22,13 +39,14 @@ export const AccountProvider = ({ children }: { children: ReactNode }) => {
   const [state, setState] = useState<State>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
   const userId = user?.id;
+  const isSuperAdmin = user?.email === SUPER_ADMIN_EMAIL;
 
   useEffect(() => {
     if (!userId) return;
     let cancelled = false;
     setState({ status: "loading" });
 
-    supabase.rpc("my_accounts").then(({ data, error }) => {
+    supabase.rpc("my_accounts").then(async ({ data, error }) => {
       if (cancelled) return;
       const accounts: Account[] = ((data ?? []) as Row[]).map((r) => ({
         id: r.account_id, name: r.name, role: r.role,
@@ -38,14 +56,26 @@ export const AccountProvider = ({ children }: { children: ReactNode }) => {
       // la pantalla de "cuenta suspendida" del CRM se encarga.
       if (error) { setState({ status: "error" }); return; }
       const fallback: Account = { id: userId, name: "", role: "owner", isMain: false, isSubaccount: false, suspended: false, staff: null };
-      const saved = readSavedAccountId(userId);
-      const account = accounts.find((a) => a.id === saved) ?? accounts[0] ?? fallback;
+      const viewAs = isSuperAdmin ? readViewAs(userId) : null;
+      const asStaff = viewAs ? await staffAccounts(viewAs.email, accounts) : [];
+      if (cancelled) return;
+      // La ficha ya no existe (o su cuenta se pausó): se vuelve a la vista propia.
+      if (viewAs && !asStaff.length) clearViewAs(userId);
+
+      const list = asStaff.length ? asStaff : accounts;
+      const saved = asStaff.length ? viewAs!.accountId : readSavedAccountId(userId);
+      const account = list.find((a) => a.id === saved) ?? list[0] ?? fallback;
       setActiveAccountId(account.id);
-      setState({ status: "ready", userId, account, accounts: accounts.length ? accounts : [account] });
+      setState({
+        status: "ready", userId, account,
+        accounts: list.length ? list : [account],
+        ownAccounts: accounts,
+        viewingAs: asStaff.length ? { name: account.staff!.name, email: viewAs!.email } : null,
+      });
     });
 
     return () => { cancelled = true; };
-  }, [userId, attempt]);
+  }, [userId, isSuperAdmin, attempt]);
 
   useEffect(() => () => setActiveAccountId(null), []);
 
@@ -69,7 +99,8 @@ export const AccountProvider = ({ children }: { children: ReactNode }) => {
 
   const switchAccount = (accountId: string, opts?: { view?: string; openAutomationId?: string }) => {
     if (accountId === state.account.id) return;
-    saveAccountId(state.userId, accountId);
+    if (state.viewingAs) saveViewAs(state.userId, { email: state.viewingAs.email, accountId });
+    else saveAccountId(state.userId, accountId);
     localStorage.setItem("crm_view", opts?.view ?? "overview");
     if (opts?.openAutomationId) sessionStorage.setItem("crm_open_automation", opts.openAutomationId);
     // Recarga completa: nada de la cuenta anterior queda en memoria.
@@ -87,8 +118,28 @@ export const AccountProvider = ({ children }: { children: ReactNode }) => {
     setState((prev) => (prev.status === "ready" ? { ...prev, account: patch(prev.account), accounts: prev.accounts.map(patch) } : prev));
   };
 
+  const reload = () => {
+    localStorage.setItem("crm_view", "overview");
+    window.location.assign("/crm");
+  };
+
+  const viewAsStaff = (email: string) => {
+    saveViewAs(state.userId, { email });
+    reload();
+  };
+
+  const exitViewAs = () => {
+    clearViewAs(state.userId);
+    reload();
+  };
+
   return (
-    <AccountContext.Provider value={{ account: state.account, accounts: state.accounts, switchAccount, patchStaff, patchSuspended }}>
+    <AccountContext.Provider value={{
+      account: state.account, accounts: state.accounts, switchAccount, patchStaff, patchSuspended,
+      viewingAs: state.viewingAs,
+      viewAsStaff: isSuperAdmin && !state.viewingAs ? viewAsStaff : undefined,
+      exitViewAs,
+    }}>
       {children}
     </AccountContext.Provider>
   );

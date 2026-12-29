@@ -58,7 +58,13 @@ import { useAccountId, useCurrentUser, useIsMainAdmin, useStaffPermissions } fro
 
 export const useContacts = () => {
   const { user } = useCurrentUser();
+  const account = useAccount();
+  const staff = account?.viewingAs ? account.account.staff : null;
   return useQuery({
+    // «Login as Staff»: la base de datos ve al superadmin, así que aquí se oculta lo que ese staff no recibiría.
+    select: staff
+      ? (contacts: CrmContact[]) => (staff.perm_contactos?.read ? contacts.filter((c) => !c.tags?.includes("VIP")) : [])
+      : undefined,
     queryKey: ["crm_contacts", user?.id],
     queryFn: async () => {
       const { data, error } = await supabase

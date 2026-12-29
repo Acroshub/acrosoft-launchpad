@@ -50,6 +50,11 @@ describe("AccountSwitcher", () => {
     expect(names).toEqual(["Acros Software LLC", "Geo Tree Service", "Ana Trees"]);
   });
 
+  it("«Login as Staff» solo aparece para quien puede mirar como staff", () => {
+    open();
+    expect(screen.queryByText("Login as Staff")).toBeNull();
+  });
+
   it("sin pausadas no aparece el grupo", () => {
     open();
     expect(screen.queryByText("Pausadas")).toBeNull();

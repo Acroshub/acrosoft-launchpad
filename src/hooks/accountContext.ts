@@ -23,6 +23,11 @@ export type AccountContextValue = {
   patchStaff: (updates: Partial<CrmStaff>) => void;
   /** Refleja en el selector que una subcuenta se pausó o reactivó, sin recargar. */
   patchSuspended: (accountId: string, suspended: boolean) => void;
+  /** «Login as Staff»: nombre de la persona cuya vista se está mirando; null o ausente = la propia. */
+  viewingAs?: { name: string } | null;
+  /** Solo el superadmin. */
+  viewAsStaff?: (email: string) => void;
+  exitViewAs?: () => void;
 };
 
 export const AccountContext = createContext<AccountContextValue | null>(null);

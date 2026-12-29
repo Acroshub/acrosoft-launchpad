@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import {
   LayoutDashboard, CalendarDays, Users, LogOut, ClipboardList,
   Settings, DollarSign, ShieldOff, Loader2,
-  PlayCircle, GraduationCap, Menu, X, Briefcase,
+  PlayCircle, GraduationCap, Menu, X, Briefcase, Eye,
   Workflow, ListTodo, Calculator, MessagesSquare, Megaphone, Images, Timer,
 } from "lucide-react";
 import AcrosoftLogo from "@/components/shared/AcrosoftLogo";
@@ -12,6 +12,7 @@ import { useAccount } from "@/hooks/accountContext";
 import { useFinanceAccess } from "@/hooks/useFinanceAccess";
 import { usePushSubscriptionSync } from "@/hooks/usePushNotifications";
 import { AccountProvider } from "@/hooks/AccountProvider";
+import { clearViewAs } from "@/lib/viewAsStaff";
 import AccountSwitcher from "@/components/crm/AccountSwitcher";
 import CrmOverview from "@/components/crm/CrmOverview";
 import CrmRentabilidad from "@/components/crm/CrmRentabilidad";
@@ -182,7 +183,10 @@ const CrmApp = () => {
     );
   }
 
+  const viewingAs = accountCtx?.viewingAs;
+
   const handleSignOut = async () => {
+    if (user) clearViewAs(user.id);
     await signOut();
     navigate("/login");
   };
@@ -318,7 +322,19 @@ const CrmApp = () => {
   const CurrentIcon  = navItems.find(n => n.id === view)?.icon ?? ACCOUNT_MENU_VIEW_META[view]?.icon ?? LayoutDashboard;
 
   return (
-    <div className="flex h-screen bg-background overflow-hidden">
+    <div className="flex flex-col h-screen bg-background overflow-hidden">
+
+      {viewingAs && (
+        <div role="status" className="shrink-0 flex items-center justify-center gap-3 px-4 pb-2 bg-amber-400 text-amber-950" style={{ paddingTop: "max(0.5rem, env(safe-area-inset-top))" }}>
+          <Eye size={15} className="shrink-0" />
+          <p className="text-sm min-w-0 truncate">Estás viendo como staff: <span className="font-semibold">{viewingAs.name}</span></p>
+          <button onClick={accountCtx!.exitViewAs} className="shrink-0 rounded-lg bg-amber-950 text-amber-50 text-xs font-semibold px-3 py-1">
+            Salir
+          </button>
+        </div>
+      )}
+
+      <div className="flex flex-1 min-h-0">
 
       {/* ── Desktop sidebar ── */}
       <aside className="hidden lg:flex w-52 xl:w-56 flex-col border-r bg-card shrink-0">
@@ -339,7 +355,7 @@ const CrmApp = () => {
       <main className="flex-1 flex flex-col overflow-hidden">
 
         {/* Mobile top bar */}
-        <div className="lg:hidden flex items-center gap-3 px-4 pb-3 border-b bg-card shrink-0" style={{ paddingTop: "max(0.75rem, env(safe-area-inset-top))" }}>
+        <div className="lg:hidden flex items-center gap-3 px-4 pb-3 border-b bg-card shrink-0" style={{ paddingTop: viewingAs ? "0.75rem" : "max(0.75rem, env(safe-area-inset-top))" }}>
           <button
             onClick={() => setSidebarOpen(true)}
             className="w-9 h-9 rounded-xl hover:bg-secondary transition-colors flex items-center justify-center text-muted-foreground"
@@ -363,6 +379,7 @@ const CrmApp = () => {
           </div>
         )}
       </main>
+      </div>
     </div>
   );
 };

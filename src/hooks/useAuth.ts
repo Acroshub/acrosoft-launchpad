@@ -52,7 +52,7 @@ export const useCurrentUser = () => {
   return { user, session, loading }
 }
 
-const SUPER_ADMIN_EMAIL = 'e.daniel.acero.r@gmail.com'
+export const SUPER_ADMIN_EMAIL = 'e.daniel.acero.r@gmail.com'
 
 /** user_id dueño de los datos que se están viendo (la cuenta elegida en el CRM). */
 export const useAccountId = (): string | null => {
